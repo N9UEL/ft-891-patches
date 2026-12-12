@@ -104,4 +104,4 @@ playbook's restricted 2D test. Keep the transmitter and live-antenna trials
 separate. The web builder's optional [build identity](patches/build-version/README.md)
 is not a kit stage. Record hardware results in [#25](https://github.com/rwjblue/ft-891-patches/issues/25).
 
-[Changelog](CHANGELOG.md) · [MIT license](LICENSE) for original work. Not affiliated with Yaesu.
+[Changelog](CHANGELOG.md) · [New notes](changelog/) · [MIT license](LICENSE) for original work. Not affiliated with Yaesu.

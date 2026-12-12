@@ -99,5 +99,17 @@ patches/
 
 ## Changelog
 
-- This repository tracks patches and tooling directly on `main` without versioned releases.
-- Update [`CHANGELOG.md`](CHANGELOG.md) directly under today's `## YYYY-MM-DD` heading (`### Added` / `### Changed` / `### Fixed`) rather than an `[Unreleased]` section, coalescing same-day entries when a follow-up supersedes an earlier change.
+This project ships directly from `main`. No releases or `[Unreleased]` section. For each meaningful change add **one file only** under [changelog/](changelog/), for example `changelog/2026-12-12/softkey-page-indicator.toml`:
+
+```toml
+section = "Changed"
+summary = "The screen now shows which soft-key page is active."
+mods = ["softkey-pages"]
+```
+
+- Use today’s calendar date and a descriptive lowercase slug with hyphens. No counter or PR number. Choose `Added`, `Changed` or `Fixed`. Describe the outcome on one line. Optional PR links go in a separate `links = ["https://…"]` array. If a same-day follow-up replaces the same note, edit just that file and keep both links.
+- Always specify `mods`: one or more exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/web/catalog.js), `["*"]` alone for all operators, or `[]` for the human log only (including tooling, non-catalog work and automatic `build-version` / `panel-relay` components). The decoder never guesses from new summaries.
+- Run `mise run changelog` offline to validate and print the full log as Markdown: newest day first, then Added / Changed / Fixed, historical entries followed by notes in filename order. Don’t commit the output. `mise run check` also validates notes.
+- **Cutover:** [CHANGELOG.md](CHANGELOG.md) stays as history. Already-open PRs can keep their Markdown bullets, even on a day with fragments. Don’t copy a bullet into a fragment too. New work uses only fragments.
+
+Use the directory name beside `patch.toml` or a pinned community ID from [the recommended files](data/891flash.toml) without the `ft891_` prefix. The [study](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/build-version-spec.md#changelog-inputs) checks the final list against the shipping catalog. For the first operator-facing change, send the study maintainer the merged revision, mod ID and expected summary to verify with the matching bundle. Don’t generate an index or update a site pin for routine notes.

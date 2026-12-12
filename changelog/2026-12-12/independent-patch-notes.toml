@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Add patch notes in separate dated files. Run mise run changelog to check the mod IDs and read the complete log offline."
+mods = []
