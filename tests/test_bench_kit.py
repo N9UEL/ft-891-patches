@@ -186,7 +186,8 @@ class BenchKitTests(unittest.TestCase):
         for expected in (
             "PGM LEFT",
             "PSU OFF",
-            "PANEL writes are blocked",
+            "PANEL writes are blocked in the kit",
+            "hosted study's experimental checksum path is separate",
             "Do not start a paired install",
             "0x4B",
             "| `example.bin` | `0x01FE0000` |",

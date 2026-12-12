@@ -15,7 +15,7 @@ This repository tracks FT-891 firmware patches and tooling directly on `main` wi
 ### Fixed
 
 - Show the Menu name and value on separate lines in `idle-multi` 0.2. In RadioSim, 0.1 could change and save power without drawing the value on stock PANEL. Hardware retest pending ([#70](https://github.com/rwjblue/ft-891-patches/issues/70)).
-- Match the [pinned flasher](https://github.com/rwjblue/891flash/commit/a3a60d7ece3c06cb612278d39e899f00aca939e8) in the bench kit: retain predicted totals, require MAIN readback and withhold install commands for paired `dual-tx-meter` builds while PANEL writes are blocked. [Study #190](https://github.com/rwjblue/ft-891-firmware-study/issues/190)
+- Match the [pinned flasher](https://github.com/rwjblue/891flash/commit/553a81a8b29e37edca0042b5fefcda8c69a3e509) in the bench kit: retain predicted totals, require MAIN readback and keep paired `dual-tx-meter` stages offline. The experimental PANEL checksum path is hosted-only. [Study #190](https://github.com/rwjblue/ft-891-firmware-study/issues/190) · [Study #215](https://github.com/rwjblue/ft-891-firmware-study/issues/215)
 - Pin `bandupdown` 1.1 for RadioSim and Stage 2D. Holding BAND opens MODE SELECT without stepping on release, including with the [reported MAIN stack](https://github.com/rwjblue/ft-891-patches/issues/73) and stock PANEL. Hardware retest pending.
 
 ## 2026-12-11

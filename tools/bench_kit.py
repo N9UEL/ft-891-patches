@@ -297,7 +297,7 @@ def _format_bench_commands(
         "Back up settings. Turn off the radio and DC supply, unplug DC and disconnect the antenna, microphone, key, accessories and other cables. Use only stable DC and the update USB cable. Close CAT software and confirm the target board and image before writing.",
         "",
         "- **MAIN:** With the PSU OFF, slide rear PGM LEFT. Reconnect DC and USB, then switch on the supply. Leave the screen blank; never press [PWR/LOCK] with PGM LEFT. After the update, switch the PSU OFF before returning PGM RIGHT.",
-        "- **PANEL writes are blocked**, including stock rollback. Long replies through MAIN are unverified. Keep both halves of paired stages offline, including in the GUI.",
+        "- **PANEL writes are blocked in the kit**, including stock rollback. Keep both halves of paired stages offline, including in the GUI. The hosted study's experimental checksum path is separate and does not qualify long replies through MAIN.",
         "- Do not interrupt power or USB during programming or verification. Require both the expected 0x4B total below and a full same-session byte comparison. Missing or mismatched results mean stop: do not retry, transmit or advance to another board.",
         "- These are [Yaesu updater predictions](https://github.com/rwjblue/ft-891-firmware-study/issues/190), not SHA-256: sum the 393,216 decoded bytes and add 0x01FE0000. PANEL's reply and readback through MAIN are not yet bench-confirmed. These totals do not authorize a write.",
         "- For candidates with band-filters, restore stock MAIN before Service Alignment Mode. Check XIT before transmitting.",
