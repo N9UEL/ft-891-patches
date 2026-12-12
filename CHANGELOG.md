@@ -6,6 +6,7 @@ This repository tracks FT-891 firmware patches and tooling directly on `main` wi
 
 ### Added
 
+- Assign numbered Menu items independently to the six plain keys with `softkey-pages` 0.3. Confirm the page and key before saving. Keep Shift favorites separate; use `menu-favorites` 0.3 for live power. Simulator only ([#71](https://github.com/rwjblue/ft-891-patches/issues/71)).
 - Turn MULTI immediately on RX for `16-01` or `16-03` power favorites with `menu-favorites` 0.3. Show the bound setting and watts on stock PANEL; save only on changes. Simulator only ([#72](https://github.com/rwjblue/ft-891-patches/issues/72)).
 - Add [`panel-relay`](patches/panel-relay/README.md), an opt-in MAIN-only experiment with bounded UART queues and offline long-reply tests. No kit or web inclusion ([Study #215](https://github.com/rwjblue/ft-891-firmware-study/issues/215)).
 - Show the active page (`P1`/`P2`) in a free RX status slot with `softkey-pages` 0.2. The Shift preview still shows the destination. Stock PANEL, simulator only ([#69](https://github.com/rwjblue/ft-891-patches/issues/69)).

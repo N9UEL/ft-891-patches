@@ -175,12 +175,65 @@ static void test_current_page_only_uses_a_free_rx_badge(void) {
     }
 }
 
+static void test_confirmed_menu_records(void) {
+    SoftkeyPagesState s = make_state();
+    skp_ensure_loaded(&s);
+    s.radio_mode_flags = 8u;
+    for (unsigned int slot = 0; slot < 6; ++slot) {
+        s.ram_buf[1] = (uint8_t)(slot / 3u);
+        unsigned int key = slot % 3u;
+        for (unsigned int menu = 0; menu <= 158; ++menu) {
+            unsigned int writes = s.fram_write_calls;
+            assert(!skp_browse_tap(&s, key, (uint8_t)menu));
+            assert(s.fram_write_calls == writes);
+            s.prompt_shown = true;
+            s.pending_ticks = 200;
+            assert(skp_browse_tap(&s, key, (uint8_t)menu));
+            assert(skp_menu(&s, key) == menu);
+            assert(s.fram_write_calls == writes + 1);
+            for (unsigned int i = 0; i < 4; ++i) {
+                s.records[slot][i] ^= 1u;
+                assert(skp_menu(&s, key) == 0xffu);
+                s.records[slot][i] ^= 1u;
+            }
+        }
+    }
+    assert(!memcmp(s.soft_key_assignments, "\x04\x07\x00", 3));
+    assert(!s.save_16e_calls && !s.save_170_calls);
+}
+
+static void test_prompt_guards(void) {
+    SoftkeyPagesState s = make_state();
+    skp_ensure_loaded(&s);
+    s.radio_mode_flags = 8u;
+    assert(!skp_browse_tap(&s, 0, 0x86));
+    for (int test = 0; test < 8; ++test) {
+        SoftkeyPagesState v = s;
+        v.prompt_shown = true;
+        v.pending_ticks = 200;
+        switch (test) {
+        case 0: v.pending_ticks = 0; break;
+        case 1: v.pending_ticks = 226; break;
+        case 2: v.prompt_shown = false; break;
+        case 3: v.ram_buf[1] = 1; break;
+        case 4: v.pending_menu++; break;
+        case 5: v.pending_slot++; break;
+        case 6: v.radio_mode_flags |= 4; break;
+        case 7: v.wait_display_flags = 0x80; break;
+        }
+        assert(!skp_browse_tap(&v, 0, 0x86));
+        assert(!v.fram_write_calls && skp_menu(&v, 0) == 0xffu);
+    }
+}
+
 int main(void) {
     test_first_boot_preserves_live_page0_and_toggles_to_page1();
     test_corrupt_fram_reseeds_cleanly();
     test_guards_and_non_clar_pass_through();
     test_f_preview_shows_target_page_inverted();
     test_current_page_only_uses_a_free_rx_badge();
-    puts("softkey-pages host C tests: 5/5 passed");
+    test_confirmed_menu_records();
+    test_prompt_guards();
+    puts("softkey-pages host C tests: 7/7 passed");
     return 0;
 }

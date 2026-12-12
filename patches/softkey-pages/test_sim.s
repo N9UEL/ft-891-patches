@@ -71,8 +71,57 @@ sim_opcode: .space 1
 sim_payload:
 	.space 132
 
+	.align 4
+	.global skp_records, skp_prompt, skp_ticks, skp_shown, skp_press, skp_shift
+skp_records: .space 24
+skp_prompt: .space 2
+skp_ticks: .space 1
+skp_shown: .space 1
+skp_press: .space 1
+skp_shift: .space 1
+	.global skp_hint
+skp_hint: .space 1
+	.align 4
+sim_records: .space 24
+	.global fav_api_marker, fav_preview_ptr, key_hold_a_ptr
+fav_api_marker: .space 4
+fav_preview_ptr: .space 4
+key_hold_a_ptr: .space 4
+	.global menu_list_group, menu_selected_index, menu_cursor_row
+menu_list_group: .space 200
+menu_selected_index: .space 1
+menu_cursor_row: .space 1
+	.global tx_rx_seq_state
+tx_rx_seq_state: .space 1
+	.global mox_flags
+mox_flags: .space 1
+	.global cw_spot_flags
+cw_spot_flags: .space 1
+	.global cat_control_flags
+cat_control_flags: .space 1
+	.global io_phdr
+io_phdr: .space 1
+	.global vfo_temp_and_tx_flags
+vfo_temp_and_tx_flags: .space 1
+	.global panel_test_mode_flags
+panel_test_mode_flags: .space 1
+	.global panel_tx_trigger_flags
+panel_tx_trigger_flags: .space 1
+	.align 4
+	.space 3
+	.global panel_operating_frame
+panel_operating_frame: .space 183
+
 	.section .text
 	.align 2
+	.global panel_operating_continue, panel_build_menu_screen
+	.global panel_popup_aux_timer_noop, fav_api_recall
+panel_operating_continue:
+panel_build_menu_screen:
+panel_popup_aux_timer_noop:
+	rts
+fav_api_recall:
+	bra	.Lbad_fram:16	; absent marker: must never call
 
 	.global panel_format_function_label
 panel_format_function_label:
@@ -81,6 +130,14 @@ panel_format_function_label:
 
 	.global fram_read_block
 fram_read_block:
+	cmp.w	#0x5b80, r1
+	bne	.Lold_read:8
+	cmp.w	#24, r2
+	bne	.Lbad_fram:16
+	mov.l	#sim_records, er1
+	mov.b	#24, r0h
+	bra	.Lfr_loop:8
+.Lold_read:
 	cmp.w	#0x5807, r1
 	bne	.Lbad_fram:16
 	cmp.w	#8, r2
@@ -99,6 +156,14 @@ fram_read_block:
 
 	.global fram_write_block
 fram_write_block:
+	cmp.w	#0x5b80, r1
+	bne	.Lold_write:8
+	cmp.w	#4, r2
+	bne	.Lbad_fram:16
+	mov.l	#sim_records, er1
+	mov.b	#4, r0h
+	bra	.Lfw_loop:8
+.Lold_write:
 	cmp.w	#0x5807, r1
 	bne	.Lbad_fram:16
 	cmp.w	#8, r2
@@ -327,7 +392,56 @@ _main:
 	cmp.b	#0x32, r0l		; '2' (currently on Page 0)
 	bne	.Lfail_5:16
 
+	; Menu tap only previews. Require a rendered header and a deliberate
+	; second tap. Keep 16-03 out of both the live slots and the old bank.
+	jsr	@reset_flags
+	mov.b	#8, r0l
+	mov.b	r0l, @radio_mode_flags:24
+	mov.b	#0x86, r0l
+	mov.b	r0l, @menu_selected_index:24
+	jsr	@tap_a
+	mov.b	@sim_records:24, r0l
+	bne	.Lfail_6:16
+	jsr	@_skp_menu_frame
+	mov.l	@menu_list_group:24, er0
+	cmp.l	#0x50312041, er0	; P1 A
+	bne	.Lfail_6:16
+	mov.b	#200, r0l
+	mov.b	r0l, @skp_ticks:24
+	jsr	@tap_a
+	mov.l	@sim_records:24, er0
+	cmp.l	#0x4b008679, er0
+	bne	.Lfail_6:16
+	jsr	@reset_flags
+	jsr	@_skp_tick
+	mov.b	@skp_ticks:24, r0l
+	bne	.Lfail_6:16
+	mov.b	r0l, @skp_shift:24
+	jsr	@_skp_labels
+	mov.l	@panel_operating_frame+101:24, er0
+	cmp.l	#0x03484650, er0	; HFP
+	bne	.Lfail_6:16
 	sub.b	r0l, r0l
+	mov.b	r0l, @menu_selected_index:24
+	mov.w	#2, r0
+	jsr	@_skp_key
+	mov.b	@menu_selected_index:24, r0l
+	cmp.b	#0x86, r0l
+	bne	.Lfail_6:16
+	jsr	@_skp_save_a
+	mov.l	@sim_records:24, er0
+	cmp.l	#0xffffffff, er0
+	bne	.Lfail_6:16
+	sub.b	r0l, r0l
+	rts
+
+tap_a:
+	mov.w	#2, r0
+	jsr	@_skp_key
+	mov.w	#0x102, r0
+	jmp	@_skp_key
+.Lfail_6:
+	mov.b	#6, r0l
 	rts
 
 .Lfail_1:

@@ -1,6 +1,6 @@
 name = "FT-891 Soft-Key Paging ([F]+[CLAR])"
-version = "0.2"
-note = "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys. Simulator-tested; NOT yet bench-tested on a physical FT-891."
+version = "0.3"
+note = "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Tap a key twice in Menu browse to assign a numbered item after checking the destination. Hold still binds a shared Shift favorite with menu-favorites. Stores six independent menu overrides in 0x5b80..0x5b97. Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys. Simulator-tested; NOT yet bench-tested on a physical FT-891."
 requires = ["key-bus"]
 conflicts = ["modekeys"]
 
@@ -9,6 +9,16 @@ conflicts = ["modekeys"]
 start = 0xff900c
 end = 0xff9016
 note = "2 B RAM cache magic ('PG' 0x5047) + 8 B FRAM mirror ('P' + active page + Page 0/1 [A,B,C])"
+
+[[allocations.main_ram]]
+start = 0xff9070
+end = 0xff908f
+note = "Six numbered-key records, confirmation state and Shift marker"
+
+[[allocations.fram]]
+start = 0x5b80
+end = 0x5b98
+note = "Six independent menu overrides: K, page/slot, index, inverse index"
 
 [[allocations.fram]]
 start = 0x5807
@@ -22,7 +32,51 @@ release = "01-10"
 address = 0x40d00
 sources = ["entry.s"]
 over = "erased"
-size = 552
+size = 520
+
+[[target.main.place]]
+address = 0x45000
+sources = ["plain.s", "menu_abbr_table.s"]
+over = "erased"
+size = 1784
+
+# Last modal slot, after profiles, quick-tune and live power dismissal.
+[[target.main.ptr]]
+address = 0x402ac
+symbol = "_skp_key"
+over = "erased"
+
+# Postprocess the normal frame after all four labels and Shift previews.
+[[target.main.hook]]
+address = 0x022284
+insn = "jmp"
+symbol = "_skp_labels"
+
+[[target.main.hook]]
+address = 0x022402
+insn = "jsr"
+symbol = "_skp_menu_frame"
+
+[[target.main.hook]]
+address = 0x02a93c
+insn = "jsr"
+symbol = "_skp_tick"
+
+# Only successful stock F-LIST assignments reach these three saves.
+[[target.main.hook]]
+address = 0x0055e2
+insn = "jsr"
+symbol = "_skp_save_a"
+
+[[target.main.hook]]
+address = 0x005656
+insn = "jsr"
+symbol = "_skp_save_b"
+
+[[target.main.hook]]
+address = 0x005684
+insn = "jsr"
+symbol = "_skp_save_c"
 
 # key-bus f_chord[4] ([F] + [CLAR], 0x40200 + 4 * 4)
 [[target.main.ptr]]
@@ -42,6 +96,32 @@ insn = "jsr"
 symbol = "_skp_current_page"
 
 [target.main.symbols]
+skp_records = 0xff9070
+skp_prompt = 0xff9088
+skp_ticks = 0xff908a
+skp_shown = 0xff908b
+skp_press = 0xff908c
+skp_shift = 0xff908d
+skp_hint = 0xff908e
+menu_selected_index = 0xff8cd6
+menu_cursor_row = 0xff8cd7
+menu_list_group = 0xff2608
+panel_build_menu_screen = 0x0252f8
+panel_popup_aux_timer_noop = 0x004040
+panel_operating_frame = 0xff2493
+panel_operating_continue = 0x02228a
+fav_api_marker = 0x043ffc
+fav_api_recall = 0x044000
+fav_preview_ptr = 0x040280
+key_hold_a_ptr = 0x040108
+tx_rx_seq_state = 0xff23fc
+mox_flags = 0xff2018
+cw_spot_flags = 0xff2019
+cat_control_flags = 0xff2034
+io_phdr = 0xfffba4
+vfo_temp_and_tx_flags = 0xff201a
+panel_test_mode_flags = 0xff2033
+panel_tx_trigger_flags = 0xff2030
 panel_format_function_label = 0x0230fe
 fram_save_setting_16e = 0x002736
 fram_save_setting_170 = 0x002744

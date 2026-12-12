@@ -18,7 +18,14 @@ Exact defaults, release behavior, rebinding and persistence remain open.
 - [ ] Confirmed `891flash` (`ft891patch`) accepts stacking `key-bus` + `softkey-pages` (+ `menu-favorites` / `idle-multi`) and manually excluded `ft891_modekeys.patch.json`. `891flash` does not enforce the `conflicts` metadata; the two patches can overwrite each other’s assignments.
 - [ ] Noted current `[A]`/`[B]`/`[C]` soft keys before flashing; flashed via `891flash` and confirmed clean power-on boot.
 
-## RX-only retest · 0.2 (pending)
+## RX-only retest · 0.3 ([#71](https://github.com/rwjblue/ft-891-patches/issues/71))
+
+- [ ] Record exact artifact digests, original page, both sets of assignments, Shift slots and both HF watt settings. Stay on receive, no PTT or carrier tests.
+- [ ] Browse to 16-03 on P1. Check the brief `P1 TAP ABC` hint. Tap A; verify `P1 A? A=OK`. Wait three seconds or scroll away: no change. Tap A, check the prompt, tap A again; expect `P1 A SAVED`. No value change.
+- [ ] Exit. Check plain HFP, Shift KEY and P2 WDH independently before and after restart. With `menu-favorites` 0.3, tap P1 A, check HF PWR and watts, turn one click, then restore. Without it, expect 16-03 highlighted, not editing.
+- [ ] Check another letter and page, an ordinary numbered row and a long hold for Shift. Replace a numbered key via F-LIST, restart, and check the other five keys, focus, indicators and plain CLAR. Restore original settings, keys and page.
+
+## RX-only page indicator retest · introduced in 0.2
 
 - [ ] Record the MAIN digest, current page, both sets of assignments and any active indicators. On normal RX expect `P1` or `P2` in the lowest free left slot. With all five occupied, expect no page badge. Check legibility at normal viewing distance.
 - [ ] Hold F briefly. Expect the same current badge plus inverted `PG2` from P1 or `PG1` from P2 over CLAR. Release without tapping: no page change. Repeat and tap CLAR: verify the new badge after release without relying on the beep.

@@ -240,11 +240,17 @@ def render_markdown(parsed):
 
 def outputs_for(parsed, out_dir=MENU_FAV_DIR):
     out_dir = Path(out_dir)
-    return {
+    files = {
         out_dir / "menu_abbr_table.s": render_asm(parsed),
         out_dir / "menu_abbr_table.h": render_c_header(parsed),
         out_dir / "menu-abbreviations.md": render_markdown(parsed),
     }
+    # Each patch must build from its own directory, including without the other.
+    if out_dir.resolve() == MENU_FAV_DIR.resolve():
+        files[out_dir.parent / "softkey-pages" / "menu_abbr_table.s"] = render_asm(
+            parsed
+        )
+    return files
 
 
 def main():
@@ -286,7 +292,7 @@ def main():
             return 1
         print(
             f"Shift-label check passed ({len(parsed['menus'])} unique menu codes, "
-            f"{len(parsed['flist'])} F-LIST labels, 0 collisions, 3 generated files in sync)"
+            f"{len(parsed['flist'])} F-LIST labels, 0 collisions, {len(expected)} generated files in sync)"
         )
         return 0
 

@@ -22,8 +22,8 @@
 	.align 2
 
 	.global _skp_f_chord
-	.global _skp_f_preview
 	.global _skp_current_page
+	.global skp_ensure_loaded
 
 ; ---------------------------------------------------------------------------
 ; Internal helper: buf_is_valid
@@ -58,6 +58,7 @@ buf_is_valid:
 ;   Loads FRAM 0x5807..0x580e into skp_ram_buf (or seeds Page 0 from live
 ;   soft_key_assignments and Page 1 with WDH/DNR/MON defaults).
 ; ---------------------------------------------------------------------------
+skp_ensure_loaded:
 ensure_loaded:
 	mov.w	@skp_ram_magic:24, r0
 	cmp.w	#0x5047, r0		; 'PG'
@@ -82,6 +83,7 @@ ensure_loaded:
 	jsr	@snapshot_live:24
 
 .Lel_mark:
+	jsr	@_skp_load_menus:24
 	mov.w	#0x5047, r0
 	mov.w	r0, @skp_ram_magic:24
 
@@ -199,30 +201,13 @@ _skp_f_chord:
 	sub.b	r0l, r0l
 	rts
 
-; ---------------------------------------------------------------------------
-; key-bus f_preview[1] ([F] held >= 250 ms): _skp_f_preview
-;   Input: er2 = operating payload base (0xff2494).
-;   Writes inverted "PG2" (when on Page 0) or "PG1" (when on Page 1) into
-;   op_softkey_3 (@(118, er2), above [CLAR]).
-; ---------------------------------------------------------------------------
-_skp_f_preview:
-	mov.l	er2, @-er7
-	jsr	@ensure_loaded:24
-	mov.l	@er7+, er2
-
-	mov.l	#0x83504732, er0	; inverted PG2, or PG1 from page 2
-	mov.b	@skp_ram_buf+1:24, r1l
-	sub.b	r1l, r0l
-	mov.l	er0, @(118:16, er2)
-	mov.w	#0x2020, r0
-	mov.w	r0, @(122:16, er2)
-	rts
-
 ; Wrap the first label formatter. Stock has finished all status badges
 ; and advanced er2 to payload + 106. Only the normal frame has opcode 0x20.
 _skp_current_page:
 	jsr	@panel_format_function_label:24
 	stm.l	er0-er3, @-er7
+	sub.b	r0l, r0l
+	mov.b	r0l, @skp_shift:24
 	; Scope can reuse the last operating buffer without clearing badges.
 	mov.b	@tuner_active_flags:24, r0l
 	btst	#1, r0l

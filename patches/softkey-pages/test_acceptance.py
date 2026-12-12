@@ -4,12 +4,218 @@ from __future__ import annotations
 
 from tools.acceptance import (
     MAIN_SOFT_KEY_ASSIGNMENTS,
+    EmbeddedMainStack,
     RadioTestCase,
     ReportedMainStack,
     lcd_region_diff_count,
 )
 
 FRAM_SKP_BASE = 0x5807
+
+
+# The old P + page + 6 F-LIST IDs and F + 3 Shift bytes never carry Menu IDs.
+OVERRIDES = 0x5B80
+
+
+def record(slot, index):
+    return bytes([ord("K"), slot, index, index ^ 0xFF])
+
+
+class NumberedKeys:
+    def assert_header(self, group):
+        row = self.ram(0xFF8CD7)[0]
+        self.assertLess(row, 4)
+        self.assertEqual(self.panel_ram(0xFF2A91 + row * 50, 10), group.encode())
+
+    def bind(self, page, letter):
+        slot = 3 * (page - 1) + "ABC".index(letter)
+        before = self.fram(OVERRIDES, 24)
+        index = self.menu_state().index
+        original = self.lcd()
+        self.tap(letter)
+        self.assert_header(f"P{page} {letter}? {letter}=OK")
+        self.assert_lcd_changed(original, region=(98, 0, 62, 9))
+        self.assert_fram(OVERRIDES, before)
+        self.tap(letter)
+        self.assert_header(f"P{page} {letter} SAVED")
+        self.assert_in_menu(index, editing=False)
+        expected = bytearray(before)
+        expected[4 * slot : 4 * slot + 4] = record(slot, index)
+        self.assert_fram(OVERRIDES, bytes(expected))
+
+    def test_all_six_plain_slots_and_stock_replacement(self):
+        image = bytearray(self.sim.fram_bytes())
+        image[0x156] = 0x84  # saved numbered Menu cursor
+        self.sim.load_fram(bytes(image))
+        self.power_cycle()
+        original = self.ram(MAIN_SOFT_KEY_ASSIGNMENTS, 3)
+        self.long_hold("F", hold_ms=2250)
+        self.assert_in_menu("16-01", editing=False)
+        for page in (1, 2):
+            for letter in "ABC":
+                self.bind(page, letter)
+                if page == 1 or letter != "C":
+                    self.turn_multi(1)
+            self.tap("F")
+            if page == 1:
+                self.assert_softkeys("PWR", "AMP", "HFP", board="panel")
+                self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, original)
+                self.chord("F", "CLAR")
+                self.long_hold("F", hold_ms=2250)
+                self.assert_in_menu("16-04", editing=False)
+        self.assert_softkeys("6SP", "6AP", "6PW", board="panel")
+        self.assert_ram(0xFF8DCC, bytes([50, 25, 50, 50, 25, 50]))
+        self.power_cycle()
+        self.assert_softkeys("6SP", "6AP", "6PW", board="panel")
+        self.tap("C")
+        self.assert_in_menu("16-06", editing=False)
+        self.tap("F")
+        for i, letter in enumerate("ABC"):
+            # Watch the actual record, not just a change of label.
+            self.tap("F")
+            self.assert_in_flist()
+            self.long_hold(letter)
+            self.assert_on_operating_screen()
+            self.assert_fram(OVERRIDES + 4 * (3 + i), b"\xff" * 4)
+            self.assert_softkey(i, "TNR", board="panel")
+        self.power_cycle()
+        self.assert_softkeys("TNR", "TNR", "TNR", board="panel")
+        self.chord("F", "CLAR")
+        self.assert_softkeys("PWR", "AMP", "HFP", board="panel")
+        self.tap("B")
+        self.assert_in_menu("16-02", editing=False)
+        self.assert_wdt_healthy()
+
+    def test_prompt_cancels_and_does_not_capture_an_edit(self):
+        self.long_hold("F", hold_ms=2250)
+        before = self.fram(OVERRIDES, 24)
+        self.advance(1000)
+        self.assert_header("P1 TAP ABC")
+        self.tap("C", hold_ms=70, settle_ms=60)
+        self.tap("C", hold_ms=70, settle_ms=260)
+        self.assert_fram(OVERRIDES, before)
+        self.assert_header("P1 C? C=OK")
+        self.advance(2700)
+        self.tap("C")
+        self.assert_header("P1 C? C=OK")
+        self.turn_multi(1)
+        self.turn_multi(-1)
+        self.tap("C")
+        self.assert_header("P1 C? C=OK")
+        self.tap("B")
+        self.assert_header("P1 B? B=OK")
+        self.tap("MULTI")
+        self.assert_in_menu("01-01", editing=True)
+        self.tap("B")
+        self.assert_fram(OVERRIDES, before)
+        self.assert_wdt_healthy()
+
+
+class EmbeddedKeys(EmbeddedMainStack, NumberedKeys, RadioTestCase):
+    def test_plain_hfp_width_and_shared_key_across_pages_and_restart(self):
+        self.assert_cat("VS;", self.vs_reply, wait_ms=500)
+        self.chord("F", "C")
+        self.turn_multi(36)
+        self.assert_in_menu("16-03", editing=False)
+        shared = self.fram(0x5800, 4)
+        self.bind(1, "A")
+        self.tap("F")
+        self.assert_softkeys("HFP", "SCP", "NB", "CLA", board="panel")
+        self.assert_ram(0xFF8DCC, bytes([50, 25, 50]))
+        focus = self.ram(0xFF8CED, 4)
+        self.tap("A")
+        self.assert_on_operating_screen()
+        self.assert_toast("HF PWR", board="panel")
+        self.assert_toast("50W", board="panel")
+        self.assert_cat("EX1603;", "EX1603050;")
+        self.turn_multi(-1)
+        self.assert_toast("49W", board="panel")
+        self.assert_cat("EX1603;", "EX1603049;")
+        self.assert_cat("PC;", "PC050;")
+        self.tap("MULTI")
+        self.assert_ram(0xFF8CED, focus)
+        self.chord("F", "CLAR")
+        self.assert_softkeys("WDH", "DNR", "MON", "CLA", board="panel")
+        self.power_cycle()
+        self.assert_softkeys("WDH", "DNR", "MON", "CLA", board="panel")
+        self.tap("A")
+        self.assertTrue(self.ram(0xFF2031)[0] & 8)
+        self.tap("F")
+        with self.hold("F"):
+            self.assert_softkeys(
+                "KEY", "PWR", "BFO", "PG1", inverted=(True,) * 4, board="panel"
+            )
+        self.chord("F", "A")
+        self.assert_in_menu("04-01", editing=False)
+        self.tap("F")
+        self.chord("F", "CLAR")
+        self.power_cycle()
+        self.assert_softkey(0, "HFP", board="panel")
+        self.tap("A")
+        self.assert_toast("49W", board="panel")
+        self.tap("F")
+        self.chord("F", "A")
+        self.assert_in_menu("04-01", editing=False)
+        self.assert_fram(0x5800, shared)
+        self.assert_wdt_healthy()
+
+    def test_long_hold_preserves_shift_gesture_even_after_a_preview(self):
+        self.chord("F", "C")
+        self.tap("A")
+        self.assert_header("P1 A? A=OK")
+        self.long_hold("A", hold_ms=1250)
+        self.assert_fram(0x5800, b"F\x62\x84\x62")
+        self.assert_fram(OVERRIDES, b"\xff" * 24)
+        self.tap("F")
+        self.chord("F", "A")
+        self.assert_in_menu("11-07", editing=False)
+        self.assert_wdt_healthy()
+
+    def test_restoring_the_same_underlying_function_and_focus(self):
+        image = bytearray(self.sim.fram_bytes())
+        image[OVERRIDES : OVERRIDES + 4] = record(0, 0x86)
+        self.sim.load_fram(bytes(image))
+        self.power_cycle()
+        self.tap("C")  # NB, then close the box; retain normal C focus
+        self.tap("F")
+        focus = self.ram(0xFF8CED, 4)
+        self.assertEqual(focus[0] & 3, 2)
+        self.tap("A")
+        self.assert_toast("HF PWR", board="panel")
+        self.tap("MULTI")
+        self.assert_ram(0xFF8CED, focus)
+        self.tap("F")
+        self.assert_in_flist()
+        self.turn_multi(9)  # SFT was already underneath the menu key
+        self.long_hold("A")
+        self.assert_softkey(0, "SFT", board="panel")
+        self.assert_fram(OVERRIDES, b"\xff" * 4)
+        self.power_cycle()
+        self.assert_softkey(0, "SFT", board="panel")
+        self.assert_wdt_healthy()
+
+    def test_tx_never_recalls_or_dispatches_the_hidden_key(self):
+        image = bytearray(self.sim.fram_bytes())
+        image[OVERRIDES : OVERRIDES + 8] = record(0, 0x84) + record(1, 0x0C)
+        self.sim.load_fram(bytes(image))
+        self.power_cycle()
+        self.cat("FA014200000;")
+        self.ptt(True)
+        self.assertTrue(self.ram(0xFF2011)[0] & 0x80)
+        self.tap("A")
+        self.tap("B")
+        self.turn_multi(-1)
+        self.assert_ram(0xFF9060, bytes(4))
+        self.assertFalse(self.menu_state().open)
+        self.assertFalse(self.ram(0xFF202B)[0] & 2)  # no underlying scope
+        self.ptt(False)
+        self.assert_cat("PC;", "PC050;")
+        self.tap("A")
+        self.assert_toast("HF SSB PWR", board="panel")
+        self.ptt(True)
+        self.assert_ram(0xFF9060, bytes(4))
+        self.ptt(False)
+        self.assert_wdt_healthy()
 
 
 class CurrentPage:
@@ -53,8 +259,24 @@ class ReportedPageTests(ReportedMainStack, CurrentPage, RadioTestCase):
     pass
 
 
-class SoftkeyPagesAcceptanceTests(CurrentPage, RadioTestCase):
+class SoftkeyPagesAcceptanceTests(CurrentPage, NumberedKeys, RadioTestCase):
     patches = ("key-bus", "softkey-pages")
+
+    def test_without_live_handler_and_with_invalid_neighbors(self):
+        image = bytearray(self.sim.fram_bytes())
+        image[OVERRIDES : OVERRIDES + 12] = (
+            record(0, 0x86) + record(0, 0x84) + b"K\x02\x86\x00"
+        )
+        self.sim.load_fram(bytes(image))
+        self.power_cycle()
+        self.assert_softkeys("HFP", "SCP", "NB", board="panel")
+        self.tap("A")
+        self.assert_in_menu("16-03", editing=False)
+        self.turn_multi(-1)
+        self.assert_in_menu("16-02", editing=False)
+        self.assert_ram(0xFF8DCC, bytes([50, 25, 50]))
+        self.assert_fram(OVERRIDES, image[OVERRIDES : OVERRIDES + 12])
+        self.assert_wdt_healthy()
 
     def test_shift_preview_and_page_toggle_between_page1_and_page2(self) -> None:
         self.assert_on_operating_screen()

@@ -30,6 +30,8 @@ apply only to those digests, not to every build of the same version.
   Turn MULTI to adjust and save. [Soft-key pages](softkey-pages/README.md) uses
   **F + CLAR** to switch between two sets of soft keys. **P1/P2** on the left
   shows the current page; **PG1/PG2** over CLAR previews the destination.
+  In Menu browse, tap A/B/C, check the page and tap the same key again to
+  assign a numbered item. A long hold still assigns the Shift favorite.
   Choose pages **or** the community per-mode keys, not both.
 - [Idle MULTI](idle-multi/README.md) gives the knob two assignments, plain
   and with **F** held. [Profiles](profiles/README.md) opens four settings
@@ -84,6 +86,6 @@ conflict is declared, not that every combination has been tested.
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | MAIN: 258 | 0 | 0 | — | — |
 | [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | MAIN: 1660 | 7 | 848 | key-bus | — |
 | [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | MAIN: 764 | 6 | 0 | key-bus | — |
-| [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | MAIN: 552 | 10 | 8 | key-bus | modekeys |
+| [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
 
 <!-- catalog:end -->

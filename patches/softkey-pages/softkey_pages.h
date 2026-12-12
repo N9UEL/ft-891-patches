@@ -53,6 +53,13 @@ typedef struct {
     uint8_t ram_buf[8]; /* [0]='P', [1]=active_page (0|1), [2..4]=p0, [5..7]=p1 */
     uint8_t fram[8];
 
+    /* Separate numbered-key overrides. No Menu ID in a stock function slot. */
+    uint8_t records[6][4];
+    uint8_t pending_slot;
+    uint8_t pending_menu;
+    uint8_t pending_ticks;
+    bool prompt_shown;
+
     /* Observability */
     unsigned int fram_read_calls;
     unsigned int fram_write_calls;
@@ -96,6 +103,41 @@ static inline void skp_ensure_loaded(SoftkeyPagesState *s) {
         s->ram_buf[7] = SKP_DEFAULT_P1_C;
     }
     s->ram_magic = SKP_RAM_MAGIC;
+}
+
+/* Input here is a local ABC slot 0..2, after key-bus and screen guards. */
+static inline uint8_t skp_menu(const SoftkeyPagesState *s, unsigned int key) {
+    if (key >= 3u || s->ram_buf[1] > 1u) return 0xffu;
+    unsigned int n = s->ram_buf[1] * 3u + key;
+    const uint8_t *r = s->records[n];
+    if (r[0] != 'K' || r[1] != n || r[2] > 158u || (r[2] ^ r[3]) != 0xffu)
+        return 0xffu;
+    return r[2];
+}
+
+static inline bool skp_browse_tap(SoftkeyPagesState *s, unsigned int key, uint8_t menu) {
+    if (key >= 3u || menu > 158u || s->ram_buf[1] > 1u ||
+        (s->radio_mode_flags & 0x8du) != 8u || (s->wait_display_flags & 0x80u)) {
+        s->pending_ticks = 0;
+        return false;
+    }
+    uint8_t n = (uint8_t)(s->ram_buf[1] * 3u + key);
+    if (s->pending_slot != n || s->pending_menu != menu || !s->prompt_shown ||
+        !s->pending_ticks || s->pending_ticks > 225u) {
+        s->pending_slot = n;
+        s->pending_menu = menu;
+        s->prompt_shown = false;
+        s->pending_ticks = 250u;
+        return false;
+    }
+    uint8_t *r = s->records[n];
+    r[0] = 'K';
+    r[1] = n;
+    r[2] = menu;
+    r[3] = (uint8_t)~menu;
+    s->fram_write_calls++;
+    s->pending_ticks = 0;
+    return true;
 }
 
 static inline bool skp_f_chord(SoftkeyPagesState *s, uint8_t second_key) {
