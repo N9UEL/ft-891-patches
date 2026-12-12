@@ -26,7 +26,8 @@ apply only to those digests, not to every build of the same version.
   F-LIST, hold briefly to preview shortcuts or hold for two seconds for Menu.
   The other shortcuts below use this common handler.
 - [Favorites](menu-favorites/README.md) recalls three Menu or F-LIST items
-  with **F + A/B/C**. On RX, `16-01` and `16-03` show watts immediately.
+  with **F + A/B/C**. Edit KEYER TYPE, global SSB BFO and the `16-01`
+  and `16-03` power settings directly on RX.
   Turn MULTI to adjust and save. [Soft-key pages](softkey-pages/README.md) uses
   **F + CLAR** to switch between two sets of soft keys. **P1/P2** on the left
   shows the current page; **PG1/PG2** over CLAR previews the destination.
@@ -84,7 +85,7 @@ conflict is declared, not that every combination has been tested.
 | [`dual-tx-meter`](dual-tx-meter/patch.toml) · [test](dual-tx-meter/bench-card.md) | MAIN: 148, PANEL: 200 | 0 | 0 | — | — |
 | [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | MAIN: 1628 | 7 | 3 | key-bus | — |
 | [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | MAIN: 1012 | 1 | 0 | — | — |
-| [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | MAIN: 1996 | 10 | 4 | key-bus | — |
+| [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | MAIN: 2032 | 10 | 4 | key-bus | — |
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | MAIN: 258 | 0 | 0 | — | — |
 | [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | MAIN: 1660 | 7 | 848 | key-bus | — |
 | [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | MAIN: 764 | 6 | 0 | key-bus | — |

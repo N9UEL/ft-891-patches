@@ -1,21 +1,19 @@
-; MAIN 01-10: RX power favorites. Private focus, not a fake F-LIST ID.
+; MAIN 01-10: live RX Menu favorites. Private focus, not a fake F-LIST ID.
 ; The stock menu stepper uses the encoder's direction and magnitude. It
 ; selects the saved slot by menu index, not by the current band or mode.
 	.h8300sx
 	.section .text
 	.align 2
 	.global _fav_recall_menu
-	.global _fav_power_turn
-	.global _fav_power_tick
-	.global _fav_power_key
-	.global _fav_power_frame
+	.global _fav_live_turn
+	.global _fav_live_tick
+	.global _fav_live_key
+	.global _fav_live_frame
 
 ; Optional caller ABI (FPW1): r0l = validated menu index, clobbers er0-er3.
 ; Call only for a recognized RX gesture. Caller owns key suppression/beep.
 _fav_recall_menu:
-	cmp.b	#0x84, r0l		; 16-01 HF SSB PWR
-	beq	.Lopen:8
-	cmp.b	#0x86, r0l		; 16-03 HF PWR
+	jsr	@live_supported:24
 	beq	.Lopen:8
 	; All other entries are browse-only, including reset and versions.
 	mov.b	r0l, @menu_selected_index:24
@@ -28,22 +26,22 @@ _fav_recall_menu:
 	rts
 .Lopen:
 	mov.b	r0l, r1l
-	jsr	@power_rx:24
+	jsr	@live_rx:24
 	beq	.Ldeny:8
 	; Don't replay movement sampled before the shortcut.
 	mov.b	@panel_enc2_raw:24, r0l
 	mov.b	r0l, @multi_knob_prev_raw:24
 	mov.b	#0x50, r1h
-	mov.w	r1, @power_focus:24
+	mov.w	r1, @live_focus:24
 .Lrefresh:
 	mov.w	#300, r0		; ~3 seconds, renewed on a turn
-	mov.w	r0, @power_ticks:24
+	mov.w	r0, @live_ticks:24
 .Ldeny:
 	rts
 
 ; Return zero (Z set) off the normal RX screen. Recheck before each edit,
 ; not just at recall, and drop ownership at the start of a TX transition.
-power_rx:
+live_rx:
 	mov.b	@wait_display_flags:24, r0l
 	btst	#7, r0l
 	bne	.Lunsafe:16
@@ -88,49 +86,60 @@ power_rx:
 	sub.b	r0l, r0l
 	rts
 
-; Z clear only for the two exact focus tags. Never pass arbitrary scratch
-; data to the stock editor, even if RAM was not cleared at startup.
-power_active:
-	mov.w	@power_focus:24, r0
-	cmp.w	#0x5084, r0
-	beq	.Lactive:8
-	cmp.w	#0x5086, r0
-	bne	.Lunsafe:8
-.Lactive:
-	mov.w	@power_ticks:24, r0
+; Return Z set for a vetted Menu index. Keep the same allowlist for both
+; opening and using the focus; never dispatch an arbitrary scratch byte.
+live_supported:
+	cmp.b	#0x0c, r0l		; 04-01 KEYER TYPE
+	beq	.Lsupported:8
+	cmp.b	#0x62, r0l		; 11-07 SSB BFO (global)
+	beq	.Lsupported:8
+	cmp.b	#0x84, r0l		; 16-01 HF SSB PWR
+	beq	.Lsupported:8
+	cmp.b	#0x86, r0l		; 16-03 HF PWR
+.Lsupported:
 	rts
-power_close:
+
+; Z clear only for an exact live tag and a running timer.
+live_active:
+	mov.w	@live_focus:24, r0
+	cmp.b	#0x50, r0h
+	bne	.Lunsafe:8
+	jsr	@live_supported:24
+	bne	.Lunsafe:8
+	mov.w	@live_ticks:24, r0
+	rts
+live_close:
 	sub.l	er0, er0
-	mov.l	er0, @power_focus:24
+	mov.l	er0, @live_focus:24
 	rts
 
 ; Wrap the slow tick without borrowing or rearming the stock focus timer.
-_fav_power_tick:
+_fav_live_tick:
 	mov.l	er0, @-er7
-	jsr	@power_active:24
+	jsr	@live_active:24
 	beq	.Ltick_done:8
-	jsr	@power_rx:24
+	jsr	@live_rx:24
 	beq	.Lexpire:8
-	mov.w	@power_ticks:24, r0
+	mov.w	@live_ticks:24, r0
 	dec.w	#1, r0
 	beq	.Lexpire:8
-	mov.w	r0, @power_ticks:24
+	mov.w	r0, @live_ticks:24
 	bra	.Ltick_done:8
 .Lexpire:
-	jsr	@power_close:24
+	jsr	@live_close:24
 .Ltick_done:
 	mov.l	@er7+, er0
 	jmp	@softkey_focus_timer_tick:24
 
 ; modal_key[2]: the original chord's release is not a new press. A fresh
 ; MULTI push or F tap dismisses; other keys cancel then dispatch normally.
-_fav_power_key:
+_fav_live_key:
 	cmp.b	#0, r0h
 	bne	.Lpass:8
 	mov.b	r0l, r1l
-	jsr	@power_active:24
+	jsr	@live_active:24
 	beq	.Lpass:8
-	jsr	@power_close:24
+	jsr	@live_close:24
 	cmp.b	#1, r1l
 	bhi	.Lpass:8
 	bset	#0, @key_event_flags:24
@@ -142,16 +151,16 @@ _fav_power_key:
 
 ; Intercept the shared route before the idle-multi hook at 0x00b98c.
 ; The original dispatch tail clears the step count on both paths.
-_fav_power_turn:
+_fav_live_turn:
 	stm.l	er0-er3, @-er7
-	jsr	@power_active:24
+	jsr	@live_active:24
 	beq	.Lstock:8
-	jsr	@power_rx:24
+	jsr	@live_rx:24
 	beq	.Lcancel:8
 	stm.l	er4-er6, @-er7
 	mov.b	@menu_selected_index:24, r0l
 	mov.w	r0, @-er7
-	mov.b	@power_focus+1:24, r0l
+	mov.b	@live_focus+1:24, r0l
 	mov.b	r0l, @menu_selected_index:24
 	jsr	@menu_edit_step:24
 	; The saved settings block includes the numbered Menu cursor.
@@ -163,7 +172,7 @@ _fav_power_turn:
 	jsr	@.Lrefresh:24
 	bra	.Lconsumed:8
 .Lcancel:
-	jsr	@power_close:24
+	jsr	@live_close:24
 .Lconsumed:
 	ldm.l	@er7+, er0-er3
 	jmp	@multi_knob_finish:24
@@ -174,28 +183,41 @@ _fav_power_turn:
 
 ; At the final 0x20 comparison the stock labels, page badge, voltmeter and
 ; idle-multi overlay are complete. Change only the center box and its flag.
-_fav_power_frame:
+_fav_live_frame:
 	stm.l	er0-er3, @-er7
-	jsr	@power_active:24
+	jsr	@live_active:24
 	beq	.Lframe_done:16
-	jsr	@power_rx:24
+	jsr	@live_rx:24
 	beq	.Lframe_done:16
 	stm.l	er4-er6, @-er7
 	; Stock formats a 15-byte value. Stage it in the first half of the
 	; 28-byte box so it can't run into the next field.
-	mov.l	#power_box, er3
+	mov.l	#live_box, er3
 	mov.b	#28, r1l
 	mov.b	#0x20, r0l
 .Lblank:
 	mov.b	r0l, @er3+
 	dec.b	r1l
 	bne	.Lblank:8
-	mov.l	#power_box, er3
-	mov.b	@power_focus+1:24, r0l
+	mov.l	#live_box, er3
+	mov.b	@live_focus+1:24, r0l
 	jsr	@menu_item_format_value:24
 	ldm.l	@er7+, er4-er6
-	mov.l	#power_box, er2
-	mov.l	#power_box+14, er3
+	mov.l	#live_box, er2
+	mov.l	#live_box+14, er3
+	mov.b	@live_focus+1:24, r0l
+	cmp.b	#0x84, r0l
+	bhs	.Lwatts:8
+	; Both stock choice tables fit (longest option: eight characters).
+	; Copy just the visible field before overwriting row one with the title.
+	mov.b	#14, r1l
+.Lchoice:
+	mov.b	@er2+, r0l
+	mov.b	r0l, @er3+
+	dec.b	r1l
+	bne	.Lchoice:8
+	bra	.Lname:8
+.Lwatts:
 	mov.b	#3, r1l			; 1..3 decimal digits
 .Ldigits:
 	mov.b	@er2+, r0l
@@ -209,12 +231,13 @@ _fav_power_frame:
 .Lunit:
 	mov.b	#0x57, r0l		; W
 	mov.b	r0l, @er3
-	mov.b	@power_focus+1:24, r0l
+.Lname:
+	mov.b	@live_focus+1:24, r0l
 	mov.b	#35, r0h
 	mulxu.b	r0h, r0
 	extu.l	er0
 	add.l	#menu_labels+15, er0
-	mov.l	#power_box, er2
+	mov.l	#live_box, er2
 	mov.b	#14, r1l
 .Ltitle:
 	mov.b	@er0+, r1h

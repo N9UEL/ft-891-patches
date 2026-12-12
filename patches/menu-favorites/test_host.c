@@ -16,7 +16,7 @@ static MenuFavState make_normal_chord(uint32_t matrix) {
     s.debounced_key_matrix = matrix;
     s.menu_selected_index = 0x15u;
     s.menu_cursor_row = 3u;
-    s.radio_mode_flags = 0x26u; /* unrelated bits + stale edit bit 2 */
+    s.radio_mode_flags = 0x20u; /* unrelated flag */
     s.key_event_flags = 0x1au;
     memset(s.fram, 0xff, sizeof(s.fram)); /* erased/uninitialized FRAM */
     return s;
@@ -34,9 +34,9 @@ static void test_first_boot_uses_ram_defaults_and_recalls_all_three(void) {
     assert(s.fav_ram_buf[1] == DEFAULT_SLOT_A);
     assert(s.fav_ram_buf[2] == DEFAULT_SLOT_B);
     assert(s.fav_ram_buf[3] == DEFAULT_SLOT_C);
-    assert(s.menu_selected_index == DEFAULT_SLOT_A);
-    assert(s.menu_cursor_row == 0u);
-    assert(s.radio_mode_flags == 0x2au);
+    assert(s.live_menu == DEFAULT_SLOT_A);
+    assert(s.menu_selected_index == 0x15u && s.menu_cursor_row == 3u);
+    assert(s.radio_mode_flags == 0x20u);
     assert(s.key_event_flags == 0x1bu);
     assert(s.beep_confirm_calls == 1u);
     assert(s.stock_multi_press_calls == 0u);
@@ -47,14 +47,15 @@ static void test_first_boot_uses_ram_defaults_and_recalls_all_three(void) {
     assert(fav_multi_press_step(&s));
     assert(s.fram_read_calls == 1u);
     assert(s.fram_write_calls == 0u);
-    assert(s.power_menu == DEFAULT_SLOT_B);
-    assert(s.menu_selected_index == DEFAULT_SLOT_A);
+    assert(s.live_menu == DEFAULT_SLOT_B);
+    assert(s.menu_selected_index == 0x15u);
 
     /* [F]+[C] opens 11-07 SSB BFO (0x62) */
     s.radio_mode_flags = 0x00u;
     s.debounced_key_matrix = KEY_MATRIX_F_PLUS_C;
     assert(fav_multi_press_step(&s));
-    assert(s.menu_selected_index == DEFAULT_SLOT_C);
+    assert(s.live_menu == DEFAULT_SLOT_C);
+    assert(s.menu_selected_index == 0x15u);
     assert(s.beep_confirm_calls == 3u);
 }
 
@@ -70,7 +71,7 @@ static void test_corrupt_fram_reseeds_while_valid_mixed_fram_loads_cleanly(void)
         assert(fav_multi_press_step(&s));
         assert(s.fram_read_calls == 1u);
         assert(s.fram_write_calls == 0u);
-        assert(s.menu_selected_index == DEFAULT_SLOT_C);
+        assert(s.live_menu == DEFAULT_SLOT_C);
     }
 
     /* Valid mixed Menu + F-LIST FRAM loads without writing */
@@ -85,7 +86,7 @@ static void test_corrupt_fram_reseeds_while_valid_mixed_fram_loads_cleanly(void)
     assert(s.menu_selected_index == 0x9eu);
 }
 
-static void test_only_two_live_items(void) {
+static void test_live_allowlist(void) {
     for (unsigned int n = 0; n <= MENU_MAX_INDEX; ++n) {
         MenuFavState s = make_normal_chord(KEY_MATRIX_F_PLUS_A);
         s.radio_mode_flags = 0;
@@ -94,11 +95,11 @@ static void test_only_two_live_items(void) {
         s.fram[2] = s.fram[3] = DEFAULT_SLOT_C;
         assert(fav_multi_press_step(&s));
         assert(!s.fram_write_calls && !s.func_press_calls);
-        if (n == 0x84u || n == 0x86u) {
-            assert(s.power_menu == n && !s.radio_mode_flags);
+        if (n == 0x0cu || n == 0x62u || n == 0x84u || n == 0x86u) {
+            assert(s.live_menu == n && !s.radio_mode_flags);
             assert(s.menu_selected_index == 0x15u && s.menu_cursor_row == 3u);
         } else {
-            assert(!s.power_menu && s.menu_selected_index == n);
+            assert(!s.live_menu && s.menu_selected_index == n);
             assert(s.radio_mode_flags == RADIO_MODE_MENU_ACTIVE_BIT);
         }
     }
@@ -223,6 +224,15 @@ static void test_clar_and_guards_always_pass_through(void) {
         assert(s.stock_long_hold_calls == 1u);
     }
 
+    /* A stale edit or dirty Menu flag must never become live dial focus. */
+    for (uint8_t flag = 2u; flag <= 4u; flag <<= 1) {
+        MenuFavState s = make_normal_chord(KEY_MATRIX_F_PLUS_A);
+        s.radio_mode_flags = flag;
+        assert(fav_multi_press_step(&s));
+        assert(!s.live_menu && s.menu_selected_index == 0x15u);
+        assert(s.radio_mode_flags == flag && !s.fram_write_calls);
+    }
+
     /* Menu EDIT mode (bit 2 set) passes [A] through untouched */
     {
         MenuFavState s = make_normal_chord(KEY_MATRIX_F_PLUS_A);
@@ -322,7 +332,7 @@ static void test_reject_hold_actions_and_honor_tx_and_aux_focus(void) {
 int main(void) {
     test_reject_hold_actions_and_honor_tx_and_aux_focus();
     test_first_boot_uses_ram_defaults_and_recalls_all_three();
-    test_only_two_live_items();
+    test_live_allowlist();
     test_corrupt_fram_reseeds_while_valid_mixed_fram_loads_cleanly();
     test_menu_browse_rebind_and_short_tap_safety();
     test_flist_bind_and_recall_toggle_and_adjustable();

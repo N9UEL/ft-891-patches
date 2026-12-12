@@ -1,0 +1,4 @@
+section = "Changed"
+summary = "Edit KEYER TYPE and global SSB BFO directly on RX with menu-favorites 0.4, from Shift or either page of plain keys. Simulator only."
+mods = ["menu-favorites"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/91"]

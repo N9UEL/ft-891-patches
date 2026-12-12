@@ -64,7 +64,7 @@ typedef struct {
     uint16_t softkey_focus_timer;
     uint16_t panel_popup_aux_timer;
     uint8_t wait_display_flags;
-    uint8_t power_menu; /* zero when the live overlay is closed */
+    uint8_t live_menu; /* zero when the live overlay is closed */
     unsigned int beep_error_calls;
     bool func_press_arms_aux;
 
@@ -299,10 +299,10 @@ static inline bool fav_multi_press_step(MenuFavState *s) {
         return true;
     }
 
-    if (entry == 0x84u || entry == 0x86u) {
+    if (entry == 0x0cu || entry == 0x62u || entry == 0x84u || entry == 0x86u) {
         if (!(s->radio_mode_flags & 0x06u) && !(s->panel_popup_screen_flags & 0x08u) &&
             !(s->panel_special_mode_flags & 2u)) {
-            s->power_menu = entry;
+            s->live_menu = entry;
         }
     } else {
         s->menu_selected_index = entry;

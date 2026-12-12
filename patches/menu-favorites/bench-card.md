@@ -10,6 +10,12 @@ Use this checklist when testing `patches/menu-favorites` on a physical FT-891 ru
 
 This does not establish specific rows, hold times, all slots, F-LIST behavior or persistence.
 
+## 0.4 · receive-only retest ([#91](https://github.com/rwjblue/ft-891-patches/issues/91))
+
+- [ ] Stay on RX. Record identity, original settings and key bindings. Don't key the radio. With default Shift slots, try F+A and F+C, release F and check the current choice. Dismiss without a turn; verify unchanged values.
+- [ ] Reopen, turn one click each way within range, check Menu agrees and test the three-second timeout. BFO is global: check another band and restore the original choice. Confirm F+B still shows watts.
+- [ ] Repeat from plain keys on both pages, restart, check normal MULTI focus and the previous Menu cursor. Restore all settings and bindings. Record physical results in [#25](https://github.com/rwjblue/ft-891-patches/issues/25).
+
 ## 0.3 · receive-only retest ([#72](https://github.com/rwjblue/ft-891-patches/issues/72))
 
 - [ ] Record the exact patch digest, build identity, slots, mode and original 16-01/16-03 settings. Stay in RX. Skip unrelated controls; no PTT or carrier tests.
@@ -29,11 +35,11 @@ This does not establish specific rows, hold times, all slots, F-LIST behavior or
 ## First-boot defaults & menu recall
 
 - [ ] **`[F]` + `[A]`:** Hold `[F]`, tap `[A]` within ~0.5 s, release both.
-  - Expected: Confirmation beep; opens **`04-01 KEYER TYPE`** (row 0, browse mode). Exit with `[F]`.
+  - Expected: Confirmation beep; shows **`KEYER TYPE`** and its current choice on RX. Exit with `[F]`.
 - [ ] **`[F]` + `[B]`:** Hold `[F]`, tap `[B]`.
   - Expected: **`HF SSB PWR`** and watts on RX. Exit with `[F]`.
 - [ ] **`[F]` + `[C]`:** Hold `[F]`, tap `[C]`.
-  - Expected: Opens **`11-07 SSB BFO`**. Exit with `[F]`.
+  - Expected: Shows **`SSB BFO`** and its global choice on RX. Exit with `[F]`.
 
 ## On-radio Menu rebinding & persistence
 

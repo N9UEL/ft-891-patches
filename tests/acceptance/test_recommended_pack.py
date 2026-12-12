@@ -105,7 +105,9 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
 
         # 3. Recall a favorite via menu-favorites ([F] + [A] -> 04-01) and return
         self.chord("F", "A")
-        self.assert_in_menu("04-01", editing=False)
+        self.assert_on_operating_screen()
+        self.assert_toast("KEYER TYPE", board="panel")
+        self.assert_toast("ELEKEY-B", board="panel")
         self.tap("F")
         self.assert_on_operating_screen()
 

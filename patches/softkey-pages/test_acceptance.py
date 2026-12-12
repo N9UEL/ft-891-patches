@@ -114,8 +114,8 @@ class NumberedKeys:
 class EmbeddedKeys(EmbeddedMainStack, NumberedKeys, RadioTestCase):
     def test_plain_hfp_width_and_shared_key_across_pages_and_restart(self):
         self.assert_cat("VS;", self.vs_reply, wait_ms=500)
-        self.chord("F", "C")
-        self.turn_multi(36)
+        self.long_hold("F", hold_ms=2250)
+        self.turn_multi(0x86)
         self.assert_in_menu("16-03", editing=False)
         shared = self.fram(0x5800, 4)
         self.bind(1, "A")
@@ -146,7 +146,7 @@ class EmbeddedKeys(EmbeddedMainStack, NumberedKeys, RadioTestCase):
                 "KEY", "PWR", "BFO", "PG1", inverted=(True,) * 4, board="panel"
             )
         self.chord("F", "A")
-        self.assert_in_menu("04-01", editing=False)
+        self.assert_toast("KEYER TYPE", board="panel")
         self.tap("F")
         self.chord("F", "CLAR")
         self.power_cycle()
@@ -155,12 +155,13 @@ class EmbeddedKeys(EmbeddedMainStack, NumberedKeys, RadioTestCase):
         self.assert_toast("49W", board="panel")
         self.tap("F")
         self.chord("F", "A")
-        self.assert_in_menu("04-01", editing=False)
+        self.assert_toast("KEYER TYPE", board="panel")
         self.assert_fram(0x5800, shared)
         self.assert_wdt_healthy()
 
     def test_long_hold_preserves_shift_gesture_even_after_a_preview(self):
-        self.chord("F", "C")
+        self.long_hold("F", hold_ms=2250)
+        self.turn_multi(0x62)
         self.tap("A")
         self.assert_header("P1 A? A=OK")
         self.long_hold("A", hold_ms=1250)
@@ -168,7 +169,8 @@ class EmbeddedKeys(EmbeddedMainStack, NumberedKeys, RadioTestCase):
         self.assert_fram(OVERRIDES, b"\xff" * 24)
         self.tap("F")
         self.chord("F", "A")
-        self.assert_in_menu("11-07", editing=False)
+        self.assert_toast("SSB BFO", board="panel")
+        self.assert_toast("AUTO", board="panel")
         self.assert_wdt_healthy()
 
     def test_restoring_the_same_underlying_function_and_focus(self):

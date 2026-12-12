@@ -7,7 +7,98 @@ from tools.acceptance import OP_OFF_TOAST_CENTER, EmbeddedMainStack, RadioTestCa
 FRAM_FAV_BASE = 0x5800
 
 
-class LivePower:
+class LiveFavorites:
+    def assert_choice(self, title, value):
+        self.assert_on_operating_screen()
+        self.assert_toast(title, board="panel")
+        pos = OP_OFF_TOAST_CENTER
+        self.assertEqual(
+            self.operating_payload(board="panel")[pos : pos + 28],
+            title.encode().ljust(14) + value.ljust(14),
+        )
+
+    def test_default_choices_match_stock_editor_and_panel(self):
+        # Walk both ends and every choice via normal Menu edit, then replay
+        # the same turns via Shift. Read the two packed bytes, not CAT MD
+        # (which reports VFO mode, not the global BFO setting).
+        for key, index, title, maximum in (
+            ("A", 0x0C, "KEYER TYPE", 5),
+            ("C", 0x62, "SSB BFO", 2),
+        ):
+            with self.subTest(title=title):
+                self.sim.restore(self._boot_snapshot)
+                image = bytearray(self.sim.fram_bytes())
+                image[0x156] = index
+                self.sim.load_fram(bytes(image))
+                self.power_cycle()
+                self.long_hold("F", hold_ms=2250)
+                self.assert_in_menu(index, editing=False)
+                self.tap("MULTI")
+                self.assert_in_menu(index, editing=True)
+                reference = []
+                for step in [0] + [-1] * (maximum + 1) + [1] * (maximum + 1) + [-1]:
+                    if step:
+                        self.turn_multi(step)
+                    row = self.ram(0xFF8CD7)[0]
+                    field = self.panel_ram(0xFF2A91 + 50 * row + 10, 35)
+                    self.assertEqual(field[:20].strip(), title.encode())
+                    value = field[20:].rstrip()
+                    self.assertTrue(0 < len(value) <= 14)
+                    reference.append((step, self.ram(0xFF8D6C, 2), value))
+                self.assertEqual(len({v for _, _, v in reference}), maximum + 1)
+
+                self.sim.restore(self._boot_snapshot)
+                cursor = self.ram(0xFF8CD6, 2)
+                # idle-multi 0.2 seeds its own dial record on first F preview.
+                # Isolate recall, including release, from that earlier event.
+                with self.hold("F"):
+                    before = self.sim.fram_bytes()
+                    self.tap(key)
+                previous = None
+                for step, expected, value in reference:
+                    if step:
+                        old = self.lcd()
+                        self.turn_multi(step)
+                        if value != previous:
+                            self.assert_lcd_changed(old, region=(36, 28, 88, 9))
+                    else:
+                        self.assertEqual(self.sim.fram_bytes(), before)
+                    self.assert_choice(title, value)
+                    self.assert_ram(0xFF8D6C, expected)
+                    self.assert_ram(0xFF8CD6, cursor)
+                    previous = value
+                self.tap("MULTI")
+                self.power_cycle()
+                self.assert_ram(0xFF8D6C, reference[-1][1])
+                self.assert_ram(0xFF8CD6, cursor)
+                self.chord("F", key)
+                self.assert_choice(title, reference[-1][2])
+                self.assert_wdt_healthy()
+
+    def test_choice_cancel_timeout_and_tx_never_edit(self):
+        original = self.ram(0xFF8D6C, 2)
+        with self.hold("F"):
+            before = self.sim.fram_bytes()
+            self.tap("A")
+        self.assert_choice("KEYER TYPE", b"ELEKEY-B")
+        self.tap("F")
+        self.assert_ram(0xFF9060, bytes(4))
+        self.chord("F", "C")
+        self.assert_choice("SSB BFO", b"AUTO")
+        self.advance(3200)
+        self.assert_ram(0xFF9060, bytes(4))
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.cat("FA014200000;")
+        self.chord("F", "C")
+        self.ptt(True)
+        self.assertTrue(self.ram(0xFF2011)[0] & 0x80)
+        self.assert_ram(0xFF9060, bytes(4))
+        self.turn_multi(-1)
+        self.ptt(False)
+        self.turn_multi(-1)
+        self.assert_ram(0xFF8D6C, original)
+        self.assert_wdt_healthy()
+
     def assert_power(self, title, watts):
         self.assert_on_operating_screen()
         self.assert_toast(title, board="panel")
@@ -75,11 +166,52 @@ class LivePower:
         self.assert_wdt_healthy()
 
 
-class EmbeddedPowerTests(EmbeddedMainStack, LivePower, RadioTestCase):
+class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
+    patches = (*EmbeddedMainStack.patches, "panel-relay")
+
+    def test_plain_choices_on_both_pages_and_global_sideband(self):
+        image = bytearray(self.sim.fram_bytes())
+        for slot, index in enumerate((0x0C, 0x62, None, 0x62, 0x0C)):
+            if index is not None:
+                start = 0x5B80 + slot * 4
+                image[start : start + 4] = bytes([ord("K"), slot, index, index ^ 255])
+        self.sim.load_fram(bytes(image))
+        self.power_cycle()
+        self.assert_softkeys("KEY", "BFO", "NB", board="panel")
+        saved = self.sim.fram_bytes()
+        self.tap("A")
+        self.assert_choice("KEYER TYPE", b"ELEKEY-B")
+        self.assertEqual(self.sim.fram_bytes(), saved)
+        self.turn_multi(1)
+        self.assert_choice("KEYER TYPE", b"ELEKEY-Y")
+        self.tap("MULTI")
+        self.tap("B")
+        self.assert_choice("SSB BFO", b"AUTO")
+        self.turn_multi(-1)
+        self.assert_choice("SSB BFO", b"LSB")
+        self.tap("F")
+        self.chord("F", "CLAR")
+        self.cat("FA014200000;")
+        self.power_cycle()
+        self.assert_softkeys("BFO", "KEY", "MON", board="panel")
+        self.tap("A")
+        self.assert_choice("SSB BFO", b"LSB")
+        self.turn_multi(1)
+        self.assert_choice("SSB BFO", b"AUTO")
+        self.tap("MULTI")
+        self.tap("B")
+        self.assert_choice("KEYER TYPE", b"ELEKEY-Y")
+        self.tap("F")
+        with self.hold("F"):
+            self.tap("A")
+            self.turn_multi(-1)
+            self.assert_choice("KEYER TYPE", b"ELEKEY-B")
+        self.assert_ram(0xFF8DCC, bytes([50, 25, 50]))
+        self.assert_wdt_healthy()
+
     def test_other_page_exact_setting_even_with_f_still_down(self):
-        # From the normal highlighted-row path, bind 16-03 to Shift+A.
-        self.chord("F", "C")
-        self.turn_multi(0x86 - 0x62)
+        self.long_hold("F", hold_ms=2250)
+        self.turn_multi(0x86)
         self.assert_in_menu("16-03", editing=False)
         self.long_hold("A")
         self.tap("F")
@@ -146,7 +278,7 @@ class EmbeddedPowerTests(EmbeddedMainStack, LivePower, RadioTestCase):
         self.assert_wdt_healthy()
 
 
-class MenuFavoritesAcceptanceTests(LivePower, RadioTestCase):
+class MenuFavoritesAcceptanceTests(LiveFavorites, RadioTestCase):
     patches = ("key-bus", "menu-favorites")
 
     def test_shift_preview_shows_default_inverted_labels_and_restores_on_release(
@@ -164,16 +296,6 @@ class MenuFavoritesAcceptanceTests(LivePower, RadioTestCase):
 
         self.assert_on_operating_screen()
         self.assert_softkeys(*stock_labels, inverted=(False, False, False))
-
-    def test_default_browse_chords_recall_04_01_and_11_07(self) -> None:
-        for key, expected_menu in (("A", "04-01"), ("C", "11-07")):
-            with self.subTest(chord=f"F+{key}", expected=expected_menu):
-                self.assert_on_operating_screen()
-                self.chord("F", key)
-                self.assert_in_menu(expected_menu, editing=False)
-                # Exit menu back to operating screen for the next slot.
-                self.tap("F")
-                self.assert_on_operating_screen()
 
     def test_rebind_menu_favorite_on_radio_persists_across_power_cycle(self) -> None:
         # Open Menu via 2s [F] hold and scroll from 01-01 to 02-01 (+3 detents).

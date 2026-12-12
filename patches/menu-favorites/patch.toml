@@ -1,6 +1,6 @@
 name = "FT-891 Customizable Menu & F-LIST Favorites ([F]+[A]/[B]/[C])"
-version = "0.3"
-note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, 16-01 HF SSB PWR and 16-03 HF PWR open a live watt display. Turning MULTI saves each change to that specific setting. Simulator-tested; NOT yet bench-tested on a physical FT-891."
+version = "0.4"
+note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, edit 04-01 KEYER TYPE, global 11-07 SSB BFO, 16-01 HF SSB PWR or 16-03 HF PWR in a live overlay. Turning MULTI saves each change to that specific setting. Simulator-tested; NOT yet bench-tested on a physical FT-891."
 requires = ["key-bus"]
 
 [allocations]
@@ -12,7 +12,7 @@ note = "2-byte RAM cache magic (0xFA55) + 4-byte FRAM mirror ('F' + 3 favorite s
 [[allocations.main_ram]]
 start = 0xff9060
 end = 0xff9064
-note = "RX power focus tag, selected menu index and slow-tick countdown"
+note = "RX live Menu focus tag, selected menu index and slow-tick countdown"
 
 [[allocations.fram]]
 start = 0x5800
@@ -36,30 +36,30 @@ size = 4
 
 [[target.main.place]]
 address = 0x44000
-sources = ["power.s"]
+sources = ["live.s"]
 over = "erased"
-size = 588
+size = 624
 
 # key-bus modal_key[2], after profiles and quick-tune
 [[target.main.ptr]]
 address = 0x402a8
-symbol = "_fav_power_key"
+symbol = "_fav_live_key"
 over = "erased"
 
 [[target.main.hook]]
 address = 0x00b940
 insn = "jmp"
-symbol = "_fav_power_turn"
+symbol = "_fav_live_turn"
 
 [[target.main.hook]]
 address = 0x02a940
 insn = "jsr"
-symbol = "_fav_power_tick"
+symbol = "_fav_live_tick"
 
 [[target.main.hook]]
 address = 0x022292
 insn = "jsr"
-symbol = "_fav_power_frame"
+symbol = "_fav_live_frame"
 
 # key-bus press[2, 3, 5] (0x40000 + key * 4)
 [[target.main.ptr]]
@@ -148,9 +148,9 @@ symbol = "_fav_f_preview"
 over = "erased"
 
 [target.main.symbols]
-power_focus = 0xff9060
-power_ticks = 0xff9062
-power_box = 0xff2510
+live_focus = 0xff9060
+live_ticks = 0xff9062
+live_box = 0xff2510
 status_overlay_flags = 0xff249b
 menu_edit_step = 0x00fe20
 menu_save_if_dirty = 0x004e38

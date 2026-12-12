@@ -105,11 +105,11 @@ sim_func_sets_suppress:
 	.space 1
 
 	.align 4
-	.global power_focus, power_ticks
-power_focus: .space 2
-power_ticks: .space 2
-	.global power_box, status_overlay_flags, menu_labels
-power_box: .space 28
+	.global live_focus, live_ticks
+live_focus: .space 2
+live_ticks: .space 2
+	.global live_box, status_overlay_flags, menu_labels
+live_box: .space 28
 status_overlay_flags: .space 1
 menu_labels: .space 35 * 159
 	.global panel_enc2_raw
@@ -328,7 +328,7 @@ _main:
 
 	; === Test 1: First-boot [F]+[A] (key 2) uses RAM defaults & recalls 04-01 (0x0c) ===
 	jsr	@reset_state
-	mov.b	#0x26, r0l
+	mov.b	#0x20, r0l
 	mov.b	r0l, @radio_mode_flags:24
 	mov.b	#0x03, r0l
 	mov.b	r0l, @menu_cursor_row:24
@@ -348,13 +348,16 @@ _main:
 	cmp.l	er0, er7
 	bne	.Lfail_1:16
 
+	mov.w	@live_focus:24, r0
+	cmp.w	#0x500c, r0
+	bne	.Lfail_2:16
 	mov.b	@menu_selected_index:24, r0l
-	cmp.b	#0x0c, r0l
 	bne	.Lfail_2:16
 	mov.b	@menu_cursor_row:24, r0l
+	cmp.b	#3, r0l
 	bne	.Lfail_2:16
 	mov.b	@radio_mode_flags:24, r0l
-	cmp.b	#0x2a, r0l
+	cmp.b	#0x20, r0l
 	bne	.Lfail_2:16
 	mov.b	@fram_read_calls:24, r0l
 	cmp.b	#1, r0l
@@ -371,18 +374,18 @@ _main:
 	jsr	@_fav_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_4:16
-	mov.w	@power_focus:24, r0
+	mov.w	@live_focus:24, r0
 	cmp.w	#0x5084, r0
 	bne	.Lfail_4:16
-	mov.w	@power_ticks:24, r0
+	mov.w	@live_ticks:24, r0
 	cmp.w	#300, r0
 	bne	.Lfail_4:16
 	mov.b	@menu_selected_index:24, r0l
 	bne	.Lfail_4:16
 	mov.b	#1, r0l
 	mov.b	r0l, @tx_rx_seq_state:24
-	jsr	@_fav_power_tick
-	mov.l	@power_focus:24, er0
+	jsr	@_fav_live_tick
+	mov.l	@live_focus:24, er0
 	bne	.Lfail_4:16
 	mov.b	r0l, @tx_rx_seq_state:24
 	mov.b	@fram_read_calls:24, r0l
@@ -393,8 +396,23 @@ _main:
 	jsr	@_fav_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_5:16
-	mov.b	@menu_selected_index:24, r0l
-	cmp.b	#0x62, r0l
+	mov.w	@live_focus:24, r0
+	cmp.w	#0x5062, r0
+	bne	.Lfail_5:16
+
+	; A plausible tag with an unapproved index must not reach the editor.
+	mov.w	#0x509b, r0		; RESET
+	mov.w	r0, @live_focus:24
+	jsr	@_fav_live_turn
+	jsr	@_fav_live_frame
+	; Neither can a pending stock edit become a live choice.
+	sub.l	er0, er0
+	mov.l	er0, @live_focus:24
+	mov.b	#0x06, r0l
+	mov.b	r0l, @radio_mode_flags:24
+	mov.b	#2, r0l
+	jsr	@_fav_f_chord
+	mov.l	@live_focus:24, er0
 	bne	.Lfail_5:16
 
 	; === Test 3: Menu browse press -> short-release -> multi_press -> long-hold ===
@@ -459,16 +477,16 @@ _main:
 	jsr	@_fav_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_9:16
-	mov.w	@power_focus:24, r0
+	mov.w	@live_focus:24, r0
 	cmp.w	#0x5086, r0
 	bne	.Lfail_9:16
 	mov.b	@menu_selected_index:24, r0l
 	bne	.Lfail_9:16
 	sub.w	r0, r0
-	jsr	@_fav_power_key
+	jsr	@_fav_live_key
 	cmp.b	#1, r0l
 	bne	.Lfail_9:16
-	mov.l	@power_focus:24, er0
+	mov.l	@live_focus:24, er0
 	bne	.Lfail_9:16
 	mov.b	@fram_read_calls:24, r0l
 	cmp.b	#1, r0l
@@ -632,7 +650,7 @@ _main:
 	jsr	@_fav_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_16:16
-	mov.w	@power_focus:24, r0
+	mov.w	@live_focus:24, r0
 	cmp.w	#0x5084, r0
 	bne	.Lfail_16:16
 	mov.b	@fram_write_calls:24, r0l

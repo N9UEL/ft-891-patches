@@ -22,7 +22,7 @@ Exact defaults, release behavior, rebinding and persistence remain open.
 
 - [ ] Record exact artifact digests, original page, both sets of assignments, Shift slots and both HF watt settings. Stay on receive, no PTT or carrier tests.
 - [ ] Browse to 16-03 on P1. Check the brief `P1 TAP ABC` hint. Tap A; verify `P1 A? A=OK`. Wait three seconds or scroll away: no change. Tap A, check the prompt, tap A again; expect `P1 A SAVED`. No value change.
-- [ ] Exit. Check plain HFP, Shift KEY and P2 WDH independently before and after restart. With `menu-favorites` 0.3, tap P1 A, check HF PWR and watts, turn one click, then restore. Without it, expect 16-03 highlighted, not editing.
+- [ ] Exit. Check plain HFP, Shift KEY and P2 WDH independently before and after restart. With `menu-favorites` 0.4, check Shift KEY shows the current keyer type. Dismiss, tap P1 A, check HF PWR and watts, turn one click, then restore. Without it, expect 16-03 highlighted, not editing.
 - [ ] Check another letter and page, an ordinary numbered row and a long hold for Shift. Replace a numbered key via F-LIST, restart, and check the other five keys, focus, indicators and plain CLAR. Restore original settings, keys and page.
 
 ## RX-only page indicator retest · introduced in 0.2

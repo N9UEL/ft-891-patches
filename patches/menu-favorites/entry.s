@@ -7,7 +7,7 @@
 ; Each slot stores either a numbered menu item (0x00..0x9e = 01-01..18-03) or
 ; an F-LIST front-panel function (0xc0..0xea = 0xc0 + func_id 0..42), persisted
 ; in SPI FRAM 0x5800..0x5803 and cached in MAIN RAM 0xFF9000..0xFF9005.
-; Power favorites temporarily own MULTI on RX (see power.s).
+; Supported Menu favorites temporarily own MULTI on RX (see live.s).
 ;
 ; Handler ABI (called by key-bus):
 ;   Input:  r0l = key code (2=[A], 3=[B], 5=[C]).
