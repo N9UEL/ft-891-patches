@@ -1,0 +1,3 @@
+section = "Added"
+summary = "`band-filters` replaces MAIN `filter_reset` (`0x00324a`) with a 2-byte `rts` (0 B cave/RAM/FRAM; `conflicts = [\"ifshift_preserve\"]`). Applies to normal and narrow IF WIDTH, IF SHIFT, DNR on/off and level, CONTOUR, MANUAL NOTCH/DNF, CW APF and Clarifier on/off across SSB, CW, RTTY, DATA, AM and FM."
+mods = []

@@ -1,0 +1,4 @@
+section = "Added"
+summary = "Band Filters recalls filter and Clarifier settings per band and VFO, including A/B swaps and memory or QMB recalls. Conflicts with IF-SHIFT / WIDTH Preserve. Check XIT before transmitting. Restore stock before Service Alignment."
+mods = ["band-filters"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/6"]

@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Hold F to preview the installed shortcuts: Menu Favorites labels, the destination PG1 or PG2 above CLAR, and the Idle MULTI dial assignment on page 4."
+mods = ["menu-favorites", "softkey-pages", "idle-multi"]

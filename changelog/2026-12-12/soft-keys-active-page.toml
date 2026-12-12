@@ -1,0 +1,4 @@
+section = "Added"
+summary = "2-Page Soft Keys 0.2 shows P1 or P2 in a free RX status slot. The Shift preview still shows the destination. Stock PANEL, simulator only."
+mods = ["softkey-pages"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/69"]

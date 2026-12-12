@@ -1,0 +1,3 @@
+section = "Added"
+summary = "With Quick Tune and Dual TX Meter together, the tune display pairs SWR with power output. Simulator only."
+mods = ["quick-tune", "dual-tx-meter"]

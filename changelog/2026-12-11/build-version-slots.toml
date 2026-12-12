@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Add `patches/build-version`: reports the installed firmware build identity across Menu `18-01 MAIN` (10-char `DDD-MMMMMM`), the power-on `0x71` Version Info screen (`MAIN:DDD-MMMMMM+SSSS`), and strictly read-only CAT `VS;` (up to 127-byte NUL-terminated ASCII reply via `cat_handler_table[111]` at `0x019570`, avoiding `scope`'s `@0x192da` hook) using a permanent 160-byte `.rodata` slot table at `0x43000`–`0x4309F` plus 216 B of hook code at `0x430A0` (0 B RAM, 0 B FRAM, host C + H8SX sim + dual-MCU acceptance + bench card)."
+mods = []

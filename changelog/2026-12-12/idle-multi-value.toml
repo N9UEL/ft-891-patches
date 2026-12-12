@@ -1,0 +1,4 @@
+section = "Fixed"
+summary = "Idle MULTI 0.2 shows the Menu name and value on separate lines. In RadioSim, 0.1 could save a power change without showing the value on stock PANEL. Hardware retest pending."
+mods = ["idle-multi"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/70"]

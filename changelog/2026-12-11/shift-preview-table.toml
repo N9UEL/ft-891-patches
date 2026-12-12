@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "`key-bus` uses 1 B RAM at `0xFF9016` and an eight-slot erased `f_preview` table (`0x40280`–`0x4029f`, hook `0x022f62`). `tools/gen_menu_labels.py` generates 159 unique three-character Menu labels disjoint from F-LIST and the full F-LIST reference from `patches/menu-favorites/shift-labels.toml` into `menu_abbr_table.s`, `menu_abbr_table.h` and `menu-abbreviations.md`, checked in CI. Soft-key previews are inverted; Idle MULTI uses `MLT:<Dial 2>`. Isolate `.rodata` boundaries in `tools/patchbuild.py` and `tools/verify_patches.py`."
+mods = []

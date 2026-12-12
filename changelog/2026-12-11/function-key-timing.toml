@@ -1,0 +1,4 @@
+section = "Changed"
+summary = "On the normal screen, hold F for two seconds to open Menu. A tap under 250 ms still opens F-LIST. Release after previewing Shift to cancel."
+mods = ["key-bus"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/21", "https://github.com/rwjblue/ft-891-patches/pull/22"]

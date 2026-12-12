@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Harden `tools/acceptance.py` with automatic 350 ms MAIN + PANEL watchdog timeout guards (`set_wdt_timeout`), `assert_wdt_healthy()`, and peripheral helpers (`cw_key`, `set_fc50`, `turn_enc3`, `set_af_pot`), and upgrade `tests/acceptance/test_recommended_pack.py` to test the 13-mod Recommended Pack (including erased FRAM boot, live CW paddle keying, and WDT timing assertions)."
+mods = []

@@ -1,0 +1,4 @@
+section = "Added"
+summary = "DATA-U and DATA-L default to 3000 Hz instead of 500 Hz, including after a filter reset. NAR stays at 300 Hz. Simulator only."
+mods = ["data-wide-default"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/36"]

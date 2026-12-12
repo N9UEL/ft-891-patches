@@ -1,0 +1,4 @@
+section = "Added"
+summary = "F + A/B toggles a CW carrier with live SWR, the lower of 5 W and active power, a 10-second stop and no ATAS coax bias. Simulator only. Peak RF is unverified; do not install Quick Tune on a radio."
+mods = ["quick-tune"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/37"]

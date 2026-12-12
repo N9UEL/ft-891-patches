@@ -1,0 +1,4 @@
+section = "Added"
+summary = "F + QMB opens four initially empty profiles: SSB, CW, FT8 and USR. Turn MULTI on page 4 to choose, tap to load or hold to save Menu settings, mode and selected toggles. Simulator only."
+mods = ["profiles"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/27"]

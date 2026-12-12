@@ -1,0 +1,4 @@
+section = "Changed"
+summary = "Pin the PANEL verification engine for acceptance and bench kits. Community patch hashes are unchanged. Paired stages and PANEL rollback stay offline."
+mods = []
+links = ["https://github.com/rwjblue/891flash/commit/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a"]
