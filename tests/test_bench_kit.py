@@ -186,8 +186,8 @@ class BenchKitTests(unittest.TestCase):
         for expected in (
             "PGM LEFT",
             "PSU OFF",
-            "[BAND]+[FAST]+[PWR/LOCK]",
-            "orange",
+            "PANEL writes are blocked",
+            "Do not start a paired install",
             "0x4B",
             "| `example.bin` | `0x01FE0000` |",
             "keep power on and USB connected",
@@ -197,12 +197,12 @@ class BenchKitTests(unittest.TestCase):
         commands = [s for s in md.splitlines() if s.startswith("ft891flash ")]
         self.assertTrue(commands[0].startswith("ft891flash --dry-run --main "))
         self.assertNotIn("--readback", commands[0])
-        for board in ("main", "panel"):
-            writes = [s for s in commands[1:] if s.startswith(f"ft891flash --{board} ")]
-            self.assertTrue(any("/stages/" in s for s in writes))
-            self.assertTrue(any("/stock/" in s for s in writes))
-            for command in writes:
-                self.assertIn(f'--{board} --readback "$PORT"', command)
+        writes = [s for s in commands[1:] if "--preflight" not in s]
+        self.assertTrue(any("/stages/" in s for s in writes))
+        self.assertTrue(any("/stock/" in s for s in writes))
+        for command in writes:
+            self.assertIn('--main --readback "$PORT"', command)
+            self.assertNotIn("--panel", command)
         self.assertEqual(
             BENCH_STAGES[-1].upstream_patches,
             ("ft891_voltmeter", "ft891_bandupdown", "ft891_quickdial_fine"),
@@ -232,6 +232,9 @@ class BenchKitTests(unittest.TestCase):
                     "- PANEL: " + ", ".join(stage.panel_patches) + "\n", section
                 )
                 self.assertIn(f"{stage.slug}/AH065_P_V0101.bin", section)
+                self.assertIn("Offline only", section)
+                self.assertNotIn("$PORT", section)
+                self.assertEqual(section.count("--preflight"), 2)
             else:
                 self.assertIn("restore stock MAIN only", section)
                 self.assertNotIn("--panel", section)

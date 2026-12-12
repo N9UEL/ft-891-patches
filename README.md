@@ -77,6 +77,10 @@ and [recovery limits](https://github.com/rwjblue/ft-891-firmware-study/blob/main
 Keep two verified, private FRAM captures. Reinstalling stock code won't
 restore settings or calibration. A bench card is a checklist, not a pass.
 
+**PANEL writes are blocked**, including stock rollback. Long replies through
+MAIN are unverified. Keep both halves of 2C and 2D offline; the kit still
+builds and hashes them for simulation. Don't install just the MAIN half.
+
 To **prepare files only**, using the setup above:
 
 ```sh

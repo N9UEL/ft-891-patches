@@ -297,9 +297,9 @@ def _format_bench_commands(
         "Back up settings. Turn off the radio and DC supply, unplug DC and disconnect the antenna, microphone, key, accessories and other cables. Use only stable DC and the update USB cable. Close CAT software and confirm the target board and image before writing.",
         "",
         "- **MAIN:** With the PSU OFF, slide rear PGM LEFT. Reconnect DC and USB, then switch on the supply. Leave the screen blank; never press [PWR/LOCK] with PGM LEFT. After the update, switch the PSU OFF before returning PGM RIGHT.",
-        "- **PANEL:** With the PSU OFF, confirm PGM RIGHT. Connect DC and USB and turn on the supply. Hold [BAND]+[FAST] and press [PWR/LOCK]. Confirm the orange TX/BUSY LED before starting. These are separate sessions: do not run both board commands back-to-back.",
+        "- **PANEL writes are blocked**, including stock rollback. Long replies through MAIN are unverified. Keep both halves of paired stages offline, including in the GUI.",
         "- Do not interrupt power or USB during programming or verification. Require both the expected 0x4B total below and a full same-session byte comparison. Missing or mismatched results mean stop: do not retry, transmit or advance to another board.",
-        "- These are [Yaesu updater predictions](https://github.com/rwjblue/ft-891-firmware-study/issues/190), not SHA-256: sum the 393,216 decoded bytes and add 0x01FE0000. PANEL's reply and readback through MAIN are not yet bench-confirmed. Allow at least 3½ minutes for PANEL readback alone.",
+        "- These are [Yaesu updater predictions](https://github.com/rwjblue/ft-891-firmware-study/issues/190), not SHA-256: sum the 393,216 decoded bytes and add 0x01FE0000. PANEL's reply and readback through MAIN are not yet bench-confirmed. These totals do not authorize a write.",
         "- For candidates with band-filters, restore stock MAIN before Service Alignment Mode. Check XIT before transmitting.",
         "",
         "| Image | Expected 0x4B sum |",
@@ -316,7 +316,7 @@ def _format_bench_commands(
         "",
         "Select `"
         + str(out_dir / "stock")
-        + "` as the firmware folder, select only the listed patches for that board, and flash one board at a time. The names below are patch file stems. Each candidate starts from stock; the lists are not cumulative.",
+        + "` as the firmware folder, select only a MAIN-only stage below. Do not start a paired install. The names below are patch file stems. Each candidate starts from stock; the lists are not cumulative.",
         "",
         "## 3. Option B — Headless CLI (`ft891flash`)",
         "",
@@ -335,9 +335,19 @@ def _format_bench_commands(
         lines.append("- MAIN: " + ", ".join(stage.main_patches))
         if stage.panel_patches:
             lines.append("- PANEL: " + ", ".join(stage.panel_patches))
-            lines.append(
-                "- Rollback: restore stock only on boards changed in this trial, in separate sessions."
+            lines.extend(
+                [
+                    "",
+                    "**Offline only.** Do not install either half. Verify the files without a port:",
+                    "",
+                    "```sh",
+                    f'ft891flash --main --preflight "{out_dir}/stages/{stage.slug}/AH065_M_V0110.bin"',
+                    f'ft891flash --panel --preflight "{out_dir}/stages/{stage.slug}/AH065_P_V0101.bin"',
+                    "```",
+                    "",
+                ]
             )
+            continue
         else:
             lines.append(
                 "- PANEL: stock (no write). Rollback: restore stock MAIN only; leave PANEL untouched."
@@ -347,19 +357,6 @@ def _format_bench_commands(
         lines.append(
             f'ft891flash --main --readback "$PORT" "{out_dir}/stages/{stage.slug}/AH065_M_V0110.bin"'
         )
-        if stage.panel_patches:
-            lines.extend(
-                [
-                    "```",
-                    "",
-                    "Start a separate PANEL session (PGM RIGHT, orange LED).",
-                    "",
-                    "```sh",
-                ]
-            )
-            lines.append(
-                f'ft891flash --panel --readback "$PORT" "{out_dir}/stages/{stage.slug}/AH065_P_V0101.bin"'
-            )
         lines.append("```")
         lines.append("")
 
@@ -390,26 +387,13 @@ def _format_bench_commands(
             "",
         ]
     )
-    if any(stage.panel_patches for stage in built_stages):
-        lines.extend(
-            [
-                "### Stock PANEL rollback — only if PANEL was changed",
-                "",
-                "Start a separate PANEL session as above (PGM RIGHT, [BAND]+[FAST]+[PWR/LOCK], orange LED).",
-                "",
-                "```sh",
-                f'ft891flash --panel --readback "$PORT" "{out_dir}/stock/AH065_P_V0101.bin"',
-                "```",
-                "",
-            ]
-        )
     lines.extend(
         [
             "## Interrupted write or failed verification",
             "",
             "If erase completion is unknown (including an erase timeout), keep power on and USB connected. Do not retry or power-cycle while erase may still be active. If unsure, contact Yaesu service. Proceed with recovery only once idle.",
             "",
-            "A mixed pair of complete images is not an interrupted-write test. Do not boot normally or transmit with an incomplete image. Follow the board-specific update procedure above for the affected board only using verified stock. If update mode is unavailable, consult Yaesu service. After successful recovery, power down, confirm PGM RIGHT, restart and verify versions in 18-01 and 18-03.",
+            "A mixed pair of complete images is not an interrupted-write test. Do not boot normally or transmit with an incomplete image. For MAIN only, follow the stock procedure above. For PANEL consult Yaesu service; do not bypass the write block. If update mode is unavailable, consult Yaesu service. After successful recovery, power down, confirm PGM RIGHT, restart and verify versions in 18-01 and 18-03.",
             "",
             "Record physical trials separately in [#25](https://github.com/rwjblue/ft-891-patches/issues/25).",
             "",
