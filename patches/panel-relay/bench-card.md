@@ -6,6 +6,11 @@ stock PANEL restore, DSP operation or TX. No case opening, probe or extra
 test equipment. Use the applicable Yaesu instructions for the exact radio,
 mode keys, PGM switch and power sequence. Never change PGM under power.
 
+This is staging advice for the historical, unembedded [#81 comparison](README.md#review-fingerprints),
+not a Web Flasher prerequisite or board restriction. The hashes and totals
+below apply only to that pair, not to automatic web builds. For a different
+baseline or candidate, review its own digests and recovery plan first.
+
 ## A · Prepare a way back before changing MAIN
 
 - [ ] Confirm December 2022 MAIN `01-10`, stock PANEL `01-01` and DSP `02-05`.
@@ -26,13 +31,14 @@ mode keys, PGM switch and power sequence. Never change PGM under power.
 
 - [ ] Use only `installed-relay.bin` (`89cc520c…`), rebuilt and checked in
   full per the guide. It isolates the relay from unrelated patch upgrades.
-  Select **MAIN alone**, direct PGM mode, not a paired plan. Require every
+  For this check, update MAIN first in direct PGM mode. Require every
   acknowledgement, expected total `0x05F36641` (raw `0x03F56641`) and
   byte-for-byte readback of all 393,216 bytes matching the candidate.
 - [ ] Once definitely idle, return to normal per the manual. Cold-start
   twice. Confirm normal display and keys, receive operation, tuning, soft
   keys, CAT ID and power-off against the baseline. Watch for resets, stalls
-  or changed settings. **Stop after MAIN for review.** No automatic next step.
+  or changed settings. **Pause here for bench review** before deciding on
+  a separate non-erasing inquiry.
 
 ## C · Only after MAIN passes and a separate inquiry decision
 
@@ -49,7 +55,9 @@ mode keys, PGM switch and power sequence. Never change PGM under power.
   contiguous ranges (8 × 4 KiB, 1 × 32 KiB, 5 × 64 KiB) and valid checksum.
   Record counts, geometry, elapsed and first/last host-read times privately.
   They aren't wire timing. The inspector doesn't certify absence of trailing
-  traffic or prove which relay is running.
+  traffic or [identify the running relay](identification.md). Keep each
+  result separate; don't join fragments across boots or carry a pass
+  forward into another operation.
 - [ ] Require **ten consecutive independent passes**. One inquiry per fresh
   boot; exit to normal and confirm display and CAT each time. Stop on the
   first timeout, short or anomalous reply, inconsistent identification,

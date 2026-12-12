@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 from tools.acceptance import (
+    EmbeddedMainStack,
     ReportedMainStack,
     _apply_region_checked,
     get_active_session,
@@ -75,7 +76,8 @@ class Metrics(c.Structure):
         for name in (
             "power scheduler interrupts min_sp host_queue panel_queue "
             "errors error_sp overruns poll_gap release_wait "
-            "kicks wdt_gap wdt_faults ms pc loops"
+            "kicks wdt_gap wdt_faults ms pc loops "
+            "to_host to_panel p17_seen p16 p16_changed pending_at_tail"
         ).split()
     ]
 
@@ -107,6 +109,8 @@ def driver(core, tmp):
     lib.restart.restype = None
     lib.wire.argtypes = [c.c_char_p, c.c_uint, c.c_char_p, c.c_int] + [c.c_uint] * 4
     lib.hold.argtypes = [c.c_uint, c.c_int]
+    lib.set_p17.argtypes = [c.c_int]
+    lib.set_p17.restype = None
     lib.summary.restype = Metrics
     return lib
 
@@ -175,11 +179,21 @@ class PanelRelay(unittest.TestCase):
         for name, local, upstream in (
             ("stock", (), ()),
             ("current", ReportedMainStack.patches, ReportedMainStack.upstream_patches),
+            (
+                "same-label",
+                EmbeddedMainStack.patches,
+                EmbeddedMainStack.upstream_patches,
+            ),
         ):
             control, panel = session.build_stack(local, upstream)
             candidate, after = session.build_stack((*local, "panel-relay"), upstream)
             if after != panel:
                 raise ValueError("relay changed PANEL")
+            if name == "same-label":
+                # Deliberately identical historical labels on different bytes.
+                # Negative control, NOT a browser build or installation record.
+                control = EmbeddedMainStack.fill_slots(control)
+                candidate = EmbeddedMainStack.fill_slots(candidate)
             # Discard both meters' PANEL outputs. Normal boot uses stock PANEL.
             cls.pairs[name] = control, candidate
         if archive := os.environ.get("FT891_RELAY_ARCHIVE"):
@@ -193,6 +207,13 @@ class PanelRelay(unittest.TestCase):
         self.assertEqual(
             [(r.address, len(r.data)) for r in self.regions],
             [(0x26330, 4), (0x48000, 258)],
+        )
+        self.assertEqual(
+            [digest(r.data) for r in self.regions],
+            [
+                "ba9be272abb9ce8208653909467a39b0ce3b8c21159eeb3bb74a4226093d7af1",
+                "13f34efba6dc084b6b441ca01e0666b63662700f66990f7f5ea3716f92c86af6",
+            ],
         )
         for name, (before, after) in self.pairs.items():
             with self.subTest(base=name):
@@ -210,6 +231,8 @@ class PanelRelay(unittest.TestCase):
                         self.assertFalse(sim.read_main_ram(0xFF204C) & 2)
                         self.assertGreater(sim.status().lcd_write_count, 0)
                         self.assertEqual(sim.cat("ID;"), "ID0650;")
+                        if name == "same-label":
+                            self.assertEqual(sim.cat("VS;"), EmbeddedMainStack.vs_reply)
 
     def boot(self, image, patched=True):
         self.assertEqual(self.lib.bridge_boot(image, self.peer, len(self.peer)), 0)
@@ -237,6 +260,102 @@ class PanelRelay(unittest.TestCase):
         self.assertLess(s.poll_gap, 152)
         self.assertGreaterEqual(s.min_sp, 0xFFBDE6)
         return s
+
+    def inquiry(self, client):
+        # Synthetic successful prefixes only. Model the two positions of the
+        # 100 ms sync pause, not the USB stack or an actual host executable.
+        replies = {
+            0x00: b"\x00",
+            0x55: b"\xe6",
+            0x20: self.packet(b"\x30\x0f\x01\x0d4C03R5F61653R"),
+            0x27: self.packet(b"\x37\x02\x00\x80"),
+            0x25: self.packet(b"\x35\x09\x01" + be(0) + be(0x5FFFF)),
+            0x26: self.geometry,
+        }
+        count = {"vendor": 4, "upstream": 4, "short": 5, "map": 6}[client]
+        seen = []
+        for i, (command, reply) in enumerate(list(replies.items())[:count]):
+            self.lib.set_p17(i % 2)
+            if command == 0x55 and client != "vendor":
+                self.assertEqual(self.lib.hold(30720, 0), 0)
+            if command >= 0x20:
+                self.assertEqual(self.lib.hold(3072, 0), 0)
+            self.send(bytes([command]), True)
+            seen.append(self.send(reply, spacing=174))
+            if command == 0x55 and client == "vendor":
+                self.assertEqual(self.lib.hold(30720, 0), 0)
+        self.assertEqual(self.lib.hold(3072, 0), 0)
+        s = self.healthy()
+        self.assertEqual((s.to_panel, s.to_host), (count, sum(map(len, seen))))
+        self.assertEqual(s.p17_seen, 3)
+        self.assertFalse(s.p16_changed)
+        if client == "map":
+            check_map(seen[-1])
+            self.assertEqual(s.pending_at_tail, 2)
+        return seen, s.p16, s.ms
+
+    def test_preselection_collision(self):
+        # Each checkpoint is taken seven simulated seconds after reset.
+        # No banner at boot or on late join. Neither the inquiry transcript
+        # nor the observed flow-control register state identifies the loop.
+        for name, pair in self.pairs.items():
+            controls = {}
+            for patched, image in enumerate(pair):
+                self.boot(image, patched)
+                for client in ("vendor", "upstream", "short", "map"):
+                    with self.subTest(base=name, patched=patched, client=client):
+                        self.lib.restart(patched, 36, 215)
+                        self.lib.set_p17(1)
+                        self.assertEqual(self.lib.hold(30720, 0), 0)
+                        s = self.lib.summary()
+                        self.assertEqual((s.to_host, s.to_panel), (0, 0))
+                        observation = self.inquiry(client)
+                        if not patched:
+                            controls[client] = observation
+                        else:
+                            self.assertEqual(observation, controls[client])
+
+                # Same cadence, separate transport-only experiment. No loader
+                # command: the passing map does not predict a long response.
+                self.lib.restart(patched, 36, 215)
+                reply = self.packet(b"\x52" + be(1024) + SYNTHETIC[:1024])
+                got = self.send(reply, spacing=174, partial=True)
+                if patched:
+                    compare(got, SYNTHETIC[:1024])
+                    self.healthy()
+                else:
+                    self.assertEqual(len(got), 262)
+                    self.assertEqual(self.lib.summary().errors, 1)
+
+    def test_fast_map_exposes_buffering_only_on_both_links(self):
+        # Count completed inputs minus output starts at the last arrival.
+        # Only the simulator or a synchronized two-link capture sees both.
+        self.boot(self.pairs["stock"][1])
+        self.send(b"\x26", True)
+        check_map(self.send(self.geometry, spacing=160))
+        self.assertEqual(self.healthy().pending_at_tail, 11)
+
+    def test_map_has_no_boot_binding(self):
+        # An old prefix retained by a host plus a new suffix can pass every
+        # map check, even with different MAINs on either side of the reset.
+        stock, relay = self.pairs["stock"]
+        self.boot(relay)
+        self.send(b"\x26", True)
+        prefix = self.send(self.geometry[:32])
+        self.boot(stock, False)
+        self.send(b"\x26", True)
+        fresh = self.send(self.geometry, spacing=174)
+        check_map(prefix + fresh[len(prefix) :])
+        for bad in (
+            fresh[1:],
+            fresh[:32] + fresh[33:],
+            fresh[:32] + fresh[31:],
+            fresh[:32] + bytes([fresh[32] ^ 1]) + fresh[33:],
+            prefix + fresh,
+        ):
+            self.lib.restart(0, 36, 215)
+            with self.assertRaises(ValueError):
+                check_map(self.send(bad, spacing=174))
 
     def test_timing_controls(self):
         for name, pair in self.pairs.items():

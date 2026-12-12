@@ -60,8 +60,10 @@ apply only to those digests, not to every build of the same version.
 ## Separate MAIN experiment
 
 [Buffered PANEL relay](panel-relay/README.md) changes only MAIN's PANEL
-update-mode forwarding. Simulator evidence only. Not in the bench kit,
-recommended stacks or web builder; no PANEL write approval.
+update-mode forwarding. Separate source here, outside the bench kit and
+recommended stacks. [Study #244](https://github.com/rwjblue/ft-891-firmware-study/issues/244)
+covers automatic inclusion in otherwise modified web MAIN builds. Simulator
+evidence only, not qualification for full PANEL readback.
 
 ## Stacking reference
 

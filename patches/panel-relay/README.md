@@ -1,9 +1,18 @@
-# `panel-relay` 0.1 · experimental MAIN only
+# `panel-relay` 0.1 · experimental forwarding in MAIN
 
 This changes how MAIN forwards bytes **in PANEL update mode**. It doesn't
 change PANEL, DSP, the host, the boot protocol or the verification policy.
-It's a separate source selection, not part of the bench kit, a web build,
-a recommended stack or a recovery image. No radio has qualified this patch.
+The source here stays separate from the bench kit and recommended stacks.
+No radio has qualified this patch.
+
+[Study #244](https://github.com/rwjblue/ft-891-firmware-study/issues/244)
+specifies automatic inclusion alongside build identity **only when the web
+builder otherwise modifies MAIN**. The relay has no checkbox or recipe bit.
+It doesn't add a MAIN operation to PANEL/DSP-only work, alter genuine stock
+restores or restrict which boards you can prepare, download or update.
+The manifest and image digest distinguish builds of the same recipe; they
+don't identify the running relay.
+
 [Bench card](bench-card.md) · [Study #215](https://github.com/rwjblue/ft-891-firmware-study/issues/215)
 
 One native inquiry received 32 of 117 expected map bytes. The browser
@@ -87,9 +96,9 @@ mise -E h8 run build-patch patches/panel-relay/patch.toml --stackable --image "$
 "$PATCHER" patch -target main -in "$MAIN" -patch "$OUT/relay.json" -out "$OUT/stock-relay.bin"
 ```
 
-For the installed nine-mod comparison, use the **archived** sources. The
+For the historical nine-mod comparison, use the **archived** sources. The
 acceptance test pins the seven raw JSONs, the two [community files](../../data/891flash.toml)
-and the final installed image. Build private guards separately, never edit
+and the recorded MAIN image. Build private guards separately, never edit
 the archived JSONs. `dual-tx-meter` needs both stock inputs to build guards;
 only MAIN is composed. No `build-version` embedding.
 
@@ -111,20 +120,21 @@ shasum -a 256 "$OUT"/*.bin "$OUT/relay.json"
 
 ### Review fingerprints
 
-`0CC-000QW3` is a selection, **not** an image identity. These MAIN files
-are all 393,216 bytes. The installed control uses `bandupdown` 1.1, not
-the [earlier trial](../../docs/bench-2026-12-12.md). The separate current
-control at `81cf2d04` has `idle-multi` and `softkey-pages` 0.2 instead of
-0.1. Don't roll those changes into the relay comparison.
+Historical [#81](https://github.com/rwjblue/ft-891-patches/pull/81)
+comparisons without embedded identity, **not** web outputs or a statement
+about what's installed now. All MAIN files are 393,216 bytes. The recorded
+nine-mod baseline uses `bandupdown` 1.1, not the [earlier trial](../../docs/bench-2026-12-12.md).
+The separate `81cf2d04` pair uses `idle-multi` and `softkey-pages` 0.2
+instead of 0.1. Compare within a pair, not by recipe `0CC-000QW3`.
 
 | MAIN | SHA-256 |
 | --- | --- |
 | Stock | `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3` |
 | Stock + relay only | `6989b88b3053e345e7113c0abbada82c03d3e572c0d182a9f1e5eb7b61639153` |
-| Installed control | `c6c66ad1516b13a9b504e0d85d30119ba56be286199a485317e0a5217970c7f5` |
-| Installed selection + relay | `89cc520c62fd40e532e414fb3fa1b65d2fdeadaae611ba3b25c92f9a68044e07` |
-| Current control | `886cecd715a285afbe883215742bab9347ec0e5052ebb60875e527227beac667` |
-| Current + relay | `ced66998a096771fd8b9b908209850c2cb51a6c98369eccb7f4ad5e8596faa51` |
+| Recorded nine-mod baseline | `c6c66ad1516b13a9b504e0d85d30119ba56be286199a485317e0a5217970c7f5` |
+| Recorded selection + relay | `89cc520c62fd40e532e414fb3fa1b65d2fdeadaae611ba3b25c92f9a68044e07` |
+| `81cf2d04` control | `886cecd715a285afbe883215742bab9347ec0e5052ebb60875e527227beac667` |
+| `81cf2d04` + relay | `ced66998a096771fd8b9b908209850c2cb51a6c98369eccb7f4ad5e8596faa51` |
 
 SHA-256 of private stackable `relay.json`: `3898eb0e78c015e780ab078a1e24d6aaf48adb10f97ce626915a1c1b6b5244bd`.
 Hook: `ba9be272abb9ce8208653909467a39b0ce3b8c21159eeb3bb74a4226093d7af1`.
@@ -150,7 +160,7 @@ forwarding in either direction. Lowest observed SP during transfer:
 release wait; the fixture doesn't model completion of polled shutdown.
 
 Ordinary acceptance uses stock and current builds and a 2 KiB synthetic
-exchange. The archive variable adds the exact installed pair. Full mode
+exchange. The archive variable adds the historical nine-mod pair. Full mode
 uses 3,072 ordered 134-byte packets, all ACKs including end, adjusted total
 and comparison of all 393,216 synthetic bytes using 1,024, 128 and 16 byte
 reads in separate continuous sessions. Truncation, wrong geometry, count,
@@ -159,24 +169,11 @@ checks nor a successful `0x26` proves the loader will accept `0x52`.
 
 ## Future host decision, not a feature of 0.1
 
-Keep checksum compatibility for stock MAIN and stock restoration an
-**explicit choice before communication**. Never switch to it after a failed
-map, identity check or other exchange. A qualified full path would also
-need a fresh validated map and separate loader/readback qualification.
-
-- A complete MAIN readback matching an allowlisted image in the same
-  supervised session is strong evidence about **installed bytes**. Bind it
-  to the observed device and port, invalidate on lost continuity, intervening
-  MAIN operation, restart or ambiguity. Changing from direct MAIN programming
-  to PANEL requires a new boot. A browser tab, port handle, CAT model ID,
-  build code, `VS;` or planned image doesn't prove which relay is running.
-- Prefer a future dedicated, read-only MAIN capability independent of `VS;`.
-  Reserve a versioned capability record in the qualification manifest:
-  implementation fingerprint (hook and body), profile and bounds. Match it
-  against physically qualified versions only. A fresh CAT challenge would
-  identify that running MAIN, not attest the next boot. Strict relay-mode
-  identification needs a separately reviewed, safe MAIN-local signal in
-  that session **before** any loader traffic. Don't send speculative probes
-  through a transparent bridge to PANEL. If that separation cannot be
-  guaranteed, keep automatic full verification unavailable. No command,
-  slot, protocol change or positive runtime identification is provided here.
+The [running-relay tests and host contract](identification.md) show why
+neither a verified MAIN installation nor a passing map identifies the
+current relay. At 174 ticks in, both MAIN loops pass the same 117 bytes;
+only 0.1 forwards the full 1,030-byte test reply. No probe or qualified
+identity. Ordinary PANEL operations retain short checksum verification,
+including after a modified MAIN install. A qualified positive in the current
+session would require both checksum and full readback. Never fall back
+after a failed exchange.

@@ -12,8 +12,36 @@ struct metrics {
     unsigned power, scheduler, interrupts, min_sp, host_queue, panel_queue;
     unsigned errors, error_sp, overruns, poll_gap, release_wait;
     unsigned kicks, wdt_gap, wdt_faults, ms, pc, loops;
+    unsigned to_host, to_panel, p17_seen, p16, p16_changed, pending_at_tail;
 };
 static struct metrics stats;
+
+/* Test inputs only. The board normally holds PORT1 bit 7 low. Observe
+ * bit 6 in the direction and data registers, not a USB modem signal. */
+static unsigned p17;
+
+static uint8_t read_port(void *ctx, uint32_t addr)
+{
+    uint8_t value = main_read8(ctx, addr);
+    if (addr == IO_PORT1) {
+        stats.p17_seen |= p17 ? 2u : 1u;
+        return (value & 0x7fu) | p17;
+    }
+    return value;
+}
+
+void set_p17(int high)
+{
+    p17 = high ? 0x80u : 0;
+    cpu->bus.read8 = read_port;
+}
+
+static unsigned p16_state(void)
+{
+    unsigned direction = m->io[0xfffb80u - FT891_IO_BASE];
+    unsigned latch = m->io[0xffff50u - FT891_IO_BASE];
+    return ((direction & 0x40u) >> 5) | ((latch & 0x40u) >> 6);
+}
 
 void restart(int relay, unsigned speed, unsigned noise)
 {
@@ -22,7 +50,7 @@ void restart(int relay, unsigned speed, unsigned noise)
     budget = speed;
     seed = noise;
     tick = phase = last_poll = 0;
-    stats = (struct metrics){.min_sp = 0xffffff};
+    stats = (struct metrics){.min_sp = 0xffffff, .p16 = p16_state()};
     m->wdt.kick_count = m->wdt.max_gap_ms = 0;
 }
 
@@ -33,6 +61,8 @@ struct metrics summary(void)
     stats.wdt_faults = m->wdt.overflow_count;
     stats.ms = board.sim_ms - ready.sim_ms;
     stats.pc = cpu->pc;
+    stats.to_host = board.main_sci4.tx_total;
+    stats.to_panel = board.main_sci5.tx_total;
     return stats;
 }
 
@@ -85,6 +115,8 @@ static int advance(unsigned steps)
             }
         }
         if (h8sx_step(cpu) != H8SX_OK) return -2;
+        if (cpu->bus.read8 == read_port && p16_state() != stats.p16)
+            stats.p16_changed = 1;
     }
     if (wdt_end_slice(m, ms)) return -3;
     tick++;
@@ -125,6 +157,9 @@ int wire(const uint8_t *src, unsigned n, uint8_t *dst, int from_host,
                 in->ssr |= RDRF;
             }
             arrived++;
+            /* At zero lead, sent counts shifter starts. Sample just before
+             * this tick's possible start. Interpret only on lossless runs. */
+            if (arrived == n) stats.pending_at_tail = arrived - sent;
             due += jitter ? spacing - jitter + noise_sample() % (2 * jitter + 1) : spacing;
         }
         if (out->tx_busy && t + lead >= end) {
