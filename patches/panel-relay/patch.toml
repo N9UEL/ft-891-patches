@@ -1,0 +1,28 @@
+name = "FT-891 Buffered PANEL Update Relay (experimental MAIN only)"
+version = "0.1"
+note = "Opt-in MAIN 01-10 relay experiment. Two bounded queues; 516 bytes of stack only in update mode. No PANEL changes. Simulator evidence only, not approval to write PANEL."
+
+[allocations]
+main_ram = [] # No fixed scratch addresses; see README for the stack budget.
+fram = []
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x48000
+sources = ["entry.s"]
+over = "erased"
+size = 258
+
+# First service call after UART setup. Reissue it inside the new loop.
+# Stock precondition supplied by the verified --image build, never published.
+[[target.main.hook]]
+address = 0x26330
+insn = "jmp"
+symbol = "relay_entry"
+
+[target.main.symbols]
+power_button_task = 0x00fc2
+scheduler_update_ticks = 0x2c7bc
+receive_error = 0x263e8

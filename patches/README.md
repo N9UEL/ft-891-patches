@@ -54,6 +54,12 @@ apply only to those digests, not to every build of the same version.
   select a stop target with **F + V/M**. A virtual antenna cannot validate
   your installation. Follow the [separate bench prerequisites](../README.md#before-a-bench-trial).
 
+## Separate MAIN experiment
+
+[Buffered PANEL relay](panel-relay/README.md) changes only MAIN's PANEL
+update-mode forwarding. Simulator evidence only. Not in the bench kit,
+recommended stacks or web builder; no PANEL write approval.
+
 ## Stacking reference
 
 Each ID links to its build spec; **test** links to its hardware checklist.
@@ -74,6 +80,7 @@ conflict is declared, not that every combination has been tested.
 | [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | MAIN: 1628 | 7 | 3 | key-bus | — |
 | [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | MAIN: 1012 | 1 | 0 | — | — |
 | [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | MAIN: 1444 | 6 | 4 | key-bus | — |
+| [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | MAIN: 258 | 0 | 0 | — | — |
 | [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | MAIN: 1660 | 7 | 848 | key-bus | — |
 | [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | MAIN: 764 | 6 | 0 | key-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | MAIN: 552 | 10 | 8 | key-bus | modekeys |
