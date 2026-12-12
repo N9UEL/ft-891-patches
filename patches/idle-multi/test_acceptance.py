@@ -2,12 +2,133 @@
 
 from __future__ import annotations
 
-from tools.acceptance import RadioTestCase
+from tools.acceptance import OP_OFF_TOAST_CENTER, RadioTestCase, ReportedMainStack
 
 FRAM_IM_BASE = 0x5804
+HF_SSB_PWR = 0xFF8DCC  # Menu 16-01, even when PC reports another mode's power
 
 
-class IdleMultiAcceptanceTests(RadioTestCase):
+class DialFeedback:
+    """Exercise real key and encoder events on both MAIN selections."""
+
+    def test_power_value_replaces_preview_and_updates_on_each_detent(self):
+        self.assert_cat("PC;", "PC050;")
+        previous = self.lcd()
+        with self.hold("F", hold_ms=550):
+            self.assert_sub_line("MLT:HF SSB PWR", board="panel")
+            self.assert_fram(FRAM_IM_BASE, b"M\xca\x84")
+            for step, watts in ((-1, 49), (-1, 48), (1, 49)):
+                self.turn_multi(step)
+                self.assertIsNone(self.sub_line(board="panel"))
+                self.assert_toast("HF SSB PWR", board="panel")
+                offset = OP_OFF_TOAST_CENTER
+                lines = self.operating_payload(board="panel")[offset : offset + 28]
+                self.assertEqual(lines[:14].strip(), b"HF SSB PWR")
+                self.assertEqual(lines[14:].strip(), str(watts).encode())
+                self.assert_ram(HF_SSB_PWR, bytes([watts]))
+                self.assert_lcd_changed(previous, region=(36, 16, 88, 22))
+                previous = self.lcd()
+        self.assert_on_operating_screen()
+        self.assert_cat("PC;", "PC049;")
+        self.power_cycle()
+        self.assert_cat("PC;", "PC049;")
+        self.assert_fram(FRAM_IM_BASE, b"M\xca\x84")
+
+    def test_turn_before_preview_or_late_in_shift_window(self):
+        for delay in (150, 1650):
+            with self.subTest(delay=delay):
+                self.sim.restore(self._boot_snapshot)
+                with self.hold("F", hold_ms=delay):
+                    if delay < 250:
+                        self.assertIsNone(self.sub_line(board="panel"))
+                    else:
+                        self.assert_sub_line("MLT:HF SSB PWR", board="panel")
+                    self.turn_multi(-1)
+                    self.assert_ram(HF_SSB_PWR, bytes([49]))
+                    self.advance(2100)
+                    self.turn_multi(-1)
+                self.assert_on_operating_screen()
+                self.assert_cat("PC;", "PC048;")
+
+    def test_enabled_cw_speed_on_shift_leaves_power_alone(self):
+        self.cat("MD03;")
+        if "softkey-pages" in self.patches:
+            self.chord("F", "CLAR")
+            self.assert_softkeys("WDH", "DNR", "MON")
+        for _ in range(3):  # CW SETTING, first slot SPEED
+            self.tap("F")
+        self.tap("MULTI")  # Activate SPEED; binding alone does not enable it.
+        self.assert_toast("20wpm", board="panel")
+        self.tap("F")  # dismiss the value, stay in the grid
+        self.assert_in_flist()
+        self.chord("F", "MULTI", pre_ms=150)
+        self.assert_on_operating_screen()
+        self.assert_fram(FRAM_IM_BASE, b"M\xca\xde")
+        with self.hold("F"):
+            self.assert_sub_line("MLT:SPD", board="panel")
+            for speed in (21, 22):
+                before = self.lcd()
+                self.turn_multi(1)
+                self.assert_cat("KS;", f"KS{speed:03};")
+                self.assert_toast(f"{speed}wpm", board="panel")
+                self.assert_lcd_changed(before, region=(36, 16, 92, 22))
+        self.assert_on_operating_screen()
+        self.assert_ram(HF_SSB_PWR, bytes([50]))
+        self.power_cycle()
+        self.assert_cat("KS;", "KS022;")
+        self.assert_ram(HF_SSB_PWR, bytes([50]))
+        with self.hold("F"):
+            self.assert_sub_line("MLT:SPD", board="panel")
+
+    def test_cw_width_needs_both_idle_focus_and_width_enabled(self):
+        self.cat("MD03;")
+        self.tap("F")
+        self.turn_multi(-2)  # wrap FUNCTION-1 to WDH
+        self.long_hold("MULTI")
+        self.assert_on_operating_screen()
+        self.assert_fram(FRAM_IM_BASE, b"M\xca\x84")
+        self.tap("F")
+        self.turn_multi(2)
+        self.long_hold("A")  # TNR is not adjustable, so MULTI is idle
+        self.assert_softkey(0, "TNR")
+        self.turn_multi(1)
+        self.assert_cat("SH0;", "SH0016;")
+        self.assert_ram(0xFF900B, b"\xff")
+        self.cat("SH0110;")
+        self.assert_cat("SH0;", "SH0110;")
+        for width in (11, 12):
+            before = self.lcd()
+            self.turn_multi(1)
+            self.assert_cat("SH0;", f"SH01{width};")
+            self.assert_ram(0xFF900B, b"\xca")
+            self.assert_lcd_changed(before, region=(30, 16, 100, 24))
+        self.power_cycle()
+        self.assert_fram(FRAM_IM_BASE, b"M\xca\x84")
+        self.assert_cat("SH0;", "SH0112;")
+
+
+class ReportedDialTests(ReportedMainStack, DialFeedback, RadioTestCase):
+    def test_page_two_has_stock_jobs_not_idle_turns(self):
+        self.cat("MD03;")
+        self.chord("F", "CLAR")
+        self.assert_softkeys("WDH", "DNR", "MON", board="panel")
+        self.turn_multi(1)  # focused WDH, off
+        self.assert_cat("SH0;", "SH0016;")
+        self.tap("A")
+        self.turn_multi(-1)
+        self.assert_cat("SH0;", "SH0115;")
+        self.tap("B")
+        self.turn_multi(1)
+        self.assert_cat("RL0;", "RL002;")
+        self.tap("C")
+        self.turn_multi(-1)
+        self.assert_toast("MONITOR", board="panel")
+        self.assert_cat("ML1;", "ML1029;")
+        self.assert_cat("SH0;", "SH0115;")
+        self.assert_ram(0xFF900B, b"\xff")  # no Dial 1 dispatch
+
+
+class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
     patches = ("key-bus", "idle-multi")
 
     def test_shift_preview_renders_dial2_label_on_page4(self) -> None:
@@ -18,29 +139,6 @@ class IdleMultiAcceptanceTests(RadioTestCase):
 
         # Releasing [F] without turning MULTI cancels cleanly to operating screen.
         self.assert_on_operating_screen()
-
-    def test_dial2_f_plus_turn_multi_steps_tx_power_with_live_toast(self) -> None:
-        # Read current HF TX power via CAT PC command (e.g., "PC050;").
-        before_pc = self.cat("PC;")
-        self.assertTrue(
-            before_pc.startswith("PC"), f"unexpected PC reply: {before_pc!r}"
-        )
-        before_watts = int(before_pc[2:5])
-
-        # Hold [F] and turn MULTI CCW to step 16-01 HF SSB PWR down cleanly.
-        with self.hold("F"):
-            self.turn_multi(-3, step_ms=50, settle_ms=100)
-            self.assert_toast("HF SSB PWR")
-
-        # Releasing [F] after turning MULTI stays on operating screen (no F-LIST/Menu).
-        self.assert_on_operating_screen()
-        after_pc = self.cat("PC;")
-        after_watts = int(after_pc[2:5])
-        self.assertLess(after_watts, before_watts)
-
-        # Persisted to stock FRAM via menu_save_if_dirty across power cycle.
-        self.power_cycle()
-        self.assertEqual(self.cat("PC;"), after_pc)
 
     def test_dial1_rebind_in_menu_and_idle_multi_fallback(self) -> None:
         # Open Menu via 2s [F] hold, navigate to 02-01 (LCD CONTRAST), and long-hold MULTI

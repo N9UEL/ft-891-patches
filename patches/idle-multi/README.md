@@ -6,29 +6,29 @@ Gives the **MULTI** knob **two on-radio programmable functions** — one when yo
 
 *(Mockup highlights the live toast bars and Shift preview in red for clarity; they render monochrome black on the actual 160×48 LCD.)*
 
-> **Simulator-tested (`cpu`). Suspected problem** on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `5e7769b3221f…` only). F + turn beeped and dismissed Shift preview; plain MULTI showed no effect after an attempted WDH binding. Actual value changes are unknown ([#70](https://github.com/rwjblue/ft-891-patches/issues/70)). See the [open bench checks](bench-card.md).
+> **0.2: simulator only (`cpu`).** Menu dials now show the setting and value on separate lines on stock PANEL. No change to bindings or dial routing. **Suspected problem** on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `5e7769b3221f…` only). F + turn beeped and dismissed Shift preview; plain MULTI showed no effect after an attempted WDH binding. Actual value changes are unknown ([#70](https://github.com/rwjblue/ft-891-patches/issues/70)). See the [open bench checks](bench-card.md).
 
 ## How to use it
 
 ### Dial 1 — Turn `MULTI` when idle (fallback only)
 
 - **When it fires:** **Only** when turning **MULTI** on the normal operating screen would otherwise do nothing on stock firmware — no menu, list, pop-up, Quick Dial, VFO-B, or Clarifier active, and the currently focused `[A]`/`[B]`/`[C]` soft key is a non-adjustable toggle (such as `SPL`, `NAR`, `VOX`, `TNR`, `SCP`, or `ZIN`). Whenever MULTI already has a stock job, stock behavior wins 100%.
-- **First-boot default:** **`WDH`** (IF Width).
+- **First-boot default:** **`WDH`** (IF Width). Binding is not enabling. Turn WIDTH on separately. None of the default page 2 assignments (`WDH`/`DNR`/`MON`) gives you idle focus, even when the focused function is off.
 - **Rebind on the radio:** Open **`F-LIST`** (highlight any adjustable function like `WDH`, `SFT`, `MON`, `NB`, `DNR`, `CNT`, `SPD`, `PTC`, `APF`) or open the numbered **Menu** (highlight any editable item `01-01`–`16-23` in browse mode) and **long-hold `MULTI` (~1 s)** until the confirmation beep plays. Short-tapping `MULTI` still works identically to stock. For adjustable items this replaces the stock `F-LIST` long-hold reset. Long-hold reset from an operating-screen toast still works. CW weight is Menu `04-03`.
 
 ### Dial 2 — Hold `[F]` + turn `MULTI` (RX only)
 
 - **When it fires:** Hold **`[F]`** and turn **`MULTI`** anywhere on the normal RX operating screen — even while Quick Dial or another adjustable soft key is focused. During TX both dials defer to stock.
-  - After holding **`[F]`** for ~250 ms, Page 4 displays **`MLT:<Dial 2 label>`** (for example, `MLT:HF SSB PWR` or `MLT:SPD`) so you know what turning MULTI will adjust.
-  - Once you turn Dial 2, it stays selected until you release `[F]`, even if the toast disappears between turns.
+  - Wait for the preview before turning. A turn can already change power **before** the preview appears. After holding **`[F]`** for ~250 ms, Page 4 displays **`MLT:<Dial 2 label>`** (for example, `MLT:HF SSB PWR` or `MLT:SPD`) so you know what turning MULTI will adjust.
+  - The first turn dismisses Shift preview. That is not a cancellation. Once you turn Dial 2, it stays selected until you release `[F]`, even if the toast disappears between turns.
   - Turning **MULTI** suppresses `[F]` release so letting go of `[F]` keeps you on the operating screen instead of opening `F-LIST` or Menu.
 - **First-boot default:** **`16-01 HF SSB PWR`** (live HF SSB transmit power!).
 - **Rebind on the radio:** In **`F-LIST`** or numbered **Menu** browse mode, press **`[F]` + push `MULTI`** on any adjustable `F-LIST` item or editable Menu item (`01-01`–`16-23`) until the confirmation beep plays. In `F-LIST` press MULTI promptly: `[F]` retains its stock 1.0 s hold threshold.
 
 ### Live toast feedback
 
-- **Adjustable `F-LIST` items** use stock toasts or popups. An inactive or unsupported function (for example WIDTH off or FM) leaves MULTI free for the next stock action.
-- **Editable Menu items** step through the radio's own Menu value editor, persist automatically to FRAM, and display `"<menu name> <live value>"` (for example, `HF SSB PWR   50W`) directly on the operating-screen toast bar.
+- **Adjustable `F-LIST` items** use stock toasts or popups. Activate the function first (for example, `SPEED` in CW); `MLT:SPD` confirms the binding, not activation. An inactive or unsupported function (for example WIDTH off or FM) leaves MULTI free for the next stock action.
+- **Editable Menu items** step through the radio's own Menu value editor, persist automatically to FRAM, and display the item name above its value (for example, `HF SSB PWR` above `49`, in watts). This is a setting, not a measurement.
 - Non-editable Menu entries (`17-01 RESET` and `18-01`–`18-03` firmware version displays) are excluded from binding and stay 100% stock.
 
 ## Stacking & compatibility
@@ -43,7 +43,7 @@ Gives the **MULTI** knob **two on-radio programmable functions** — one when yo
 ### How it works
 
 - **Rotary interception (`0x00B98C`):** Hooks `multi_knob_route_dispatch` right before `multi_knob_adjust_dispatch` (`0x00BD20`). If `[F]` is held on the normal operating screen, dispatches Dial 2 and sets `key_event_flags` bit 0 (suppress release). Otherwise, checks every stock MULTI gate (pop-up/tuner, Quick Dial, VFO-B, Clarifier, and whether the focused soft key is adjustable) before falling back to Dial 1.
-- **Menu stepping & toast overlay (`0x022F6C`):** For Menu bindings (`0x00`–`0x9A`), temporarily selects `menu_item_index`, invokes stock `menu_edit_step` (`0x00FE20`) + `menu_save_if_dirty` (`0x004E38`), restores the user's prior menu cursor, and renders the 20-char item title (`menu_labels + 15`) + live stock value formatter into the 28-character operating-screen toast bar (`panel_build_toast_overlay` `0x0234C8`).
+- **Menu stepping & toast overlay (`0x022F6C`):** For Menu bindings (`0x00`–`0x9A`), temporarily selects `menu_item_index`, invokes stock `menu_edit_step` (`0x00FE20`) + `menu_save_if_dirty` (`0x004E38`), restores the user's prior menu cursor, and sets the center overlay enable (payload byte 7, bit 0). The stock formatter writes 15 bytes; staging at the start of the 28-byte slot lets us copy the first 14 to line 2 before filling line 1 with the title. In 0.1, the timer and text could both be present with no visible box.
 - **Shift preview (`f_preview[2]`):** While `[F]` is held ≥ 250 ms, renders `MLT:` + Dial 2's stock title into `op_sub_text_line` (enable bit 0 at `payload + 36`, text at `+41..55`) on Page 4.
 
 ### Resource footprint

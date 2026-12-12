@@ -107,8 +107,11 @@ im_shift_owned: .space 1
 	.align 4
 sim_fram:
 	.space 4
+	.global status_overlay_flags
+status_overlay_flags: .space 1
 toast_buf:
 	.space 28
+next_overlay: .space 1
 
 	.align 4
 fram_read_calls:
@@ -290,7 +293,9 @@ menu_item_format_value:
 	mov.b	@menu_format_calls:24, r0l
 	inc.b	r0l
 	mov.b	r0l, @menu_format_calls:24
-	; Write "50W" into @er3
+	; Model a 15-byte formatter: the last byte must not spill into the next overlay.
+	mov.b	#0x21, r0l
+	mov.b	r0l, @(14:16, er3)
 	mov.b	#0x35, r0l		; '5'
 	mov.b	r0l, @er3+
 	mov.b	#0x30, r0l		; '0'
@@ -462,7 +467,10 @@ _main:
 	cmp.b	#0xfe, r0l
 	bne	.Lfail_3:16
 
-	; Toast overlay renders "HF SSB PWR   50W..."
+	; Preserve the existing overlay bits and show the value on line 2.
+	mov.b	#0x08, r0l
+	mov.b	r0l, @status_overlay_flags:24
+	mov.b	r0l, @next_overlay:24
 	mov.l	#toast_buf, er3
 	jsr	@_im_toast_overlay
 	mov.b	@menu_format_calls:24, r0l
@@ -474,10 +482,13 @@ _main:
 	mov.b	@toast_buf:24, r0l
 	cmp.b	#0x48, r0l		; 'H' of "HF SSB PWR"
 	bne	.Lfail_4:16
-	mov.b	@toast_buf+12:24, r0l
-	cmp.b	#0x20, r0l		; space separator
+	mov.b	@status_overlay_flags:24, r0l
+	cmp.b	#0x09, r0l
 	bne	.Lfail_4:16
-	mov.b	@toast_buf+13:24, r0l
+	mov.b	@next_overlay:24, r0l
+	cmp.b	#0x08, r0l
+	bne	.Lfail_4:16
+	mov.b	@toast_buf+14:24, r0l
 	cmp.b	#0x35, r0l		; '5' of "50W"
 	bne	.Lfail_4:16
 

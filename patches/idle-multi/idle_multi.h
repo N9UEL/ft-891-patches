@@ -71,6 +71,7 @@ typedef struct {
     /* Simulated radio hooks & state */
     uint8_t flist_cursor_func_id;
     bool stock_adjust_clears_temp_bit;
+    uint8_t status_overlay_flags;
     uint8_t toast_buf[28];
 
     /* Scratch RAM (0xFF9006..0xFF900b) + FRAM (0x5804..0x5806) */
@@ -388,6 +389,7 @@ static inline bool im_toast_overlay(IdleMultiState *s) {
             for (int i = 0; i < 28; i++) {
                 s->toast_buf[i] = 0x20u;
             }
+            s->status_overlay_flags |= 1u;
             s->menu_format_calls++;
             s->last_menu_format_idx = s->toast_entry;
             return true;

@@ -22,6 +22,7 @@ from tools.acceptance import (
     MAIN_SOFTKEY_FOCUS_TIMER,
     OP_OFF_DUAL_TX_BAR,
     OP_OFF_DUAL_TX_MODE,
+    OP_OFF_OVERLAY_FLAGS,
     OP_OFF_SOFTKEY_0,
     OP_OFF_SUB_FREQ_FLAGS,
     OP_OFF_SUB_TEXT_LINE,
@@ -430,6 +431,9 @@ class AcceptanceHarnessOfflineTests(unittest.TestCase):
                     self.sim.main_ram[
                         off + OP_OFF_TOAST_CENTER : off + OP_OFF_TOAST_CENTER + 28
                     ] = b"HF SSB PWR          50W     "
+                    self.sim.main_ram[off + OP_OFF_OVERLAY_FLAGS] = 0x08
+                    self.assert_no_toast()  # text + timer without center enable
+                    self.sim.main_ram[off + OP_OFF_OVERLAY_FLAGS] |= 1
                     self.assert_toast("50W")
 
                     self.sim.main_ram[off + OP_OFF_DUAL_TX_MODE] = 0x82  # SWR

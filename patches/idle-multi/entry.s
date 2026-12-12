@@ -568,7 +568,7 @@ _im_multi_knob:
 ; ---------------------------------------------------------------------------
 ; Hook 2 (0x022f6c, jsr): _im_toast_overlay
 ;   When softkey_temp_func_id == 0xfe and im_ram_magic == 0x1d1e:
-;     - Menu entry (0x00..0x9a): renders "<12-char name> <15-char value>".
+;     - Menu entry (0x00..0x9a): renders two 14-character lines.
 ;     - F-LIST entry (0xc0..0xea): temporarily reveals func_id to stock
 ;       panel_build_toast_overlay and restores 0xfe afterward.
 ;   Otherwise falls straight through to stock panel_build_toast_overlay.
@@ -609,46 +609,44 @@ _im_toast_overlay:
 	jsr	@panel_build_toast_overlay:24
 	mov.b	#0xfe, r0l
 	mov.b	r0l, @softkey_temp_func_id:24
-	mov.l	@er7+, er3
-	mov.l	@er7+, er2
-	mov.l	@er7+, er1
-	mov.l	@er7+, er0
-	rts
+	bra	.Lto_done:16
 
 .Lto_menu:
-	; Space-fill all 28 bytes of toast buffer (@er3)
-	mov.l	er4, @-er7
-	mov.l	er3, er4		; er4 = toast base
-	mov.b	#28, r1l
+	; Stock formats a 15-byte value. Stage it at the start of the 28-byte
+	; slot, not at +14 where it could overrun into the next overlay.
+	mov.b	#14, r1l
 	mov.b	#0x20, r0h
 .Lto_fill:
 	mov.b	r0h, @er3+
 	dec.b	r1l
 	bne	.Lto_fill:16
+	mov.l	@er7, er3
+	stm.l	er4-er6, @-er7
+	mov.b	@im_ram_toast_entry:24, r0l
+	jsr	@menu_item_format_value:24
+	ldm.l	@er7+, er4-er6
 
-	; Compute &menu_labels[idx] + 15 (stride = 35 = 0x23 bytes: 5 ID + 10 group + 20 title)
+	; Copy the visible value to line 2 before replacing each byte on
+	; line 1 with the title (35-byte label record, title starts at +15).
 	mov.b	@im_ram_toast_entry:24, r0l
 	mov.b	#35, r0h
-	mulxu.b	r0h, r0			; r0 = idx * 35 (0..5390)
+	mulxu.b	r0h, r0
 	extu.l	er0
-	add.l	#menu_labels+15, er0	; er0 = item title (20-char field)
-
-	; Copy 12 chars of menu name into toast[0..11]
-	mov.l	er4, er2		; dst = toast[0]
-	mov.b	#12, r1l
+	add.l	#menu_labels+15, er0
+	mov.l	@er7, er2
+	mov.l	er2, er3
+	add.l	#14, er3
+	mov.b	#14, r1l
 .Lto_copy:
+	mov.b	@er2, r1h
+	mov.b	r1h, @er3+
 	mov.b	@er0+, r1h
 	mov.b	r1h, @er2+
 	dec.b	r1l
-	bne	.Lto_copy:16
+	bne	.Lto_copy:8
+	bset	#0, @status_overlay_flags:24	; enable the center box on PANEL
 
-	; Format 15-byte live menu value into toast[13..27] (toast[12] stays ' ')
-	mov.l	er4, er3
-	add.l	#13, er3
-	mov.b	@im_ram_toast_entry:24, r0l
-	jsr	@menu_item_format_value:24
-
-	mov.l	@er7+, er4
+.Lto_done:
 	mov.l	@er7+, er3
 	mov.l	@er7+, er2
 	mov.l	@er7+, er1

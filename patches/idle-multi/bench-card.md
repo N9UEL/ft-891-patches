@@ -10,6 +10,13 @@ Use this checklist when testing `patches/idle-multi` (stacked with `patches/key-
 
 - [ ] Record binding confirmation, mode, knob focus and WIDTH enable. Compare actual values before and after each turn independently of the display; check the power setting before any TX.
 
+## Short RX-only retest · 0.2 (pending)
+
+- [ ] Record MAIN digest, mode, page, A/B/C labels, focus and original settings. Stay in receive. Check Menu 16-01 directly before and after, even in CW. Stop if the preview isn't the intended binding.
+- [ ] In CW, activate SPEED in the function grid with a short MULTI push. Tap F to dismiss the value, then F + push MULTI on SPEED to bind Dial 2. Confirm `MLT:SPD` before turning. With F held about half a second, turn one click then another. Expect one WPM step each and a visible SPEED value. Release F: no list or Menu. Check speed again after restart.
+- [ ] Enable WIDTH in CW, away from the limit. Long-hold MULTI on WDH in the grid to bind Dial 1. With Quick Dial, VFO-B and Clarifier off and a non-adjustable key such as TNR focused, compare the width and bar after each click. Repeat with WIDTH off (no adjustment) and with page 2 DNR focused (stock DNR owns the knob).
+- [ ] For a Menu binding, check the first turn replaces the preview with **two lines**, then check the next turn, release and saved value. Restore settings and bindings. Do not infer power from a beep or missing feedback.
+
 ## Pre-flight
 
 - [ ] Built stackable `.patch.json` files against your verified local `AH065_M_V0110.bin`:
@@ -23,7 +30,7 @@ Use this checklist when testing `patches/idle-multi` (stacked with `patches/key-
 - [ ] **Dial 1 when idle:** Focus a non-adjustable soft key (e.g., `SPL`, `NAR`, or `VOX`) so Quick Dial is off, then turn **MULTI**.
   - Expected: With WIDTH enabled, adjusts **`WDH`** (IF Width) on the stock DSP bar. With WIDTH off or in FM, confirm the next Quick Dial or VFO-B turn still works; `[A]`/`[B]`/`[C]` soft keys remain unchanged.
 - [ ] **Dial 2 (`[F]` + turn `MULTI`):** Hold **`[F]`** and turn **MULTI** (both with Quick Dial ON and OFF), then release **`[F]`**.
-  - Expected: Adjusts **`16-01 HF SSB PWR`** live, shows `"HF SSB PWR   <NN>W"` in the operating-screen toast bar, persists across power cycle, and releasing `[F]` does **not** open `F-LIST` or Menu.
+  - Expected: Adjusts **`16-01 HF SSB PWR`** live, shows `HF SSB PWR` above the new watt setting in the operating-screen toast bar, persists across power cycle, and releasing `[F]` does **not** open `F-LIST` or Menu.
 - [ ] **Immediate transition back to stock:** Right after `[F]` + turn `MULTI` with Quick Dial ON, release `[F]` and turn plain **MULTI**.
   - Expected: Immediately steps VFO/Quick Dial without getting stuck on the Menu toast.
 
@@ -33,7 +40,7 @@ Use this checklist when testing `patches/idle-multi` (stacked with `patches/key-
   - Expected: Enters Menu Edit mode normally (does NOT rebind Dial 1).
 - [ ] **Long-hold Menu bind (Dial 1):** In Menu browse, scroll to `16-03 HF PWR` (or `11-07 SSB BFO`) and **long-hold MULTI (~1 s)** until confirm beep.
   - Expected: Idle plain `MULTI` now adjusts that Menu item with a live toast.
-- [ ] **`[F]` + push `MULTI` bind (Dial 2):** In `F-LIST`, highlight `SPD` (CW WPM) or `MON`, press **`[F]` + push `MULTI`**.
+- [ ] **`[F]` + push `MULTI` bind (Dial 2):** In `F-LIST`, highlight an enabled `SPD` (CW WPM) or `MON`, press **`[F]` + push `MULTI`**.
   - Expected: Confirm beep, `F-LIST` closes, `[F]` + turn `MULTI` now adjusts `SPD`/`MON`.
 - [ ] **Power-cycle persistence:** Power off 5 s, power on, verify both custom dials persist from FRAM `0x5804`–`0x5806`.
 

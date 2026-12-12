@@ -608,7 +608,7 @@ class AcceptanceSession:
         self._bindir: Path | None = None
         self._compiled_patches: dict[str, dict[str, list[Region]]] = {}
         self._boot_snapshots: dict[
-            tuple[tuple[str, ...], tuple[str, ...]], tuple[bytes, bytes]
+            tuple[tuple[str, ...], tuple[str, ...], bool], tuple[bytes, bytes]
         ] = {}
         self._sim: Any | None = None
         self.menu_id_to_index, self.menu_index_to_id = load_menu_id_tables()
@@ -695,14 +695,18 @@ class AcceptanceSession:
         self,
         patches: Sequence[str] = (),
         upstream_patches: Sequence[str] = (),
+        *,
+        stock_panel: bool = False,
     ) -> tuple[bytes, bytes]:
         """Return ``(snapshot_bytes, booted_lcd_bytes)`` for a patch stack (cached)."""
-        key = (tuple(patches), tuple(upstream_patches))
+        key = (tuple(patches), tuple(upstream_patches), stock_panel)
         cached = self._boot_snapshots.get(key)
         if cached is not None:
             return cached
 
         main_img, panel_img = self.build_stack(patches, upstream_patches)
+        if stock_panel:
+            panel_img = self.stock_panel
         with self.radiosim.RadioSim(main_img, panel_img) as sim:
             self._arm_wdt(sim)
             self._boot_to_settled_operating(sim)
@@ -757,6 +761,23 @@ def get_active_session() -> AcceptanceSession:
     return session
 
 
+class ReportedMainStack:
+    """Mixin for the nine MAIN patches with neither meter's PANEL regions."""
+
+    # 0CC-000QW3: the reported MAIN selection, not the entire Recommended Pack.
+    patches = (
+        "key-bus",
+        "menu-favorites",
+        "idle-multi",
+        "dual-tx-meter",
+        "band-filters",
+        "softkey-pages",
+        "data-wide-default",
+    )
+    upstream_patches = ("ft891_voltmeter", "ft891_bandupdown")
+    stock_panel = True
+
+
 class RadioTestCase(unittest.TestCase):
     """Ember-QUnit-inspired base class for FT-891 dual-MCU acceptance tests.
 
@@ -769,6 +790,7 @@ class RadioTestCase(unittest.TestCase):
 
     patches: tuple[str, ...] = ()
     upstream_patches: tuple[str, ...] = ()
+    stock_panel = False
 
     _session: AcceptanceSession
     _boot_snapshot: bytes
@@ -789,7 +811,9 @@ class RadioTestCase(unittest.TestCase):
             )
 
         cls._session = session
-        cls._boot_snapshot, _ = session.boot_snapshot(cls.patches, cls.upstream_patches)
+        cls._boot_snapshot, _ = session.boot_snapshot(
+            cls.patches, cls.upstream_patches, stock_panel=cls.stock_panel
+        )
 
     def setUp(self) -> None:
         super().setUp()
@@ -986,8 +1010,9 @@ class RadioTestCase(unittest.TestCase):
 
     def toast(self, *, board: str = "main") -> str | None:
         payload = self.operating_payload(board=board)
-        overlay = payload[OP_OFF_OVERLAY_FLAGS]
-        if self.toast_timer() == 0 and (overlay & 0x3F) == 0:
+        # Only bit 0 enables the two center lines. Bit 3 positions them;
+        # neither that bit nor MAIN's focus timer makes PANEL draw the text.
+        if not (payload[OP_OFF_OVERLAY_FLAGS] & 1):
             return None
         text = decode_toast_text(payload)
         return text if text else None

@@ -127,7 +127,9 @@ static void test_dial2_shifted_menu_dial_and_toast(void) {
     assert(s.softkey_temp_func_id == IM_TOAST_SENTINEL);
     assert(s.softkey_focus_timer == 200u);
 
+    s.status_overlay_flags = 0x08u;
     assert(im_toast_overlay(&s));
+    assert(s.status_overlay_flags == 0x09u);
     assert(s.menu_format_calls == 1u);
     assert(s.last_menu_format_idx == 0x84u);
     assert(s.stock_toast_calls == 0u);
