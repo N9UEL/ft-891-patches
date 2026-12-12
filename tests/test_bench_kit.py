@@ -188,6 +188,7 @@ class BenchKitTests(unittest.TestCase):
             "PSU OFF",
             "PANEL writes are blocked in the kit",
             "hosted study's experimental checksum path is separate",
+            "Neither a complete map nor a checksum qualifies PANEL readback",
             "Do not start a paired install",
             "0x4B",
             "| `example.bin` | `0x01FE0000` |",

@@ -14,6 +14,7 @@ This repository tracks FT-891 firmware patches and tooling directly on `main` wi
 
 ### Changed
 
+- Pin the [PANEL verification engine](https://github.com/rwjblue/891flash/commit/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a) for acceptance and bench kits. Community patch hashes are unchanged. Paired stages and PANEL rollback stay offline.
 - Generate the catalog's stacking table from patch specs, correcting `idle-multi` and `profiles` footprints. Separate kit contents from hardware test order, clarify `quick-tune` and `atas-tune` checks, and align `build-version` examples with the web builder.
 
 ### Fixed

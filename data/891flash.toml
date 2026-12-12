@@ -1,5 +1,5 @@
 # Immutable rwjblue/891flash combined-fixes snapshot, shared with the web catalog.
-revision = "553a81a8b29e37edca0042b5fefcda8c69a3e509"
+revision = "76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a"
 
 # Raw files in patches/ used by both RadioSim and Stage 2D, in stack order.
 [recommended_sha256]
