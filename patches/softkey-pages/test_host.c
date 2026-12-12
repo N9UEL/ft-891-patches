@@ -142,11 +142,45 @@ static void test_f_preview_shows_target_page_inverted(void) {
     assert(payload[119] == 'P' && payload[120] == 'G' && payload[121] == '1');
 }
 
+static void test_current_page_only_uses_a_free_rx_badge(void) {
+    for (unsigned mask = 0; mask < 32; mask++) {
+        SoftkeyPagesState s = make_state();
+        uint8_t payload[182], expected[182];
+        memset(payload, 0x55, sizeof(payload));
+        int last_free = -1;
+        for (int slot = 0; slot < 5; slot++) {
+            int off = 56 + 4 * slot;
+            if (mask & (1u << slot)) {
+                payload[off] |= 0x80u;
+            } else {
+                last_free = off;
+            }
+        }
+        memcpy(expected, payload, sizeof(payload));
+        skp_current_page(&s, 0x43u, payload); /* F-LIST */
+        s.wait_display_flags = 0x80u;
+        skp_current_page(&s, 0x20u, payload); /* TX */
+        s.wait_display_flags = 0u;
+        s.tuner_active_flags = 2u;
+        skp_current_page(&s, 0x20u, payload); /* scope */
+        assert(!s.fram_read_calls && !memcmp(payload, expected, sizeof(payload)));
+
+        s.tuner_active_flags = 0u;
+        skp_current_page(&s, 0x20u, payload);
+        if (last_free >= 0) {
+            memcpy(&expected[last_free], "\xa0P1 ", 4);
+        }
+        assert(!memcmp(payload, expected, sizeof(payload)));
+        assert(!s.fram_write_calls && !s.save_16e_calls && !s.save_170_calls);
+    }
+}
+
 int main(void) {
     test_first_boot_preserves_live_page0_and_toggles_to_page1();
     test_corrupt_fram_reseeds_cleanly();
     test_guards_and_non_clar_pass_through();
     test_f_preview_shows_target_page_inverted();
-    puts("softkey-pages host C tests: 4/4 passed");
+    test_current_page_only_uses_a_free_rx_badge();
+    puts("softkey-pages host C tests: 5/5 passed");
     return 0;
 }

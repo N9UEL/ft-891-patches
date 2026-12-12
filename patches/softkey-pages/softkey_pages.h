@@ -38,6 +38,7 @@
 
 typedef struct {
     uint8_t wait_display_flags;
+    uint8_t tuner_active_flags;
     uint8_t panel_special_mode_flags;
     uint8_t radio_mode_flags;
     uint8_t panel_popup_screen_flags;
@@ -147,6 +148,23 @@ static inline bool skp_f_chord(SoftkeyPagesState *s, uint8_t second_key) {
     s->key_event_flags = (uint8_t)(s->key_event_flags | SKP_KEY_SUPPRESS_BIT);
     s->beep_confirm_calls++;
     return true;
+}
+
+/* Called after stock has populated the five left-side status slots. */
+static inline void skp_current_page(SoftkeyPagesState *s, uint8_t opcode, uint8_t *payload) {
+    if (opcode != 0x20u || (s->tuner_active_flags & 2u) || (s->wait_display_flags & 0x80u)) {
+        return;
+    }
+    for (int off = 72; off >= 56; off -= 4) {
+        if (!(payload[off] & 0x80u)) {
+            skp_ensure_loaded(s);
+            payload[off] = 0xa0u; /* visible, two centered characters */
+            payload[off + 1] = 'P';
+            payload[off + 2] = (uint8_t)('1' + s->ram_buf[1]);
+            payload[off + 3] = ' ';
+            return;
+        }
+    }
 }
 
 static inline void skp_f_preview(SoftkeyPagesState *s, uint8_t *payload) {

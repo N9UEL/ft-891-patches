@@ -61,16 +61,23 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
 
     def test_profile_round_trip_with_idle_multi_and_band_filters(self):
         self.set_cat("MD02;", "PC037;", "KS025;")
-        self.assert_cat("MD0;PC;KS;", "MD02;PC037;KS025;")
+        self.assert_profile("MD02;", "PC037;", "KS025;")
         self.chord("F", "QMB")
         self.long_hold("MULTI")
         self.assert_sub_line("SAVED  P1:SSB", board="panel")
         self.set_cat("PC050;", "KS031;", "MD01;")
-        self.assert_cat("MD0;PC;KS;", "MD01;PC050;KS031;")
+        self.assert_profile("MD01;", "PC050;", "KS031;")
         self.chord("F", "QMB")
         self.tap("MULTI")
         self.assert_sub_line("LOADED P1:SSB", board="panel")
-        self.assertEqual(self.cat("MD0;PC;KS;"), "MD02;PC037;KS025;")
+        self.assert_profile("MD02;", "PC037;", "KS025;")
+
+    def assert_profile(self, mode: str, power: str, speed: str) -> None:
+        # Wait for each reply. With either version of softkey-pages, a burst
+        # can lose PC and return ?; depending on when the display refreshes.
+        self.assert_cat("MD0;", mode)
+        self.assert_cat("PC;", power)
+        self.assert_cat("KS;", speed)
 
     def set_cat(self, *commands: str) -> None:
         # Pace writes across mode changes. A burst can return ?; and leave

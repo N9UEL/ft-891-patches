@@ -4,12 +4,13 @@ Doubles your front-panel `[A]`/`[B]`/`[C]` soft keys from **3 to 6** by letting 
 
 ![FT-891 160x48 LCD mockup showing Page 1 soft keys, holding [F] to preview PG2 above [CLAR], and the toggled Page 2 soft keys WDH DNR MON](../../docs/mockups/softkey-pages.png)
 
-*(Mockup highlights the Shift-layer `PG2` preview and Page 2 soft keys in red for clarity; they render monochrome black on the actual 160×48 LCD.)*
+*Original 0.1 mockup. The red highlights are for illustration. Version 0.2 also shows the current page on the left.*
 
-> **Simulator-tested (`cpu`). Partial radio check** on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `7e9b167fc18b…` only). F + CLAR changed the A/B/C labels. The double beep initially sounded like cancellation ([#69](https://github.com/rwjblue/ft-891-patches/issues/69)). No rebind or persistence check. See the [open bench checks](bench-card.md).
+> **0.2: simulator only (`cpu`).** Partial radio check on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `7e9b167fc18b…` only). F + CLAR changed the A/B/C labels. The double beep initially sounded like cancellation ([#69](https://github.com/rwjblue/ft-891-patches/issues/69)). No rebind or persistence check. See the [open bench checks](bench-card.md).
 
 ## How to use it
 
+- **Which page am I on?** Look for **`P1`** or **`P2`** on the left of the normal RX screen, usually just above the soft keys. The badge stays put while you preview the other page. Stock indicators take priority: if all five left slots are busy, there is no badge. You can still hold `[F]` briefly to see the **other** page above `[CLAR]`.
 - **Flip between Page 1 and Page 2:** From the normal receive operating screen (no menu, pop-up, or list open), **hold `[F]`** and **tap `[CLAR]`**.
   - After holding `[F]` for ~250 ms, the 4th bottom box (`CLA`, directly above `[CLAR]`) flips to an inverted **`PG2`** (while on Page 1) or **`PG1`** (while on Page 2) so you can see which page you are switching to.
   - Tapping `[CLAR]` plays the confirmation beep and swaps both the `[A]`/`[B]`/`[C]` labels and their button actions immediately.
@@ -31,17 +32,21 @@ Doubles your front-panel `[A]`/`[B]`/`[C]` soft keys from **3 to 6** by letting 
 
 ### How it works
 
-`softkey-pages` attaches exclusively to two `key-bus` slots (`f_chord[4]` for `[F]` + `[CLAR]` and `f_preview[1]` for the live `PG1`/`PG2` label), writing zero stock ROM hooks:
+The two `key-bus` slots handle switching and preview. A separate MAIN display hook identifies the active page, even if both sets of keys are identical:
 
-- On first toggle after boot (detected via a 2-byte RAM magic `'PG'` at `0xFF900C`), it reads FRAM `0x5807`–`0x580E`. If uninitialized (magic != `'P'`), it copies the live `soft_key_assignments` (`0xFF8CEE`–`0xFF8CF0`) into Page 0 and seeds Page 1 with `[10, 15, 3]` (`WDH`, `DNR`, `MON`).
+- At `0x022F42`, call the stock label formatter first. For normal RX frames (`0x20`, scope off), scan the [left status slots](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel.md) at payload offsets 72 down to 56. Write the two-character badge only where the visibility bit is clear. Leave the four key labels, right column and overlay fields alone.
+- The first badge, preview or toggle after boot reads FRAM `0x5807`–`0x580E` into the existing cache. Invalid records initially use the live keys for `P1` and `WDH`, `DNR`, `MON` for `P2`. The stored indices remain `0` and `1`. Neither displaying nor previewing a page saves anything.
 - On each `[F]` + `[CLAR]` chord, it snapshots the live `soft_key_assignments` into the active page, flips `active_page ^= 1`, writes the incoming page into `0xFF8CEE`–`0xFF8CF0`, persists the 8-byte block to FRAM `0x5807`–`0x580E`, and calls stock `fram_save_setting_16e` (`0x002736`) and `fram_save_setting_170` (`0x002744`) so stock FRAM stays in sync across cold boots.
 - During `[F]`-hold preview (`≥ 250 ms`), `f_preview[1]` rewrites the 4th soft-key box (`payload + 118..123`) to inverted `"PG2"` or `"PG1"`.
+
+In RadioSim with stock PANEL 01-01, identical assignments on both pages gave identical 160×48 images on 0.1. On 0.2 only the digit changed (12 pixels). Restarting on `P2` reproduced the same screen. The [acceptance tests](test_acceptance.py) check both the minimal stack and the nine MAIN patches selected on the bench, rebuilt with current sources.
 
 ### Resource footprint
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
-| `key-bus` pointer slots | `f_chord[4]` (`0x40210`) + `f_preview[1]` (`0x40284`) — 2 × 4 B | Zero stock ROM hooks; leaves plain `[CLAR]` untouched. |
+| `key-bus` pointer slots | `f_chord[4]` (`0x40210`) + `f_preview[1]` (`0x40284`) — 2 × 4 B | Leaves plain `[CLAR]` untouched. |
+| MAIN call site | `0x022F42` (4 B) | Wrap the first label formatter (`0x0230FE`). |
 | MAIN flash cave | `0x40D00`–`0x40F27` (552 B) | High erased arena. |
 | MAIN scratch RAM | `0xFF900C`–`0xFF9015` (10 B) | 2 B cache magic (`'PG'`) + 8 B FRAM mirror. |
 | External SPI FRAM | `0x5807`–`0x580E` (8 B) | Magic `'P'` (`0x50`) + active page (`0`/`1`) + 3 B Page 0 + 3 B Page 1. |

@@ -7,7 +7,7 @@
 ;      suppresses [F] release, and confirms with beep.
 ;   2. Stock F-LIST edits made on Page 1 are captured on toggle back to Page 0.
 ;   3. Cold reboot preserves active page & both custom banks from FRAM.
-;   4. Corrupt FRAM forces clean re-seed from live keys without crash.
+;   4. The badge skips an occupied slot and preserves the label cursor.
 ;   5. Guarded modes (Menu, F-LIST, Alignment, non-[CLAR] key) return r0l == 0.
 
 	.h8300sx
@@ -16,6 +16,8 @@
 	.align 4
 	.global wait_display_flags
 wait_display_flags: .space 1
+	.global tuner_active_flags
+tuner_active_flags: .space 1
 	.global panel_special_mode_flags
 panel_special_mode_flags:
 	.space 1
@@ -64,11 +66,18 @@ save_170_calls:
 beep_confirm_calls:
 	.space 1
 	.align 4
+	.space 3
+sim_opcode: .space 1
 sim_payload:
 	.space 132
 
 	.section .text
 	.align 2
+
+	.global panel_format_function_label
+panel_format_function_label:
+	add.l	#6, er2
+	rts
 
 	.global fram_read_block
 fram_read_block:
@@ -212,6 +221,22 @@ _main:
 	bne	.Lfail_2:16
 	mov.b	@save_170_calls:24, r0l
 	cmp.b	#1, r0l
+	bne	.Lfail_2:16
+
+	; The lowest left slot already shows MON, so P2 belongs above it.
+	mov.b	#0x20, r0l
+	mov.b	r0l, @sim_opcode:24
+	mov.l	#0xc04d4f4e, er0
+	mov.l	er0, @sim_payload+72:24
+	mov.l	#sim_payload+100, er2
+	jsr	@_skp_current_page
+	cmp.l	#sim_payload+106, er2
+	bne	.Lfail_2:16
+	mov.l	@sim_payload+72:24, er0
+	cmp.l	#0xc04d4f4e, er0
+	bne	.Lfail_2:16
+	mov.l	@sim_payload+68:24, er0
+	cmp.l	#0xa0503220, er0
 	bne	.Lfail_2:16
 
 	; === Test 2: Edit Page 1 [B]=30 (SPD), toggle back to Page 0 ===

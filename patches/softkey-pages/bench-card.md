@@ -18,16 +18,23 @@ Exact defaults, release behavior, rebinding and persistence remain open.
 - [ ] Confirmed `891flash` (`ft891patch`) accepts stacking `key-bus` + `softkey-pages` (+ `menu-favorites` / `idle-multi`) and manually excluded `ft891_modekeys.patch.json`. `891flash` does not enforce the `conflicts` metadata; the two patches can overwrite each other’s assignments.
 - [ ] Noted current `[A]`/`[B]`/`[C]` soft keys before flashing; flashed via `891flash` and confirmed clean power-on boot.
 
-## Functional checks
+## RX-only retest · 0.2 (pending)
+
+- [ ] Record the MAIN digest, current page, both sets of assignments and any active indicators. On normal RX expect `P1` or `P2` in the lowest free left slot. With all five occupied, expect no page badge. Check legibility at normal viewing distance.
+- [ ] Hold F briefly. Expect the same current badge plus inverted `PG2` from P1 or `PG1` from P2 over CLAR. Release without tapping: no page change. Repeat and tap CLAR: verify the new badge after release without relying on the beep.
+- [ ] Give both pages the same labels, switch to P2, then power-cycle. Confirm P2 and the assignments, switch back to P1 and restore both sets of keys and the original page.
+- [ ] Compare plain CLAR, MON status, WIDTH bar, scope, F-LIST and Menu before and after. Check for a missing indicator, duplicate badge or covered text.
+
+## Functional checks (fresh defaults)
 
 - [ ] **First flip (`[F]` + `[CLAR]`):** From normal operating screen, hold `[F]` and tap `[CLAR]`.
-  - Expected: Confirmation beep; `[A]`/`[B]`/`[C]` labels immediately switch to Page 1 defaults (`WDH`, `DNR`, `MON`); releasing `[F]` does **not** open `F-LIST`.
+  - Expected: Confirmation beep; `[A]`/`[B]`/`[C]` labels immediately switch to Page 2 defaults (`WDH`, `DNR`, `MON`); releasing `[F]` does **not** open `F-LIST`.
 - [ ] **Flip back (`[F]` + `[CLAR]`):** Hold `[F]` and tap `[CLAR]` again.
-  - Expected: `[A]`/`[B]`/`[C]` immediately return to your original Page 0 soft keys.
-- [ ] **Stock `F-LIST` rebinding per page:** Flip to Page 1, open `F-LIST`, long-hold `[B]` to assign `SPD` (or `NB`). Flip back to Page 0, then back to Page 1.
-  - Expected: Page 0 is unchanged; Page 1 remembers `SPD` on `[B]`.
-- [ ] **Power-cycle persistence:** Leave the radio on Page 1, power off for 5 s, power back on.
-  - Expected: Boots directly onto Page 1 with your customized keys; `[F]` + `[CLAR]` still flips cleanly back to Page 0.
+  - Expected: `[A]`/`[B]`/`[C]` immediately return to your original Page 1 soft keys.
+- [ ] **Stock `F-LIST` rebinding per page:** Flip to Page 2, open `F-LIST`, long-hold `[B]` to assign `SPD` (or `NB`). Flip back to Page 1, then back to Page 2.
+  - Expected: Page 1 is unchanged; Page 2 remembers `SPD` on `[B]`.
+- [ ] **Power-cycle persistence:** Leave the radio on Page 2, power off for 5 s, power back on.
+  - Expected: Boots directly onto Page 2 with your customized keys; `[F]` + `[CLAR]` still flips cleanly back to Page 1.
 
 ## Non-regression checks
 

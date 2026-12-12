@@ -6,6 +6,7 @@ This repository tracks FT-891 firmware patches and tooling directly on `main` wi
 
 ### Added
 
+- Show the active page (`P1`/`P2`) in a free RX status slot with `softkey-pages` 0.2. The Shift preview still shows the destination. Stock PANEL, simulator only ([#69](https://github.com/rwjblue/ft-891-patches/issues/69)).
 - Record [MAIN-only observations](docs/bench-2026-12-12.md) for `key-bus`, `menu-favorites`, `softkey-pages` and `band-filters`, the inconclusive `idle-multi` check and the original `bandupdown` regression. No full bench passes.
 
 ### Changed

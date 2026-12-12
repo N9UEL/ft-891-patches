@@ -1,7 +1,7 @@
 ; FT-891 MAIN 01-10: Two-Page Soft-Key Toggle on [F]+[CLAR] (patches/softkey-pages).
 ;
-; Addresses #1. Requires patches/key-bus (claims only f_chord[4] at 0x40210;
-; zero stock ROM hooks). Leaves plain [CLAR] 100% untouched for RIT/XIT.
+; Requires key-bus f_chord[4] and f_preview[1]. MAIN hook 0x022f42 adds
+; the current page badge. Leaves plain [CLAR] untouched for RIT/XIT.
 ; Declares conflicts = ["modekeys"] because upstream ft891_modekeys also swaps
 ; live soft_key_assignments (0xff8cee..0xff8cf0).
 ;
@@ -23,6 +23,7 @@
 
 	.global _skp_f_chord
 	.global _skp_f_preview
+	.global _skp_current_page
 
 ; ---------------------------------------------------------------------------
 ; Internal helper: buf_is_valid
@@ -32,19 +33,19 @@
 buf_is_valid:
 	mov.b	@skp_ram_buf:24, r0l
 	cmp.b	#0x50, r0l		; 'P'
-	bne	.Lbiv_bad:16
+	bne	.Lbiv_bad:8
 	mov.b	@skp_ram_buf+1:24, r0l
 	cmp.b	#1, r0l
-	bhi	.Lbiv_bad:16
+	bhi	.Lbiv_bad:8
 
 	mov.l	#skp_ram_buf+2, er1
 	mov.b	#6, r0h
 .Lbiv_loop:
 	mov.b	@er1+, r0l
 	cmp.b	#0x2a, r0l		; <= 42
-	bhi	.Lbiv_bad:16
+	bhi	.Lbiv_bad:8
 	dec.b	r0h
-	bne	.Lbiv_loop:16
+	bne	.Lbiv_loop:8
 
 	mov.b	#1, r0l
 	rts
@@ -60,7 +61,7 @@ buf_is_valid:
 ensure_loaded:
 	mov.w	@skp_ram_magic:24, r0
 	cmp.w	#0x5047, r0		; 'PG'
-	beq	.Lel_done:16
+	beq	.Lel_done:8
 
 	mov.w	#0x5807, r1
 	mov.w	#8, r2
@@ -69,47 +70,37 @@ ensure_loaded:
 
 	jsr	@buf_is_valid:24
 	cmp.b	#0, r0l
-	bne	.Lel_mark:16
+	bne	.Lel_mark:8
 
-	; Seed Page 0 from live [A]/[B]/[C] (sanitized) and Page 1 = WDH/DNR/MON
-	mov.b	#0x50, r0l
-	mov.b	r0l, @skp_ram_buf:24
-	sub.b	r0l, r0l
-	mov.b	r0l, @skp_ram_buf+1:24	; active_page = 0
-
-	mov.b	@soft_key_assignments:24, r0l
-	cmp.b	#0x2a, r0l
-	bls	.Lel_p0a:16
-	sub.b	r0l, r0l		; fallback 0 (TNR)
-.Lel_p0a:
-	mov.b	r0l, @skp_ram_buf+2:24
-
-	mov.b	@soft_key_assignments+1:24, r0l
-	cmp.b	#0x2a, r0l
-	bls	.Lel_p0b:16
-	mov.b	#1, r0l			; fallback 1 (VOX)
-.Lel_p0b:
-	mov.b	r0l, @skp_ram_buf+3:24
-
-	mov.b	@soft_key_assignments+2:24, r0l
-	cmp.b	#0x2a, r0l
-	bls	.Lel_p0c:16
-	mov.b	#4, r0l			; fallback 4 (SPL)
-.Lel_p0c:
-	mov.b	r0l, @skp_ram_buf+4:24
-
-	mov.b	#10, r0l		; Page 1 A = WDH
-	mov.b	r0l, @skp_ram_buf+5:24
-	mov.b	#15, r0l		; Page 1 B = DNR
-	mov.b	r0l, @skp_ram_buf+6:24
-	mov.b	#3, r0l			; Page 1 C = MON
-	mov.b	r0l, @skp_ram_buf+7:24
+	; Seed with TNR/VOX/SPL fallbacks, then copy valid live keys over
+	; them. The second bank still defaults to WDH/DNR/MON (10/15/3).
+	mov.l	#0x50000001, er0	; 'P', page 0, TNR, VOX
+	mov.l	er0, @skp_ram_buf:24
+	mov.l	#0x040a0f03, er0	; SPL, WDH, DNR, MON
+	mov.l	er0, @skp_ram_buf+4:24
+	mov.l	#skp_ram_buf+2, er2
+	jsr	@snapshot_live:24
 
 .Lel_mark:
 	mov.w	#0x5047, r0
 	mov.w	r0, @skp_ram_magic:24
 
 .Lel_done:
+	rts
+
+; er2 points to the destination bank; invalid live IDs keep their fallback.
+snapshot_live:
+	mov.l	#soft_key_assignments, er1
+	mov.b	#3, r0h
+.Lsnap_loop:
+	mov.b	@er1+, r0l
+	cmp.b	#0x2a, r0l
+	bhi	.Lsnap_skip:8
+	mov.b	r0l, @er2
+.Lsnap_skip:
+	add.l	#1, er2
+	dec.b	r0h
+	bne	.Lsnap_loop:8
 	rts
 
 ; ---------------------------------------------------------------------------
@@ -148,24 +139,14 @@ _skp_f_chord:
 	; Snapshot live soft_key_assignments[0..2] into current page bank
 	mov.b	@skp_ram_buf+1:24, r0l
 	cmp.b	#0, r0l
-	beq	.Lcur_p0:16
+	beq	.Lcur_p0:8
 	mov.l	#skp_ram_buf+5, er2
-	bra	.Lsnap:16
+	bra	.Lsnap:8
 .Lcur_p0:
 	mov.l	#skp_ram_buf+2, er2
 
 .Lsnap:
-	mov.l	#soft_key_assignments, er1
-	mov.b	#3, r0h
-.Lsnap_loop:
-	mov.b	@er1+, r0l
-	cmp.b	#0x2a, r0l
-	bhi	.Lsnap_skip:16
-	mov.b	r0l, @er2
-.Lsnap_skip:
-	add.l	#1, er2
-	dec.b	r0h
-	bne	.Lsnap_loop:16
+	jsr	@snapshot_live:24
 
 	; Flip active_page (0 <-> 1) and load new page into live RAM
 	mov.b	@skp_ram_buf+1:24, r0l
@@ -175,9 +156,9 @@ _skp_f_chord:
 	mov.b	r0h, @skp_ram_buf:24
 
 	cmp.b	#0, r0l
-	beq	.Lnext_p0:16
+	beq	.Lnext_p0:8
 	mov.l	#skp_ram_buf+5, er1
-	bra	.Lload:16
+	bra	.Lload:8
 .Lnext_p0:
 	mov.l	#skp_ram_buf+2, er1
 
@@ -229,20 +210,50 @@ _skp_f_preview:
 	jsr	@ensure_loaded:24
 	mov.l	@er7+, er2
 
-	mov.b	#0x83, r0l		; 3 chars, inverted
-	mov.b	r0l, @(118:16, er2)
-	mov.b	#0x50, r0l		; 'P'
-	mov.b	r0l, @(119:16, er2)
-	mov.b	#0x47, r0l		; 'G'
-	mov.b	r0l, @(120:16, er2)
-	mov.b	#0x32, r0l		; '2' (switching from Page 0 -> Page 2)
-	mov.b	@skp_ram_buf+1:24, r0h
-	cmp.b	#0, r0h
-	beq	.Lfp_pg_store:16
-	mov.b	#0x31, r0l		; '1' (switching from Page 1 -> Page 1)
-.Lfp_pg_store:
-	mov.b	r0l, @(121:16, er2)
-	mov.b	#0x20, r0l
-	mov.b	r0l, @(122:16, er2)
-	mov.b	r0l, @(123:16, er2)
+	mov.l	#0x83504732, er0	; inverted PG2, or PG1 from page 2
+	mov.b	@skp_ram_buf+1:24, r1l
+	sub.b	r1l, r0l
+	mov.l	er0, @(118:16, er2)
+	mov.w	#0x2020, r0
+	mov.w	r0, @(122:16, er2)
+	rts
+
+; Wrap the first label formatter. Stock has finished all status badges
+; and advanced er2 to payload + 106. Only the normal frame has opcode 0x20.
+_skp_current_page:
+	jsr	@panel_format_function_label:24
+	stm.l	er0-er3, @-er7
+	; Scope can reuse the last operating buffer without clearing badges.
+	mov.b	@tuner_active_flags:24, r0l
+	btst	#1, r0l
+	bne	.Lbadge_done:8
+	mov.b	@(-107:16, er2), r0l
+	cmp.b	#0x20, r0l
+	bne	.Lbadge_done:8
+	mov.b	@wait_display_flags:24, r0l
+	btst	#7, r0l
+	bne	.Lbadge_done:8
+
+	; Scan the five left badges bottom up (payload +72..+56).
+	sub.l	#34, er2
+	mov.b	#5, r1l
+.Lbadge_next:
+	mov.b	@er2, r0l
+	bpl	.Lbadge_free:8
+	subs	#4, er2
+	dec.b	r1l
+	bne	.Lbadge_next:8
+	bra	.Lbadge_done:8
+.Lbadge_free:
+	stm.l	er2-er3, @-er7
+	stm.l	er4-er6, @-er7
+	jsr	@ensure_loaded:24
+	ldm.l	@er7+, er4-er6
+	ldm.l	@er7+, er2-er3
+	mov.l	#0xa0503120, er0	; centered P1 or P2, not the Shift destination
+	mov.b	@skp_ram_buf+1:24, r1l
+	add.b	r1l, r0h
+	mov.l	er0, @er2
+.Lbadge_done:
+	ldm.l	@er7+, er0-er3
 	rts

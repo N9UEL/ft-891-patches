@@ -27,8 +27,9 @@ apply only to those digests, not to every build of the same version.
   The other shortcuts below use this common handler.
 - [Favorites](menu-favorites/README.md) recalls three Menu or F-LIST items
   with **F + A/B/C**. [Soft-key pages](softkey-pages/README.md) uses
-  **F + CLAR** to switch between two sets of soft keys. Choose pages **or**
-  the community per-mode keys, not both.
+  **F + CLAR** to switch between two sets of soft keys. **P1/P2** on the left
+  shows the current page; **PG1/PG2** over CLAR previews the destination.
+  Choose pages **or** the community per-mode keys, not both.
 - [Idle MULTI](idle-multi/README.md) gives the knob two assignments, plain
   and with **F** held. [Profiles](profiles/README.md) opens four settings
   slots with **F + QMB**. A profile is not a full settings backup.
