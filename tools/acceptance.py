@@ -707,12 +707,15 @@ class AcceptanceSession:
         main_img, panel_img = self.build_stack(patches, upstream_patches)
         if stock_panel:
             panel_img = self.stock_panel
-        with self.radiosim.RadioSim(main_img, panel_img) as sim:
-            self._arm_wdt(sim)
-            self._boot_to_settled_operating(sim)
-            result = (sim.snapshot(), sim.lcd_bytes())
+        result = self.snapshot_images(main_img, panel_img)
         self._boot_snapshots[key] = result
         return result
+
+    def snapshot_images(self, main: bytes, panel: bytes) -> tuple[bytes, bytes]:
+        with self.radiosim.RadioSim(main, panel) as sim:
+            self._arm_wdt(sim)
+            self._boot_to_settled_operating(sim)
+            return sim.snapshot(), sim.lcd_bytes()
 
     def _arm_wdt(self, sim: Any) -> None:
         if self.wdt_timeout_ms > 0 and hasattr(sim, "set_wdt_timeout"):
@@ -778,6 +781,41 @@ class ReportedMainStack:
     stock_panel = True
 
 
+class EmbeddedMainStack(ReportedMainStack):
+    """Same selection + filled build-version slots, not the historical image."""
+
+    patches = (*ReportedMainStack.patches, "build-version")
+    # Frozen spliceBuildVersionSlots fixture (2026-12-12, example commit).
+    # The builder abbreviates the list, never the lossless selection code.
+    vs_reply = (
+        "VS2026-12-12,81cf2d0,0CC-000QW3,voltmeter,bandupdown,key-bus,"
+        "menu-favorites,idle-multi,dual-tx-meter,band-filters,...;"
+    )
+
+    @classmethod
+    def fill_slots(cls, main: bytes) -> bytes:
+        image = bytearray(main)
+        for addr, template, value in (
+            (0x43000, b"000-000000", b"0CC-000QW3"),
+            (0x4300C, b"MAIN:000-000000+0000", b"MAIN:0CC-000QW3+81CF"),
+            (
+                0x43020,
+                b"VS000-000000,0000,stock;".ljust(128, b"\0"),
+                cls.vs_reply.encode().ljust(128, b"\0"),
+            ),
+        ):
+            slot = slice(addr, addr + len(template))
+            if image[slot] != template or len(value) != len(template):
+                raise ValueError(f"unexpected build-version slot at {addr:#x}")
+            image[slot] = value
+        return bytes(image)
+
+    @classmethod
+    def stack_snapshot(cls, session: AcceptanceSession) -> bytes:
+        main, _ = session.build_stack(cls.patches, cls.upstream_patches)
+        return session.snapshot_images(cls.fill_slots(main), session.stock_panel)[0]
+
+
 class RadioTestCase(unittest.TestCase):
     """Ember-QUnit-inspired base class for FT-891 dual-MCU acceptance tests.
 
@@ -811,9 +849,13 @@ class RadioTestCase(unittest.TestCase):
             )
 
         cls._session = session
-        cls._boot_snapshot, _ = session.boot_snapshot(
+        cls._boot_snapshot = cls.stack_snapshot(session)
+
+    @classmethod
+    def stack_snapshot(cls, session: AcceptanceSession) -> bytes:
+        return session.boot_snapshot(
             cls.patches, cls.upstream_patches, stock_panel=cls.stock_panel
-        )
+        )[0]
 
     def setUp(self) -> None:
         super().setUp()

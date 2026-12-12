@@ -104,8 +104,47 @@ sim_func_arms_toast:
 sim_func_sets_suppress:
 	.space 1
 
+	.align 4
+	.global power_focus, power_ticks
+power_focus: .space 2
+power_ticks: .space 2
+	.global power_box, status_overlay_flags, menu_labels
+power_box: .space 28
+status_overlay_flags: .space 1
+menu_labels: .space 35 * 159
+	.global panel_enc2_raw
+panel_enc2_raw: .space 1
+	.global multi_knob_prev_raw
+multi_knob_prev_raw: .space 1
+	.global tx_rx_seq_state
+tx_rx_seq_state: .space 1
+	.global mox_flags
+mox_flags: .space 1
+	.global cw_spot_flags
+cw_spot_flags: .space 1
+	.global cat_control_flags
+cat_control_flags: .space 1
+	.global io_phdr
+io_phdr: .space 1
+	.global tuner_active_flags
+tuner_active_flags: .space 1
+	.global vfo_temp_and_tx_flags
+vfo_temp_and_tx_flags: .space 1
 	.section .text
 	.align 2
+	.global menu_edit_step, menu_save_if_dirty, menu_item_format_value
+	.global multi_knob_clear_temp_toast, multi_knob_route_continue, multi_knob_finish
+	.global memcmp_and_copy_short, softkey_focus_timer_tick
+menu_edit_step:
+menu_save_if_dirty:
+menu_item_format_value:
+	bra	.Lstub_bad_fram:16	; must not reach a stock editor on recall
+multi_knob_clear_temp_toast:
+multi_knob_route_continue:
+multi_knob_finish:
+memcmp_and_copy_short:
+softkey_focus_timer_tick:
+	rts
 
 ; --- FRAM stubs: verify r1 == 0x5800, r2 == 4, copy 4 bytes, clobber er0..er3 ---
 	.global fram_read_block
@@ -287,7 +326,7 @@ _main:
 	sub.w	r0, r0
 	mov.w	r0, @fav_ram_magic:24
 
-	; === Test 1: First-boot [F]+[A] (key 2) seeds FRAM & recalls 04-01 (0x0c) ===
+	; === Test 1: First-boot [F]+[A] (key 2) uses RAM defaults & recalls 04-01 (0x0c) ===
 	jsr	@reset_state
 	mov.b	#0x26, r0l
 	mov.b	r0l, @radio_mode_flags:24
@@ -321,7 +360,6 @@ _main:
 	cmp.b	#1, r0l
 	bne	.Lfail_3:16
 	mov.b	@fram_write_calls:24, r0l
-	cmp.b	#1, r0l
 	bne	.Lfail_3:16
 	mov.b	@beep_confirm_calls:24, r0l
 	cmp.b	#1, r0l
@@ -333,9 +371,20 @@ _main:
 	jsr	@_fav_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_4:16
-	mov.b	@menu_selected_index:24, r0l
-	cmp.b	#0x84, r0l
+	mov.w	@power_focus:24, r0
+	cmp.w	#0x5084, r0
 	bne	.Lfail_4:16
+	mov.w	@power_ticks:24, r0
+	cmp.w	#300, r0
+	bne	.Lfail_4:16
+	mov.b	@menu_selected_index:24, r0l
+	bne	.Lfail_4:16
+	mov.b	#1, r0l
+	mov.b	r0l, @tx_rx_seq_state:24
+	jsr	@_fav_power_tick
+	mov.l	@power_focus:24, er0
+	bne	.Lfail_4:16
+	mov.b	r0l, @tx_rx_seq_state:24
 	mov.b	@fram_read_calls:24, r0l
 	bne	.Lfail_4:16
 
@@ -410,8 +459,16 @@ _main:
 	jsr	@_fav_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_9:16
+	mov.w	@power_focus:24, r0
+	cmp.w	#0x5086, r0
+	bne	.Lfail_9:16
 	mov.b	@menu_selected_index:24, r0l
-	cmp.b	#0x86, r0l
+	bne	.Lfail_9:16
+	sub.w	r0, r0
+	jsr	@_fav_power_key
+	cmp.b	#1, r0l
+	bne	.Lfail_9:16
+	mov.l	@power_focus:24, er0
 	bne	.Lfail_9:16
 	mov.b	@fram_read_calls:24, r0l
 	cmp.b	#1, r0l
@@ -575,11 +632,10 @@ _main:
 	jsr	@_fav_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_16:16
-	mov.b	@menu_selected_index:24, r0l
-	cmp.b	#0x84, r0l
+	mov.w	@power_focus:24, r0
+	cmp.w	#0x5084, r0
 	bne	.Lfail_16:16
 	mov.b	@fram_write_calls:24, r0l
-	cmp.b	#1, r0l
 	bne	.Lfail_16:16
 
 	; === Test 7: _fav_f_preview renders inverted mnemonics & F-LIST labels ===

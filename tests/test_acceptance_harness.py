@@ -29,6 +29,7 @@ from tools.acceptance import (
     OP_OFF_TOAST_CENTER,
     PANEL_OP_PAYLOAD_BASE,
     AcceptanceSession,
+    EmbeddedMainStack,
     RadioTestCase,
     _apply_region_checked,
     _order_modules_for_parallel,
@@ -198,6 +199,21 @@ class _FakeRadioSimModule:
 
 
 class AcceptanceHarnessOfflineTests(unittest.TestCase):
+    def test_embedded_fixture_only_fills_template_slots(self):
+        image = bytearray(b"\xff" * 0x43100)
+        with self.assertRaisesRegex(ValueError, "slot at 0x43000"):
+            EmbeddedMainStack.fill_slots(bytes(image))
+        image[0x43000:0x4300A] = b"000-000000"
+        image[0x4300C:0x43020] = b"MAIN:000-000000+0000"
+        image[0x43020:0x430A0] = b"VS000-000000,0000,stock;".ljust(128, b"\0")
+        out = EmbeddedMainStack.fill_slots(bytes(image))
+        self.assertEqual(len(out), len(image))
+        self.assertEqual(out[:0x43000], image[:0x43000])
+        self.assertEqual(out[0x4300A:0x4300C], b"\xff\xff")
+        self.assertEqual(out[0x4309F], 0)
+        self.assertEqual(out[0x430A0:], image[0x430A0:])
+        self.assertIn("build-version", EmbeddedMainStack.patches)
+
     def test_watchdog_budget(self):
         args = {"stock_main": b"", "stock_panel": b"", "radiosim_mod": None}
         self.assertEqual(AcceptanceSession(**args).wdt_timeout_ms, 350)

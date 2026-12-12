@@ -64,6 +64,7 @@ typedef struct {
     uint16_t softkey_focus_timer;
     uint16_t panel_popup_aux_timer;
     uint8_t wait_display_flags;
+    uint8_t power_menu; /* zero when the live overlay is closed */
     unsigned int beep_error_calls;
     bool func_press_arms_aux;
 
@@ -151,10 +152,6 @@ static inline void fav_ensure_loaded(MenuFavState *s) {
         s->fav_ram_buf[1] = DEFAULT_SLOT_A;
         s->fav_ram_buf[2] = DEFAULT_SLOT_B;
         s->fav_ram_buf[3] = DEFAULT_SLOT_C;
-        s->fram_write_calls++;
-        for (int i = 0; i < 4; i++) {
-            s->fram[i] = s->fav_ram_buf[i];
-        }
     }
     s->fav_ram_magic = FAV_RAM_MAGIC;
 }
@@ -302,11 +299,18 @@ static inline bool fav_multi_press_step(MenuFavState *s) {
         return true;
     }
 
-    s->menu_selected_index = entry;
-    s->menu_cursor_row = 0u;
-    s->radio_mode_flags =
-        (uint8_t)((s->radio_mode_flags & (uint8_t)~RADIO_MODE_MENU_EDIT_BIT) |
-                  RADIO_MODE_MENU_ACTIVE_BIT);
+    if (entry == 0x84u || entry == 0x86u) {
+        if (!(s->radio_mode_flags & 0x06u) && !(s->panel_popup_screen_flags & 0x08u) &&
+            !(s->panel_special_mode_flags & 2u)) {
+            s->power_menu = entry;
+        }
+    } else {
+        s->menu_selected_index = entry;
+        s->menu_cursor_row = 0u;
+        s->radio_mode_flags =
+            (uint8_t)((s->radio_mode_flags & (uint8_t)~RADIO_MODE_MENU_EDIT_BIT) |
+                      RADIO_MODE_MENU_ACTIVE_BIT);
+    }
     s->key_event_flags = (uint8_t)(s->key_event_flags | KEY_EVENT_SUPPRESS_BIT);
     s->beep_confirm_calls++;
     return true;

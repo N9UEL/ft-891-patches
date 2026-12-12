@@ -1,6 +1,6 @@
 name = "FT-891 Customizable Menu & F-LIST Favorites ([F]+[A]/[B]/[C])"
-version = "0.2"
-note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 6 bytes of MAIN scratch RAM (0xFF9000..0xFF9005). Attaches to patches/key-bus slots 2/3/5 ([A]/[B]/[C]), leaving [CLAR], MULTI, and stock key-dispatch ROM untouched. Simulator-tested; NOT yet bench-tested on a physical FT-891."
+version = "0.3"
+note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, 16-01 HF SSB PWR and 16-03 HF PWR open a live watt display. Turning MULTI saves each change to that specific setting. Simulator-tested; NOT yet bench-tested on a physical FT-891."
 requires = ["key-bus"]
 
 [allocations]
@@ -8,6 +8,11 @@ requires = ["key-bus"]
 start = 0xff9000
 end = 0xff9006
 note = "2-byte RAM cache magic (0xFA55) + 4-byte FRAM mirror ('F' + 3 favorite slots A/B/C)"
+
+[[allocations.main_ram]]
+start = 0xff9060
+end = 0xff9064
+note = "RX power focus tag, selected menu index and slow-tick countdown"
 
 [[allocations.fram]]
 start = 0x5800
@@ -21,7 +26,40 @@ release = "01-10"
 address = 0x40600
 sources = ["entry.s", "menu_abbr_table.s"]
 over = "erased"
-size = 1444
+size = 1404
+
+[[target.main.place]]
+address = 0x43ffc
+sources = ["api.s"]
+over = "erased"
+size = 4
+
+[[target.main.place]]
+address = 0x44000
+sources = ["power.s"]
+over = "erased"
+size = 588
+
+# key-bus modal_key[2], after profiles and quick-tune
+[[target.main.ptr]]
+address = 0x402a8
+symbol = "_fav_power_key"
+over = "erased"
+
+[[target.main.hook]]
+address = 0x00b940
+insn = "jmp"
+symbol = "_fav_power_turn"
+
+[[target.main.hook]]
+address = 0x02a940
+insn = "jsr"
+symbol = "_fav_power_tick"
+
+[[target.main.hook]]
+address = 0x022292
+insn = "jsr"
+symbol = "_fav_power_frame"
 
 # key-bus press[2, 3, 5] (0x40000 + key * 4)
 [[target.main.ptr]]
@@ -110,6 +148,28 @@ symbol = "_fav_f_preview"
 over = "erased"
 
 [target.main.symbols]
+power_focus = 0xff9060
+power_ticks = 0xff9062
+power_box = 0xff2510
+status_overlay_flags = 0xff249b
+menu_edit_step = 0x00fe20
+menu_save_if_dirty = 0x004e38
+menu_item_format_value = 0x0129fe
+menu_labels = 0x0138f0
+softkey_focus_timer_tick = 0x00bcf0
+memcmp_and_copy_short = 0x02a806
+multi_knob_clear_temp_toast = 0x00be0a
+multi_knob_route_continue = 0x00b944
+multi_knob_finish = 0x00b990
+panel_enc2_raw = 0xff2422
+multi_knob_prev_raw = 0xff2421
+tx_rx_seq_state = 0xff23fc
+mox_flags = 0xff2018
+cw_spot_flags = 0xff2019
+cat_control_flags = 0xff2034
+io_phdr = 0xfffba4
+tuner_active_flags = 0xff202b
+vfo_temp_and_tx_flags = 0xff201a
 fram_read_block = 0x00379c
 fram_write_block = 0x00387c
 function_grid_cursor_to_func_id = 0x0042e0

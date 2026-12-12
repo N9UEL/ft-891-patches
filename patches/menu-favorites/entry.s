@@ -7,7 +7,7 @@
 ; Each slot stores either a numbered menu item (0x00..0x9e = 01-01..18-03) or
 ; an F-LIST front-panel function (0xc0..0xea = 0xc0 + func_id 0..42), persisted
 ; in SPI FRAM 0x5800..0x5803 and cached in MAIN RAM 0xFF9000..0xFF9005.
-; Leaves [CLAR], [F]+[CLAR], MULTI, and [F]+MULTI untouched.
+; Power favorites temporarily own MULTI on RX (see power.s).
 ;
 ; Handler ABI (called by key-bus):
 ;   Input:  r0l = key code (2=[A], 3=[B], 5=[C]).
@@ -136,11 +136,7 @@ ensure_loaded:
 	mov.b	#0x62, r0l		; 11-07 SSB BFO
 	mov.b	r0l, @fav_ram_slots+2:24
 
-	mov.w	#0x5800, r1
-	mov.w	#4, r2
-	mov.l	#fav_ram_buf, er3
-	jsr	@fram_write_block:24
-
+	; Preview and recall never save defaults. Only explicit binds write.
 .Lel_mark:
 	mov.w	#0xfa55, r0
 	mov.w	r0, @fav_ram_magic:24
@@ -283,15 +279,7 @@ fav_chord_body:
 	cmp.b	#0xc0, r0l
 	bhs	.Lfc_recall_flist:8
 
-	; Recall numbered menu item (0x00..0x9e)
-	mov.b	r0l, @menu_selected_index:24
-	sub.b	r0l, r0l
-	mov.b	r0l, @menu_cursor_row:24
-
-	mov.b	@radio_mode_flags:24, r0l
-	and.b	#0xfb, r0l
-	or.b	#0x08, r0l
-	mov.b	r0l, @radio_mode_flags:24
+	jsr	@_fav_recall_menu:24
 	bra	.Llh_finish:16		; share release suppression and confirmation
 
 	; A favorite has no matching hold/release. Reject MOX, TXW and both

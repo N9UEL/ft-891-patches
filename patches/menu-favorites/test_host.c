@@ -22,18 +22,18 @@ static MenuFavState make_normal_chord(uint32_t matrix) {
     return s;
 }
 
-static void test_first_boot_seeds_defaults_and_recalls_all_three(void) {
+static void test_first_boot_uses_ram_defaults_and_recalls_all_three(void) {
     MenuFavState s = make_normal_chord(KEY_MATRIX_F_PLUS_A);
 
-    /* [F]+[A] seeds FRAM on cold boot and opens 04-01 KEYER TYPE (0x0c) */
+    /* [F]+[A] uses defaults on cold boot and opens 04-01 KEYER TYPE (0x0c) */
     assert(fav_multi_press_step(&s));
     assert(s.fram_read_calls == 1u);
-    assert(s.fram_write_calls == 1u);
+    assert(s.fram_write_calls == 0u);
     assert(s.fav_ram_magic == FAV_RAM_MAGIC);
-    assert(s.fram[0] == FAV_FRAM_MAGIC);
-    assert(s.fram[1] == DEFAULT_SLOT_A);
-    assert(s.fram[2] == DEFAULT_SLOT_B);
-    assert(s.fram[3] == DEFAULT_SLOT_C);
+    assert(s.fram[0] == 0xffu);
+    assert(s.fav_ram_buf[1] == DEFAULT_SLOT_A);
+    assert(s.fav_ram_buf[2] == DEFAULT_SLOT_B);
+    assert(s.fav_ram_buf[3] == DEFAULT_SLOT_C);
     assert(s.menu_selected_index == DEFAULT_SLOT_A);
     assert(s.menu_cursor_row == 0u);
     assert(s.radio_mode_flags == 0x2au);
@@ -46,8 +46,9 @@ static void test_first_boot_seeds_defaults_and_recalls_all_three(void) {
     s.debounced_key_matrix = KEY_MATRIX_F_PLUS_B;
     assert(fav_multi_press_step(&s));
     assert(s.fram_read_calls == 1u);
-    assert(s.fram_write_calls == 1u);
-    assert(s.menu_selected_index == DEFAULT_SLOT_B);
+    assert(s.fram_write_calls == 0u);
+    assert(s.power_menu == DEFAULT_SLOT_B);
+    assert(s.menu_selected_index == DEFAULT_SLOT_A);
 
     /* [F]+[C] opens 11-07 SSB BFO (0x62) */
     s.radio_mode_flags = 0x00u;
@@ -68,7 +69,7 @@ static void test_corrupt_fram_reseeds_while_valid_mixed_fram_loads_cleanly(void)
         s.fram[3] = bad_vals[i];
         assert(fav_multi_press_step(&s));
         assert(s.fram_read_calls == 1u);
-        assert(s.fram_write_calls == 1u);
+        assert(s.fram_write_calls == 0u);
         assert(s.menu_selected_index == DEFAULT_SLOT_C);
     }
 
@@ -82,6 +83,25 @@ static void test_corrupt_fram_reseeds_while_valid_mixed_fram_loads_cleanly(void)
     assert(s.fram_read_calls == 1u);
     assert(s.fram_write_calls == 0u);
     assert(s.menu_selected_index == 0x9eu);
+}
+
+static void test_only_two_live_items(void) {
+    for (unsigned int n = 0; n <= MENU_MAX_INDEX; ++n) {
+        MenuFavState s = make_normal_chord(KEY_MATRIX_F_PLUS_A);
+        s.radio_mode_flags = 0;
+        s.fram[0] = FAV_FRAM_MAGIC;
+        s.fram[1] = (uint8_t)n;
+        s.fram[2] = s.fram[3] = DEFAULT_SLOT_C;
+        assert(fav_multi_press_step(&s));
+        assert(!s.fram_write_calls && !s.func_press_calls);
+        if (n == 0x84u || n == 0x86u) {
+            assert(s.power_menu == n && !s.radio_mode_flags);
+            assert(s.menu_selected_index == 0x15u && s.menu_cursor_row == 3u);
+        } else {
+            assert(!s.power_menu && s.menu_selected_index == n);
+            assert(s.radio_mode_flags == RADIO_MODE_MENU_ACTIVE_BIT);
+        }
+    }
 }
 
 static void test_menu_browse_rebind_and_short_tap_safety(void) {
@@ -301,12 +321,13 @@ static void test_reject_hold_actions_and_honor_tx_and_aux_focus(void) {
 
 int main(void) {
     test_reject_hold_actions_and_honor_tx_and_aux_focus();
-    test_first_boot_seeds_defaults_and_recalls_all_three();
+    test_first_boot_uses_ram_defaults_and_recalls_all_three();
+    test_only_two_live_items();
     test_corrupt_fram_reseeds_while_valid_mixed_fram_loads_cleanly();
     test_menu_browse_rebind_and_short_tap_safety();
     test_flist_bind_and_recall_toggle_and_adjustable();
     test_clar_and_guards_always_pass_through();
     test_f_preview_renders_menu_mnemonics_and_flist_labels();
-    puts("menu-favorites host C tests: 7/7 passed");
+    puts("menu-favorites host C tests: 8/8 passed");
     return 0;
 }
