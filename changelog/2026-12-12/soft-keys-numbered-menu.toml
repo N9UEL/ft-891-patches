@@ -1,4 +1,4 @@
 section = "Added"
-summary = "2-Page Soft Keys 0.3 lets you assign numbered Menu items to all six plain keys. Confirm the page and key before saving. Shift favorites stay separate. Simulator only."
+summary = "2-Page Soft Keys 0.3 lets you assign numbered Menu items to all six plain keys. Confirm the page and key before saving. Shift favorites stay separate. Tested in simulation at the time. Persistence of all six assignments remains unverified on a radio."
 mods = ["softkey-pages"]
 links = ["https://github.com/rwjblue/ft-891-patches/issues/71"]
