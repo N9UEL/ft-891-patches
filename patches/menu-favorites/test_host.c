@@ -95,7 +95,7 @@ static void test_live_allowlist(void) {
         s.fram[2] = s.fram[3] = DEFAULT_SLOT_C;
         assert(fav_multi_press_step(&s));
         assert(!s.fram_write_calls && !s.func_press_calls);
-        if (n == 0x0cu || n == 0x62u || n == 0x84u || n == 0x86u) {
+        if (n == 0x0cu || n == 0x62u || (n >= 0x84u && n <= 0x89u)) {
             assert(s.live_menu == n && !s.radio_mode_flags);
             assert(s.menu_selected_index == 0x15u && s.menu_cursor_row == 3u);
         } else {

@@ -400,7 +400,25 @@ _main:
 	cmp.w	#0x5062, r0
 	bne	.Lfail_5:16
 
+	; All six consecutive power settings share live RX focus.
+	mov.b	#0x84, r4l
+.Lpowers:
+	mov.b	r4l, r0l
+	jsr	@_fav_recall_menu
+	mov.w	@live_focus:24, r0
+	cmp.b	#0x50, r0h
+	bne	.Lfail_5:16
+	cmp.b	r4l, r0l
+	bne	.Lfail_5:16
+	inc.b	r4l
+	cmp.b	#0x8a, r4l
+	blo	.Lpowers:8
+
 	; A plausible tag with an unapproved index must not reach the editor.
+	mov.w	#0x508a, r0		; 16-07, just beyond the family
+	mov.w	r0, @live_focus:24
+	jsr	@_fav_live_turn
+	jsr	@_fav_live_frame
 	mov.w	#0x509b, r0		; RESET
 	mov.w	r0, @live_focus:24
 	jsr	@_fav_live_turn

@@ -6,7 +6,7 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
-> **0.4: simulator only (`cpu`).** Previous partial radio check on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.2, `8b090ed69976…` only). The operator assigned and recalled one numbered item. That version highlighted the row, even for power ([#71](https://github.com/rwjblue/ft-891-patches/issues/71), [#72](https://github.com/rwjblue/ft-891-patches/issues/72)). See the [open bench checks](bench-card.md).
+> **0.5: simulator only (`cpu`).** Previous partial radio check on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.2, `8b090ed69976…` only). The operator assigned and recalled one numbered item. That version highlighted the row, even for power ([#71](https://github.com/rwjblue/ft-891-patches/issues/71), [#72](https://github.com/rwjblue/ft-891-patches/issues/72)). See the [open bench checks](bench-card.md).
 
 ## How to use it
 
@@ -15,7 +15,7 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 1. **Hold `[F]`** — after ~250 ms, `[A]`, `[B]`, and `[C]` flip to **inverted 3-character labels** showing what each slot is bound to (for example, `KEY`, `PWR`, `BFO`, or stock `F-LIST` names like `WDH`, `MTR`, `NAR`).
 2. **Tap `[A]`, `[B]`, or `[C]`** while still holding `[F]` (before the 2-second Menu hold expires):
    - **`04-01 KEYER TYPE` (`KEY`) or `11-07 SSB BFO` (`BFO`):** Release F and turn MULTI to change the displayed choice. SSB BFO is global, not per VFO.
-   - **`16-01 HF SSB PWR` (`PWR`) or `16-03 HF PWR` (`HFP`):** Release F. Check the name and watts, then turn MULTI immediately. No initial push.
+   - **Power (`16-01` through `16-06`):** Release F. Check the name and watts, then turn MULTI immediately. No initial push.
    - **Other numbered Menu items:** Plays the confirmation beep and jumps straight into the numbered Menu with that item highlighted at the top. Push **MULTI** to edit, rotate to change, push **MULTI** to save, and tap **`[F]`** to return to the operating screen.
    - **`F-LIST` function (`TNR`, `VOX`, `MON`, `SPL`, `NAR`, `WDH`, `MTR`, `SCP`, `SFT`, `DNR`, `NB`, `SPD`, `ZIN`, etc.):** Runs the function directly without disturbing your `[A]`/`[B]`/`[C]` soft keys. Toggle items act immediately; adjustable items pop up their live overlay and focus the **MULTI** knob.
 3. Want to peek without running anything? Just release **`[F]`** before 2.0 s and the screen quietly returns to normal.
@@ -26,11 +26,20 @@ All three defaults now stay on the operating screen. The same editor works on ei
 
 - **KEYER TYPE:** Turn through the six stock choices. Opening or dismissing leaves the keyer's dot/dash memory alone. Turning uses the usual Menu latch handling.
 - **SSB BFO:** Choose USB, LSB or AUTO. A fixed choice applies across bands and VFOs. Restore AUTO to return to automatic sideband selection.
-- **Power:** The two lines show the **bound setting**, not measured output or necessarily the current mode's power. For example, in SSB you can adjust `16-03` (HF CW/FM/data) without changing `16-01` (HF SSB). AM and 50 MHz items still open in Menu. Wait for the named box before turning. If a stock popup takes the F tap, close it and try again.
+- **Power:** The two lines show the **bound setting**, not measured output or necessarily the current mode's power. For example, in SSB you can adjust `16-03` (HF CW/FM/data) without changing `16-01` (HF SSB). The same applies to AM and 50 MHz. Wait for the named box before turning. If a stock popup takes the F tap, close it and try again.
+
+| Menu | Preview | RX box | Stored setting |
+| --- | --- | --- | --- |
+| 16-01 | PWR | HF SSB PWR | HF SSB |
+| 16-02 | AMP | HF AM PWR | HF AM |
+| 16-03 | HFP | HF PWR | HF CW/FM/RTTY/data |
+| 16-04 | 6SP | 50M SSB PWR | 50 MHz SSB |
+| 16-05 | 6AP | 50M AM PWR | 50 MHz AM |
+| 16-06 | 6PW | 50M PWR | 50 MHz CW/FM/RTTY/data |
 
 Opening the box does not change the setting. Each turn uses the stock editor and saves changes immediately. Tap MULTI or F to dismiss, or wait about three seconds after the last turn. Dismissal **doesn't undo** a change. Other keys cancel the box and behave normally. TX cancels it; returning to RX does not rearm it. Once closed, MULTI follows its usual focus or dial binding.
 
-On the 160×48 stock PANEL in RadioSim, F+A showed `KEYER TYPE` above `ELEKEY-B` and F+C showed `SSB BFO` above `AUTO`. One click down changed those values to `ELEKEY-A` and `LSB` respectively. The default B shortcut showed `HF SSB PWR` above `50W`, then `49W` after one click down. The simulated configuration stopped at 5 and 50 W. The patch does not impose those limits. With `16-03` on Shift+A, three clicks down left SSB at 50 W and gave 47 W in CW after restart. The full MAIN test includes filled `build-version` slots and `panel-relay`; it isn't a claim about the earlier non-embedded radio build.
+On the 160×48 stock PANEL in RadioSim, F+A showed `KEYER TYPE` above `ELEKEY-B` and F+C showed `SSB BFO` above `AUTO`. One click down changed those values to `ELEKEY-A` and `LSB` respectively. The default B shortcut showed `HF SSB PWR` above `50W`, then `49W` after one click down. From 7 MHz SSB, recalling 16-05 showed `50M AM PWR` above `25W`. One click down showed `24W` and left HF SSB at 50 W. In this simulation AM stopped at 40 W, other slots at 50 W, and all six at 5 W on the low end. The radio’s stock editor decides the limits, not the patch. With `16-03` on Shift+A, three clicks down left SSB at 50 W and gave 47 W in CW after restart. The full MAIN test includes filled `build-version` slots and `panel-relay`; it isn't a claim about the earlier non-embedded radio build.
 
 ### First-boot defaults
 
@@ -71,7 +80,7 @@ Every one of the 159 numbered Menu items has a **globally unique 3-character mne
 
 ### Live Menu dispatch
 
-`live.s` intercepts rotation before `idle-multi`. Only a live RX focus for `0x0C`, `0x62`, `0x84` or `0x86` can step the stock editor. Stage the stock 15-byte formatted value in the 28-byte box, then copy at most 14 characters to the second line. Only power gets a W suffix. Restore the Menu cursor before saving. The 10 ms tick cancels private focus without extending a stock timer. The outgoing operating-frame comparison sees the completed two-row box, including the PANEL enable flag. No synthetic F-LIST IDs.
+`live.s` intercepts rotation before `idle-multi`. Only a live RX focus for `0x0C`, `0x62` or `0x84`–`0x89` can step the stock editor. Stage the stock 15-byte formatted value in the 28-byte box, then copy at most 14 characters to the second line. Only power gets a W suffix. Restore the Menu cursor before saving. The 10 ms tick cancels private focus without extending a stock timer. The outgoing operating-frame comparison sees the completed two-row box, including the PANEL enable flag. No synthetic F-LIST IDs.
 
 Optional MAIN interface: check `FPW1` at `0x43FFC` before calling `0x44000` with a validated numbered index in r0l from a normal RX gesture. Clobbers er0–er3. The caller handles the key event and beep.
 
@@ -81,7 +90,7 @@ Optional MAIN interface: check `FPW1` at `0x43FFC` before calling `0x44000` with
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
 | MAIN hooks | `0x00B940`, `0x02A940`, `0x022292` | Encoder route, tick, outgoing frame. |
-| MAIN flash cave | `0x40600`–`0x40B7B`, `0x43FFC`–`0x4426F` (2032 B total) | High erased arena. |
+| MAIN flash cave | `0x40600`–`0x40B7B`, `0x43FFC`–`0x44273` (2036 B total) | High erased arena. |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |
 

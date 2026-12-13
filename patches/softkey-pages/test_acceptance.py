@@ -68,7 +68,11 @@ class NumberedKeys:
         self.power_cycle()
         self.assert_softkeys("6SP", "6AP", "6PW", board="panel")
         self.tap("C")
-        self.assert_in_menu("16-06", editing=False)
+        if "menu-favorites" in self.patches:
+            self.assert_toast("50M PWR", board="panel")
+            self.assert_toast("50W", board="panel")
+        else:
+            self.assert_in_menu("16-06", editing=False)
         self.tap("F")
         for i, letter in enumerate("ABC"):
             # Watch the actual record, not just a change of label.
@@ -83,7 +87,11 @@ class NumberedKeys:
         self.chord("F", "CLAR")
         self.assert_softkeys("PWR", "AMP", "HFP", board="panel")
         self.tap("B")
-        self.assert_in_menu("16-02", editing=False)
+        if "menu-favorites" in self.patches:
+            self.assert_toast("HF AM PWR", board="panel")
+            self.assert_toast("25W", board="panel")
+        else:
+            self.assert_in_menu("16-02", editing=False)
         self.assert_wdt_healthy()
 
     def test_prompt_cancels_and_does_not_capture_an_edit(self):

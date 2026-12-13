@@ -5,6 +5,14 @@ from __future__ import annotations
 from tools.acceptance import OP_OFF_TOAST_CENTER, EmbeddedMainStack, RadioTestCase
 
 FRAM_FAV_BASE = 0x5800
+POWER_TITLES = (
+    "HF SSB PWR",
+    "HF AM PWR",
+    "HF PWR",
+    "50M SSB PWR",
+    "50M AM PWR",
+    "50M PWR",
+)
 
 
 class LiveFavorites:
@@ -107,7 +115,7 @@ class LiveFavorites:
         self.assertEqual(
             payload[pos : pos + 28], f"{title:14}{str(watts) + 'W':14}".encode()
         )
-        self.assert_ram(0xFF8DCC if title == "HF SSB PWR" else 0xFF8DCE, bytes([watts]))
+        self.assert_ram(0xFF8DCC + POWER_TITLES.index(title), bytes([watts]))
 
     def test_release_turn_dismiss_and_restore_cursor(self):
         cursor = self.ram(0xFF8CD6, 2)
@@ -168,6 +176,64 @@ class LiveFavorites:
 
 class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
     patches = (*EmbeddedMainStack.patches, "panel-relay")
+
+    def test_all_six_named_power_keys_and_shift_are_independent(self):
+        image = bytearray(self.sim.fram_bytes())
+        for slot in range(6):
+            start = 0x5B80 + slot * 4
+            index = 0x84 + slot
+            image[start : start + 4] = bytes([ord("K"), slot, index, index ^ 255])
+        image[0x5800:0x5804] = b"F\x89\x85\x88"  # 50M PWR, HF AM, 50M AM
+        image[0x156] = 0x35  # unrelated saved Menu cursor
+        self.sim.load_fram(bytes(image))
+        self.power_cycle()
+        cursor = self.ram(0xFF8CD6, 2)
+        settings = bytearray(self.ram(0xFF8DCC, 6))
+        for page in (0, 1):
+            if page:
+                self.chord("F", "CLAR")
+            for i, key in enumerate("ABC"):
+                slot = page * 3 + i
+                before = self.sim.fram_bytes()
+                self.tap(key)
+                self.assert_power(POWER_TITLES[slot], settings[slot])
+                self.assertEqual(self.sim.fram_bytes(), before)
+                self.turn_multi(-1)
+                settings[slot] -= 1
+                self.assert_power(POWER_TITLES[slot], settings[slot])
+                self.assert_ram(0xFF8DCC, bytes(settings))
+                self.assert_ram(0xFF8CD6, cursor)
+                self.tap("MULTI")
+            # Shared Shift slots must never dispatch the page key or the idle dial.
+            for key, slot in zip("ABC", (5, 1, 4), strict=True):
+                self.chord("F", key)
+                self.assert_power(POWER_TITLES[slot], settings[slot])
+                self.turn_multi(-1)
+                settings[slot] -= 1
+                self.assert_power(POWER_TITLES[slot], settings[slot])
+                self.assert_ram(0xFF8DCC, bytes(settings))
+                self.tap("F")
+        self.tap("B")
+        self.assert_power("50M AM PWR", settings[4])
+        self.advance(3200)
+        self.assert_ram(0xFF9060, bytes(4))
+        self.turn_multi(-1)
+        self.assert_ram(0xFF8DCC, bytes(settings))
+        self.power_cycle()
+        self.assert_ram(0xFF8CD6, cursor)
+        self.assert_ram(0xFF8DCC, bytes(settings))
+        self.assert_softkeys("6SP", "6AP", "6PW", board="panel")
+        self.cat("FA014200000;")
+        self.tap("C")
+        self.assert_power("50M PWR", settings[5])
+        self.ptt(True)
+        self.assertTrue(self.ram(0xFF2011)[0] & 0x80)
+        self.assert_ram(0xFF9060, bytes(4))
+        self.turn_multi(-1)
+        self.ptt(False)
+        self.turn_multi(-1)
+        self.assert_ram(0xFF8DCC, bytes(settings))
+        self.assert_wdt_healthy()
 
     def test_plain_choices_on_both_pages_and_global_sideband(self):
         image = bytearray(self.sim.fram_bytes())
@@ -261,10 +327,10 @@ class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
     def test_filled_identity_and_browse_only_version(self):
         self.assert_cat("VS;", self.vs_reply, wait_ms=500)
         image = bytearray(self.sim.fram_bytes())
-        image[0x5800:0x5804] = b"F\x9c\x9b\x85"  # MAIN, reset, AM
+        image[0x5800:0x5804] = b"F\x9c\x9b\x8a"  # MAIN, reset, SSB MIC GAIN
         self.sim.load_fram(bytes(image))
         self.power_cycle()
-        for key, item in (("A", "18-01"), ("B", "17-01"), ("C", "16-02")):
+        for key, item in (("A", "18-01"), ("B", "17-01"), ("C", "16-07")):
             self.chord("F", key)
             self.assert_in_menu(item, editing=False)
             self.assert_ram(0xFF9060, bytes(4))
@@ -280,6 +346,62 @@ class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
 
 class MenuFavoritesAcceptanceTests(LiveFavorites, RadioTestCase):
     patches = ("key-bus", "menu-favorites")
+
+    def test_all_power_slots_match_normal_menu_edit(self):
+        # RadioSim's 50 W configuration: AM starts at 25 W but can reach 40 W.
+        # The stock row supplies the reference text; use actual encoders for
+        # the endpoints, reversals and the single/double digit transitions.
+        for slot, title in enumerate(POWER_TITLES):
+            with self.subTest(title=title):
+                index = 0x84 + slot
+                self.sim.restore(self._boot_snapshot)
+                image = bytearray(self.sim.fram_bytes())
+                image[0x156] = index
+                image[FRAM_FAV_BASE : FRAM_FAV_BASE + 4] = bytes(
+                    [ord("F"), 12, index, 98]
+                )
+                image[0x24C + slot] = 9
+                self.sim.load_fram(bytes(image))
+                self.power_cycle()
+                saved = self.sim.snapshot()
+                initial = self.ram(0xFF8DCC, 6)
+                self.assertEqual(initial[slot], 9)
+                self.long_hold("F", hold_ms=2250)
+                self.assert_in_menu(index, editing=False)
+                self.tap("MULTI")
+                self.assert_in_menu(index, editing=True)
+                reference = []
+                maximum = 40 if slot in (1, 4) else 50
+                for step in (0, 1, -1, -4, -1, 1, maximum - 7, 1, 1, -1):
+                    if step:
+                        self.turn_multi(step)
+                    row = self.ram(0xFF8CD7)[0]
+                    field = self.panel_ram(0xFF2A91 + 50 * row + 10, 35)
+                    self.assertEqual(field[:20].rstrip(), title.encode())
+                    watts = int(field[20:])
+                    expected = bytearray(initial)
+                    expected[slot] = watts
+                    self.assert_ram(0xFF8DCC, bytes(expected))
+                    reference.append((step, watts, bytes(expected)))
+                self.assertEqual(
+                    [w for _, w, _ in reference],
+                    [9, 10, 9, 5, 5, 6, maximum - 1, maximum, maximum, maximum - 1],
+                )
+
+                self.sim.restore(saved)
+                before = self.sim.fram_bytes()
+                self.chord("F", "B")
+                self.assertEqual(self.sim.fram_bytes(), before)
+                for step, watts, settings in reference:
+                    if step:
+                        self.turn_multi(step)
+                    self.assert_power(title, watts)
+                    self.assert_ram(0xFF8DCC, settings)
+                    self.assert_fram(0x24C, settings)
+                self.tap("MULTI")
+                self.power_cycle()
+                self.assert_ram(0xFF8DCC, reference[-1][2])
+                self.assert_wdt_healthy()
 
     def test_shift_preview_shows_default_inverted_labels_and_restores_on_release(
         self,

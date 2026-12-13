@@ -10,6 +10,12 @@ Use this checklist when testing `patches/menu-favorites` on a physical FT-891 ru
 
 This does not establish specific rows, hold times, all slots, F-LIST behavior or persistence.
 
+## 0.5 · receive-only retest ([#92](https://github.com/rwjblue/ft-891-patches/issues/92))
+
+- [ ] Stay on RX, no PTT or carrier. Record build identity, all six original power settings, page and assignments. These are stored settings, not output measurements.
+- [ ] From HF SSB, recall 16-05 on a Shift slot. Release F. Check **50M AM PWR** and the original watts. Dismiss without turning and check Menu agrees. Reopen, turn one click within range, then confirm only 16-05 changed, including after restart.
+- [ ] Repeat with 16-02, 16-04 and 16-06, using plain keys on both pages. Check the name against the [table](README.md#editing-on-the-rx-screen), the W suffix, timeout and normal MULTI focus. Spot-check 16-01 and 16-03, KEY and BFO. Restore settings and assignments. Record results in [#25](https://github.com/rwjblue/ft-891-patches/issues/25).
+
 ## 0.4 · receive-only retest ([#91](https://github.com/rwjblue/ft-891-patches/issues/91))
 
 - [ ] Stay on RX. Record identity, original settings and key bindings. Don't key the radio. With default Shift slots, try F+A and F+C, release F and check the current choice. Dismiss without a turn; verify unchanged values.

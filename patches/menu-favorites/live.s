@@ -90,13 +90,15 @@ live_rx:
 ; opening and using the focus; never dispatch an arbitrary scratch byte.
 live_supported:
 	cmp.b	#0x0c, r0l		; 04-01 KEYER TYPE
-	beq	.Lsupported:8
+	beq	.Lresult:8
 	cmp.b	#0x62, r0l		; 11-07 SSB BFO (global)
-	beq	.Lsupported:8
-	cmp.b	#0x84, r0l		; 16-01 HF SSB PWR
-	beq	.Lsupported:8
-	cmp.b	#0x86, r0l		; 16-03 HF PWR
-.Lsupported:
+	beq	.Lresult:8
+	cmp.b	#0x84, r0l		; 16-01 through 16-06 only
+	blo	.Lresult:8		; out of range: Z already clear
+	cmp.b	#0x89, r0l
+	bhi	.Lresult:8
+	cmp.b	r0l, r0l		; in range: set Z, preserve index
+.Lresult:
 	rts
 
 ; Z clear only for an exact live tag and a running timer.

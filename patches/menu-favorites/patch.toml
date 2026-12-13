@@ -1,6 +1,6 @@
 name = "FT-891 Customizable Menu & F-LIST Favorites ([F]+[A]/[B]/[C])"
-version = "0.4"
-note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, edit 04-01 KEYER TYPE, global 11-07 SSB BFO, 16-01 HF SSB PWR or 16-03 HF PWR in a live overlay. Turning MULTI saves each change to that specific setting. Simulator-tested; NOT yet bench-tested on a physical FT-891."
+version = "0.5"
+note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, edit 04-01 KEYER TYPE, global 11-07 SSB BFO, or any of the six HF and 50 MHz power settings (16-01 through 16-06) in a live overlay. Turning MULTI saves each change to that specific setting. Simulator-tested; NOT yet bench-tested on a physical FT-891."
 requires = ["key-bus"]
 
 [allocations]
@@ -38,7 +38,7 @@ size = 4
 address = 0x44000
 sources = ["live.s"]
 over = "erased"
-size = 624
+size = 628
 
 # key-bus modal_key[2], after profiles and quick-tune
 [[target.main.ptr]]
