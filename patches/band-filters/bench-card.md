@@ -13,6 +13,10 @@
 
 DNR was initially enabled at 9 on 20 m. Exact repeat values and off time weren't recorded. No audio or passband measurement. The original `bandupdown` digest blocked a same-band mode change ([#73](https://github.com/rwjblue/ft-891-patches/issues/73)). The wider matrix below remains open.
 
+## Paired radio check · 2026-12-12
+
+[Paired `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel) · exact files unknown. At one frequency, the display went from CW 300 Hz to SSB with WDH unset and back to CW 300 Hz. No stock comparison, listening test or DSP measurement.
+
 ## Pre-flight
 
 - [ ] Verify stock MAIN `01-10` image SHA-256 (`ce63d753…`) and build `band-filters.patch.json` (do **not** stack alongside upstream `ft891_ifshift_preserve.patch.json`).

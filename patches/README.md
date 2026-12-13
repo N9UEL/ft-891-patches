@@ -8,9 +8,26 @@ bundled with the updater, see the [891flash catalog](https://github.com/fventuri
 
 ## Hardware status
 
-[2026-12-12 · MAIN build `0CC-000QW3` and exact file hashes](../docs/bench-2026-12-12.md):
-stock PANEL and DSP, no TX. **No local bench card is complete.** Results
-apply only to those digests, not to every build of the same version.
+**No local bench card is complete.** Two December 12 trials cover different
+builds. Simulator tests describe the files tested, not what a radio has installed.
+
+### MAIN + PANEL · `0CC-000QC7`
+
+[One operator reported](../docs/bench-2026-12-12.md#paired-main-and-panel) that holding BAND opened MODE SELECT,
+CW width returned on screen after switching to SSB and back, and Menu 14-01
+listed six Quick Dial choices. Shift favorites, HF power and SSB BFO edits, page
+switching and the P1/P2 indicator worked. The operator saw the build code
+in Menu 18-01 and reported working voltage and dual TX displays.
+
+This is evidence of behavior, **not an exact file match**. No meter calibration,
+RF or DSP measurement, or full PANEL readback. The new Menu Favorites 0.5
+power rows and DATA width weren't tested. Idle MULTI wasn't selected.
+
+### MAIN only · `0CC-000QW3`
+
+[Exact file hashes](../docs/bench-2026-12-12.md#public-patch-files) for the earlier
+trial with stock PANEL and DSP, no TX. The table below applies only to those
+digests, not to later files with the same version.
 
 | Result | Scope |
 | --- | --- |

@@ -1,0 +1,4 @@
+section = "Added"
+summary = "On one FT-891 (0CC-000QC7), holding BAND opened MODE SELECT. The operator also checked CW width on screen, Quick Dial menu choices, Shift favorites, soft-key pages and meter displays. Exact files and meter accuracy unverified."
+mods = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites", "dual-tx-meter", "band-filters", "softkey-pages"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-12.md#paired-main-and-panel"]

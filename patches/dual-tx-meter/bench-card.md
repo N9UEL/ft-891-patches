@@ -2,11 +2,15 @@
 
 Use this checklist when testing `patches/dual-tx-meter` (MAIN `01-10` + PANEL `01-01`, standalone or stacked with `voltmeter` and `key-bus` patches) on a physical FT-891 connected to a **50 Ω dummy load**.
 
-## No functional radio test · 2026-12-12
+## MAIN only · 2026-12-12
 
 [MAIN-only build `0CC-000QW3`, stock PANEL and DSP](../../docs/bench-2026-12-12.md) · v0.1, patch SHA-256 `b2491b803a1636cd72db757fc6860ee97c1d9fe76c15c78e83680c6afdbe7164` only.
 
 Only the MAIN portions of this patch and `voltmeter` were installed. No PANEL or transmit test.
+
+## Paired radio check · 2026-12-12
+
+[Paired `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel) · exact files unknown. The operator reported working dual TX meters and a voltage display consistent with the supply. No paired readings, calibration, independent RF measurement or check of all meter combinations.
 
 ## Pre-flight
 

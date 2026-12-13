@@ -8,7 +8,11 @@ Use this checklist when testing `patches/softkey-pages` (stacked with `patches/k
 
 - [x] Switch pages with F + CLAR and observe the A/B/C labels change. The double beep was initially confusing ([#69](https://github.com/rwjblue/ft-891-patches/issues/69)).
 
-Exact defaults, release behavior, rebinding and persistence remain open.
+That trial didn't cover exact defaults, release behavior, rebinding or persistence.
+
+## Paired radio check · 2026-12-12
+
+[Paired `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel) · exact files unknown. The operator assigned a numbered item to one plain P1 key and used both a plain and a Shift shortcut on P2. Switching and the indicator worked. P2 was still displayed after a power cycle; persistence of all six bindings remains open.
 
 ## Pre-flight
 

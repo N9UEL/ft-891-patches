@@ -1,6 +1,7 @@
 """Check the rendered patch reference and links with the offline suite."""
 
 import re
+import tomllib
 import unittest
 from urllib.parse import unquote, urlsplit
 
@@ -17,8 +18,40 @@ class DocumentationTests(unittest.TestCase):
             "Run mise exec -- python -m tools.gen_catalog",
         )
 
+    def test_paired_radio_report(self):
+        report = ROOT / "docs/bench-2026-12-12.md"
+        earlier, paired = report.read_text(encoding="utf-8").split(
+            "## Paired MAIN and PANEL\n"
+        )
+        self.assertIn("0CC-000QW3", earlier)
+        self.assertRegex(earlier, r"[0-9a-f]{64}")
+        self.assertIn("0CC-000QC7", paired)
+        self.assertNotRegex(paired, r"0CC-000QC7[+]|[0-9a-f]{64}")
+
+        # Only the selectable mods with observed behavior belong in the Decoder.
+        note = ROOT / "changelog/2026-12-12/paired-radio-observations.toml"
+        data = tomllib.loads(note.read_text(encoding="utf-8"))
+        self.assertIn("0CC-000QC7", data["summary"])
+        self.assertCountEqual(
+            data["mods"],
+            [
+                "voltmeter",
+                "bandupdown",
+                "quickdial_fine",
+                "key-bus",
+                "menu-favorites",
+                "dual-tx-meter",
+                "band-filters",
+                "softkey-pages",
+            ],
+        )
+
     def test_markdown(self):
-        for page in [*ROOT.glob("*.md"), *CATALOG_PATH.parent.rglob("*.md")]:
+        for page in [
+            *ROOT.glob("*.md"),
+            *ROOT.glob("docs/*.md"),
+            *CATALOG_PATH.parent.rglob("*.md"),
+        ]:
             text = page.read_text(encoding="utf-8")
             with self.subTest(page=str(page.relative_to(ROOT))):
                 fences = re.findall(r"^ *```", text, re.MULTILINE)

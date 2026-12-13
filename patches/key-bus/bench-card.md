@@ -8,6 +8,10 @@
 
 No timing measurement. The standalone checks below are separate.
 
+## Paired radio check · 2026-12-12
+
+[Paired `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel) · exact files unknown. The operator recalled three custom Shift favorites. A plain P2 key and its Shift shortcut both worked. This wasn't a timing or full key matrix test.
+
 ## Pre-flight
 
 - [ ] Built `.patch.json` against your verified local stock MAIN `01-10` image via `mise -E h8 run build-patch patches/key-bus/patch.toml --image "$IMG" --out /tmp/ft891_key_bus.patch.json`.

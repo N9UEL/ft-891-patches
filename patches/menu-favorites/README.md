@@ -6,7 +6,9 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
-> **0.5: simulator only (`cpu`).** Previous partial radio check on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.2, `8b090ed69976…` only). The operator assigned and recalled one numbered item. That version highlighted the row, even for power ([#71](https://github.com/rwjblue/ft-891-patches/issues/71), [#72](https://github.com/rwjblue/ft-891-patches/issues/72)). See the [open bench checks](bench-card.md).
+> **Partial radio check.** On [one MAIN + PANEL build, `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel), the operator recalled three custom Shift favorites, adjusted HF power with MULTI and changed SSB BFO. This was before 0.5, not a test of KEYER TYPE or the new HF AM and 50 MHz rows. The exact files are unknown.
+>
+> **0.5 remains simulator-only (`cpu`).** Previous partial radio check on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.2, `8b090ed69976…` only). The operator assigned and recalled one numbered item. That version highlighted the row, even for power ([#71](https://github.com/rwjblue/ft-891-patches/issues/71), [#72](https://github.com/rwjblue/ft-891-patches/issues/72)). See the [open bench checks](bench-card.md).
 
 ## How to use it
 
@@ -39,7 +41,7 @@ All three defaults now stay on the operating screen. The same editor works on ei
 
 Opening the box does not change the setting. Each turn uses the stock editor and saves changes immediately. Tap MULTI or F to dismiss, or wait about three seconds after the last turn. Dismissal **doesn't undo** a change. Other keys cancel the box and behave normally. TX cancels it; returning to RX does not rearm it. Once closed, MULTI follows its usual focus or dial binding.
 
-On the 160×48 stock PANEL in RadioSim, F+A showed `KEYER TYPE` above `ELEKEY-B` and F+C showed `SSB BFO` above `AUTO`. One click down changed those values to `ELEKEY-A` and `LSB` respectively. The default B shortcut showed `HF SSB PWR` above `50W`, then `49W` after one click down. From 7 MHz SSB, recalling 16-05 showed `50M AM PWR` above `25W`. One click down showed `24W` and left HF SSB at 50 W. In this simulation AM stopped at 40 W, other slots at 50 W, and all six at 5 W on the low end. The radio’s stock editor decides the limits, not the patch. With `16-03` on Shift+A, three clicks down left SSB at 50 W and gave 47 W in CW after restart. The full MAIN test includes filled `build-version` slots and `panel-relay`; it isn't a claim about the earlier non-embedded radio build.
+On the 160×48 stock PANEL in RadioSim, F+A showed `KEYER TYPE` above `ELEKEY-B` and F+C showed `SSB BFO` above `AUTO`. One click down changed those values to `ELEKEY-A` and `LSB` respectively. The default B shortcut showed `HF SSB PWR` above `50W`, then `49W` after one click down. From 7 MHz SSB, recalling 16-05 showed `50M AM PWR` above `25W`. One click down showed `24W` and left HF SSB at 50 W. In this simulation AM stopped at 40 W, other slots at 50 W, and all six at 5 W on the low end. The radio’s stock editor decides the limits, not the patch. With `16-03` on Shift+A, three clicks down left SSB at 50 W and gave 47 W in CW after restart. The full MAIN test includes filled `build-version` slots and `panel-relay`; it doesn't reproduce either radio trial.
 
 ### First-boot defaults
 

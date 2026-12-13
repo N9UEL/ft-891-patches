@@ -10,6 +10,10 @@ Use this checklist when testing `patches/menu-favorites` on a physical FT-891 ru
 
 This does not establish specific rows, hold times, all slots, F-LIST behavior or persistence.
 
+## Paired radio check · 2026-12-12
+
+[Paired `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel) · exact files unknown. HF power adjustment and an SSB BFO change were reported before 0.5. The report does not establish that both HF rows were edited or that both encoders worked. KEYER TYPE and the added 0.5 rows remain open.
+
 ## 0.5 · receive-only retest ([#92](https://github.com/rwjblue/ft-891-patches/issues/92))
 
 - [ ] Stay on RX, no PTT or carrier. Record build identity, all six original power settings, page and assignments. These are stored settings, not output measurements.

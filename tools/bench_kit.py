@@ -299,7 +299,10 @@ def _format_bench_commands(
         "- **MAIN:** With the PSU OFF, slide rear PGM LEFT. Reconnect DC and USB, then switch on the supply. Leave the screen blank; never press [PWR/LOCK] with PGM LEFT. After the update, switch the PSU OFF before returning PGM RIGHT.",
         "- **PANEL writes are blocked in the kit**, including stock rollback. Keep both halves of paired stages offline, including in the GUI. The hosted study's experimental checksum path is separate. Neither a complete map nor a checksum qualifies PANEL readback through MAIN.",
         "- Do not interrupt power or USB during programming or verification. Require both the expected 0x4B total below and a full same-session byte comparison. Missing or mismatched results mean stop: do not retry, transmit or advance to another board.",
-        "- These are [Yaesu updater predictions](https://github.com/rwjblue/ft-891-firmware-study/issues/190), not SHA-256: sum the 393,216 decoded bytes and add 0x01FE0000. PANEL's reply and readback through MAIN are not yet bench-confirmed. These totals do not authorize a write.",
+        "- These are [Yaesu updater predictions](https://github.com/rwjblue/ft-891-firmware-study/issues/190), not SHA-256: sum the 393,216 decoded bytes and add 0x01FE0000. These totals do not authorize a write.",
+        "- The [paired Web Flasher report](https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-12.md#paired-main-and-panel) "
+        "for `0CC-000QC7` describes one radio, not a kit stage. The hosted PANEL check is checksum only, "
+        "not full readback. The installed files and running relay are unknown.",
         "- For candidates with band-filters, restore stock MAIN before Service Alignment Mode. Check XIT before transmitting.",
         "",
         "| Image | Expected 0x4B sum |",

@@ -6,7 +6,9 @@ Displays **two live transmit meters at once** on the FT-891 operating screen whe
 
 *(Mockup highlights `voltmeter` in blue and the TX-only secondary meter in red for clarity; both render monochrome black on the actual 160×48 LCD.)*
 
-> **Simulator-tested (`cpu`). No functional radio test** on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `b2491b803a16…` only). Only MAIN was programmed. No PANEL or transmit test. See the [open bench checks](bench-card.md).
+> **Partial radio check.** On [one MAIN + PANEL build, `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel), the operator configured both TX meters and reported that they worked. This doesn't identify the installed files, verify every pairing or establish meter accuracy or RF output.
+>
+> **Simulator-tested (`cpu`).** Neither meter was exercised on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `b2491b803a16…` only). Only MAIN was programmed. No PANEL or transmit test. See the [open bench checks](bench-card.md).
 
 ## How to use it
 

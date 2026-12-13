@@ -1,6 +1,6 @@
 # Bench Verification Card — `build-version`
 
-> **Status:** Simulator-tested (`test_host.c`, `test_sim.s`, `test_acceptance.py`); awaiting physical FT-891 bench verification.
+> **Partial radio check.** On [one MAIN + PANEL build](../../docs/bench-2026-12-12.md#paired-main-and-panel), only Menu 18-01 MAIN was observed: `0CC-000QC7` with no suffix. No original manifest to match, no power-on identity or CAT check. The simulator tests don't complete the checks below.
 
 ## Pre-Flight
 

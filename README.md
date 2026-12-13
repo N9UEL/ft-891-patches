@@ -8,8 +8,9 @@ The tools here never connect to a radio.
 ## Start with what you want to do
 
 - **I own a radio.** [Browse the patch guides](patches/README.md) by task.
-  Each links to its bench card. See [what the first MAIN trial covered](docs/bench-2026-12-12.md)
-  and what remains open. You can
+  Each links to its bench card. Compare the [MAIN-only results](docs/bench-2026-12-12.md)
+  with [what worked on one MAIN + PANEL stack](docs/bench-2026-12-12.md#paired-main-and-panel).
+  Neither trial completed a bench card. You can
   [compare the controls in a browser](https://ft891.n1rwj.com/simulator.html)
   with your own ZIP, without plugging in a radio.
 - **I want to suggest a change.** [Search the wishlist](https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist)
@@ -65,10 +66,11 @@ look for a local checkout. With no source, community patch tests and Stage 2D
 are omitted. **A mismatched file is a failure**, not a reason to
 substitute a different branch.
 
-Band Up/Down 1.1 (`bandupdown`) is simulator-tested only. The [regression
-suite](tests/acceptance/test_bandupdown.py) covers the patch alone and the
-`0CC-000QW3` MAIN combination with stock PANEL. Record a physical retest
-separately in [#73](https://github.com/rwjblue/ft-891-patches/issues/73).
+Holding BAND opened MODE SELECT on [one paired build, `0CC-000QC7`](docs/bench-2026-12-12.md#paired-main-and-panel).
+That behavior matches the Band Up/Down 1.1 fix for [#73](https://github.com/rwjblue/ft-891-patches/issues/73).
+The original manifest is missing, so this doesn't verify the pinned file.
+The [simulator regression suite](tests/acceptance/test_bandupdown.py) tests
+the pin alone and with the earlier `0CC-000QW3` MAIN selection and stock PANEL.
 
 ## Before a bench trial
 
@@ -101,7 +103,7 @@ filter changes. 2B has independent MAIN-only candidates for the UI, Profiles,
 Quick Tune and ATAS. 2C is the dual meter by itself on MAIN and PANEL. The
 optional 2D Recommended Pack **includes Quick Tune and ATAS**, unlike the
 playbook's restricted 2D test. Keep the transmitter and live-antenna trials
-separate. The web builder's optional [build identity](patches/build-version/README.md)
+separate. The web builder's [build identity](patches/build-version/README.md)
 is not a kit stage. Record hardware results in [#25](https://github.com/rwjblue/ft-891-patches/issues/25).
 
 [Changelog](CHANGELOG.md) · [New notes](changelog/) · [MIT license](LICENSE) for original work. Not affiliated with Yaesu.

@@ -6,7 +6,9 @@ Doubles your front-panel `[A]`/`[B]`/`[C]` soft keys from **3 to 6** by letting 
 
 *Original 0.1 mockup. The red highlights are for illustration. Version 0.2 also shows the current page on the left.*
 
-> **0.3: simulator only (`cpu`).** Partial radio check on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `7e9b167fc18b…` only). F + CLAR changed the A/B/C labels. The double beep initially sounded like cancellation ([#69](https://github.com/rwjblue/ft-891-patches/issues/69)). No rebind or persistence check. See the [open bench checks](bench-card.md).
+> **Partial radio check.** On [one MAIN + PANEL build, `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel), the operator assigned a numbered Menu item to a plain P1 key. The indicator followed page changes and showed P2 again after restart. That doesn't identify the exact 0.3 file or verify all six assignments.
+>
+> **Simulator-tested (`cpu`).** Partial radio check on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `7e9b167fc18b…` only). F + CLAR changed the A/B/C labels. The double beep initially sounded like cancellation ([#69](https://github.com/rwjblue/ft-891-patches/issues/69)). That earlier trial did not cover rebinding or persistence. See the [open bench checks](bench-card.md).
 
 ## How to use it
 
@@ -52,7 +54,7 @@ Two `key-bus` slots handle switching and preview. A third handles plain keys and
 - Numbered keys use six separate four-byte records at `0x5B80 + 4 × slot`, ordered P1 A/B/C then P2 A/B/C. Each holds `K`, slot (0–5), Menu index (0–158) and its bytewise complement. Invalid or misplaced records leave the stock key alone. No rewrite on boot; only an explicit bind or successful F-LIST replacement writes that record. Old builds ignore the records; returning to 0.3 can reveal them again.
 - The Menu header temporarily uses the selected row's ten-character group field. The second short tap must match the rendered question on the same page and row. The operating frame substitutes [the same generated abbreviations](../menu-favorites/shift-labels.toml) after all key formatters, except during the shared Shift preview. The stock IDs and knob focus aren't replaced with Menu indices. With the optional `FPW1` marker, plain recall calls the shared numbered handler. During TX a numbered key does not call the handler or the function underneath.
 
-In RadioSim with stock PANEL 01-01, identical assignments on both pages gave identical 160×48 images on 0.1. On 0.2 only the digit changed (12 pixels). Restarting on `P2` reproduced the same screen. The [acceptance tests](test_acceptance.py) check both the minimal stack and the nine MAIN patches selected on the bench, rebuilt with current sources.
+In RadioSim with stock PANEL 01-01, identical assignments on both pages gave identical 160×48 images on 0.1. On 0.2 only the digit changed (12 pixels). Restarting on `P2` reproduced the same screen. The [acceptance tests](test_acceptance.py) check both the minimal stack and the earlier `0CC-000QW3` MAIN selection rebuilt with current sources, not the later paired installation.
 
 ### Resource footprint
 

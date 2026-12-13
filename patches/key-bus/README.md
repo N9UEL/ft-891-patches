@@ -6,6 +6,8 @@ Base patch for MAIN `01-10` that adds a comfortable **`[F]`-Shift layer with liv
 
 *(Mockup highlights active Shift-layer plugin previews in red for clarity; everything renders monochrome black on the actual 160×48 LCD. With `key-bus` installed alone, all plugin slots stay empty and the screen remains stock.)*
 
+> **Partial radio check.** On [one MAIN + PANEL build, `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel), the operator recalled three custom Shift favorites. A plain key and its Shift shortcut both worked on P2. This doesn't identify the installed file or verify every chord.
+>
 > **Simulator-tested (`cpu`). Partial radio check** on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.3, `a2835f34e5a8…` only). Holding F showed the Shift preview and shortcuts worked. Timing and the full key matrix remain open. See the [open bench checks](bench-card.md).
 
 ## How it works on the radio
