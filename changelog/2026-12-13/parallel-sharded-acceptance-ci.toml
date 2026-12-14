@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Parallelize dual-MCU acceptance suites at class/chunk granularity with `--shard` support across two CI runners and skip stock acceptance on docs/changelog-only PRs."
+mods = []

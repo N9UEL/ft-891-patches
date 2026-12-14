@@ -50,10 +50,12 @@ jobs:
           mise -E h8 run verify-patches
           mise -E h8 run test-sim --study-dir "$RUNNER_TEMP/ft-891-firmware-study"
 
-  acceptance:
-    name: Dual-MCU Acceptance (ubuntu-latest)
+  acceptance-changes:
+    name: Dual-MCU Acceptance Scope (ubuntu-latest)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    outputs:
+      token_enabled: ${{ steps.gate.outputs.enabled }}
+      run_acceptance: ${{ steps.scope.outputs.run_acceptance }}
     steps:
       - name: Check whether private stock fixture token is available
         id: gate
@@ -68,12 +70,49 @@ jobs:
           fi
 
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.enabled == 'true' && github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Classify whether Dual-MCU Acceptance is required
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TOKEN_ENABLED: ${{ steps.gate.outputs.enabled }}
+        run: |
+          if [ "$TOKEN_ENABLED" != "true" ]; then
+            echo "run_acceptance=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "run_acceptance=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git rev-parse --verify HEAD^2 >/dev/null 2>&1 \
+            && out="$(git diff --no-renames --name-only -z HEAD^1 HEAD | python3 tools/ci_acceptance_scope.py)"; then
+            printf '%s\n' "$out" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not classify PR diff cleanly; failing closed to run Dual-MCU Acceptance."
+            echo "run_acceptance=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  acceptance-shard:
+    name: Dual-MCU Acceptance Shard ${{ matrix.shard }} (ubuntu-latest)
+    needs: acceptance-changes
+    if: needs.acceptance-changes.outputs.token_enabled == 'true' && needs.acceptance-changes.outputs.run_acceptance == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Cache H8SX binutils
-        if: steps.gate.outputs.enabled == 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/share/mise/installs/http-h8300-elf
@@ -82,18 +121,15 @@ jobs:
             h8-binutils-${{ runner.os }}-
 
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
-        if: steps.gate.outputs.enabled == 'true'
         with:
           version: 2026.12.2
 
       - name: Install H8SX binutils
-        if: steps.gate.outputs.enabled == 'true'
         env:
           H8_BUILD_JOBS: "4"
         run: mise -E h8 install
 
       - name: Clone companion repos (ft-891-firmware-study & 891flash) into RUNNER_TEMP
-        if: steps.gate.outputs.enabled == 'true'
         run: |
           git clone --depth 1 https://github.com/rwjblue/ft-891-firmware-study.git "$RUNNER_TEMP/ft-891-firmware-study"
           revision=$(python -c 'import tomllib; print(tomllib.load(open("data/891flash.toml", "rb"))["revision"])')
@@ -104,7 +140,6 @@ jobs:
           git -C "$flash" rev-parse HEAD
 
       - name: Download private stock firmware archive into RUNNER_TEMP
-        if: steps.gate.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
         run: |
@@ -113,8 +148,7 @@ jobs:
             --pattern "FT-891_Firmware_Update_2022_12.zip" \
             --output "$RUNNER_TEMP/ft891-stock.zip"
 
-      - name: Verify stock archive SHA-256 and run dual-MCU acceptance suite
-        if: steps.gate.outputs.enabled == 'true'
+      - name: Verify stock archive SHA-256 and run dual-MCU acceptance shard ${{ matrix.shard }}
         run: |
           python - <<'PY'
           import hashlib, os, tomllib
@@ -129,10 +163,53 @@ jobs:
           PY
           mise -E h8 run test-acceptance \
             --jobs auto \
+            --shard "${{ matrix.shard }}" \
             --zip "$RUNNER_TEMP/ft891-stock.zip" \
             --study-dir "$RUNNER_TEMP/ft-891-firmware-study" \
             --flash-dir "$RUNNER_TEMP/891flash"
 
       - name: Clean up stock firmware archive
-        if: always() && steps.gate.outputs.enabled == 'true'
+        if: always()
         run: rm -f "$RUNNER_TEMP/ft891-stock.zip"
+
+  acceptance:
+    name: Dual-MCU Acceptance (ubuntu-latest)
+    needs: [acceptance-changes, acceptance-shard]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Dual-MCU Acceptance shards
+        env:
+          CHANGES_RESULT: ${{ needs.acceptance-changes.result }}
+          TOKEN_ENABLED: ${{ needs.acceptance-changes.outputs.token_enabled }}
+          RUN_ACCEPTANCE: ${{ needs.acceptance-changes.outputs.run_acceptance }}
+          SHARD_RESULT: ${{ needs.acceptance-shard.result }}
+        run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "acceptance-changes failed or did not complete (result=$CHANGES_RESULT)" >&2
+            exit 1
+          fi
+          if [ "$TOKEN_ENABLED" != "true" ]; then
+            if [ "$TOKEN_ENABLED" != "false" ]; then
+              echo "Unexpected token_enabled output: '$TOKEN_ENABLED'" >&2
+              exit 1
+            fi
+            echo "::notice::Skipping real-firmware acceptance tests (FT891_STOCK_TOKEN not configured — expected on fork PRs)."
+            exit 0
+          fi
+          case "$RUN_ACCEPTANCE" in
+            true)
+              if [ "$SHARD_RESULT" != "success" ]; then
+                echo "Dual-MCU Acceptance shards failed (result=$SHARD_RESULT)" >&2
+                exit 1
+              fi
+              ;;
+            false)
+              echo "::notice::Skipped Dual-MCU Acceptance for docs/changelog-only PR."
+              ;;
+            *)
+              echo "Unexpected run_acceptance output: '$RUN_ACCEPTANCE'" >&2
+              exit 1
+              ;;
+          esac
+          echo "Dual-MCU Acceptance passed (run=$RUN_ACCEPTANCE, shards=$SHARD_RESULT)"

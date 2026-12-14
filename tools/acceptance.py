@@ -1510,6 +1510,248 @@ def parse_jobs(raw: str | int | None) -> int:
     return val
 
 
+def parse_shard(raw: str | None) -> tuple[int, int]:
+    """Parse ``--shard`` (``K/N`` with ``1 <= K <= N``; default ``(1, 1)``)."""
+    if raw is None or not raw.strip():
+        return (1, 1)
+    text = raw.strip()
+    parts = text.split("/")
+    if len(parts) != 2:
+        raise ValueError(f"--shard must have the form K/N (e.g. 1/2), got {raw!r}")
+    try:
+        idx = int(parts[0])
+        total = int(parts[1])
+    except ValueError as exc:
+        raise ValueError(f"--shard must have integer K/N values, got {raw!r}") from exc
+    if total < 1 or idx < 1 or idx > total:
+        raise ValueError(f"--shard requires 1 <= K <= N and N >= 1, got {raw!r}")
+    return (idx, total)
+
+
+@dataclass(frozen=True)
+class _WorkItem:
+    mod_path: Path
+    rel: str
+    class_name: str
+    method_names: tuple[str, ...]
+    weight: int
+    label: str
+
+
+_HEAVY_SUITE_WEIGHTS: dict[str, int] = {
+    "tests/acceptance/test_bench_kit.py": 12,
+}
+_PER_TEST_WEIGHT_OVERRIDES: dict[str, int] = {
+    "patches/panel-relay/test_acceptance.py": 3,
+    "patches/menu-favorites/test_acceptance.py": 2,
+    "patches/atas-tune/test_acceptance.py": 3,
+    "patches/softkey-pages/test_acceptance.py": 2,
+    "patches/idle-multi/test_acceptance.py": 2,
+}
+
+
+def _build_work_items(
+    modules: Sequence[Path],
+    *,
+    pattern: str | None = None,
+    max_class_chunk: int = 4,
+) -> list[_WorkItem]:
+    """Split acceptance modules into balanced class/method chunks for parallel execution."""
+    if max_class_chunk < 1:
+        raise ValueError(f"max_class_chunk must be >= 1, got {max_class_chunk}")
+    items: list[_WorkItem] = []
+    for idx, mod_path in enumerate(modules):
+        rel = (
+            mod_path.relative_to(ROOT).as_posix()
+            if mod_path.is_relative_to(ROOT)
+            else str(mod_path)
+        )
+        suite = _load_suite([mod_path], start_idx=idx)
+        by_class: dict[str, list[str]] = {}
+        for test in _iter_tests(suite):
+            if pattern and pattern not in test.id():
+                continue
+            cls_name = test.__class__.__name__
+            method_name = getattr(test, "_testMethodName", test.id().rsplit(".", 1)[-1])
+            by_class.setdefault(cls_name, []).append(method_name)
+
+        per_test_weight = _PER_TEST_WEIGHT_OVERRIDES.get(rel, 1)
+        for cls_name, methods in by_class.items():
+            total_chunks = (len(methods) + max_class_chunk - 1) // max_class_chunk
+            for chunk_idx in range(total_chunks):
+                chunk = tuple(
+                    methods[
+                        chunk_idx * max_class_chunk : (chunk_idx + 1) * max_class_chunk
+                    ]
+                )
+                suffix = (
+                    f" [{chunk_idx + 1}/{total_chunks}]" if total_chunks > 1 else ""
+                )
+                label = f"{rel}::{cls_name}{suffix}"
+                weight = _HEAVY_SUITE_WEIGHTS.get(rel, len(chunk) * per_test_weight)
+                items.append(
+                    _WorkItem(
+                        mod_path=mod_path,
+                        rel=rel,
+                        class_name=cls_name,
+                        method_names=chunk,
+                        weight=weight,
+                        label=label,
+                    )
+                )
+    items.sort(key=lambda item: (-item.weight, item.label))
+    return items
+
+
+def _select_shard(
+    items: Sequence[_WorkItem], shard_index: int, shard_total: int
+) -> list[_WorkItem]:
+    """Deterministically partition work items into ``shard_total`` balanced buckets (LPT)."""
+    if shard_total < 1 or shard_index < 1 or shard_index > shard_total:
+        raise ValueError(f"invalid shard {shard_index}/{shard_total}")
+    if shard_total == 1:
+        return list(items)
+    ordered = sorted(items, key=lambda item: (-item.weight, item.label))
+    buckets: list[list[_WorkItem]] = [[] for _ in range(shard_total)]
+    loads = [0] * shard_total
+    for item in ordered:
+        target = min(range(shard_total), key=lambda i: (loads[i], len(buckets[i]), i))
+        buckets[target].append(item)
+        loads[target] += item.weight
+    return buckets[shard_index - 1]
+
+
+def _load_work_item_suite(item: _WorkItem, *, idx: int) -> unittest.TestSuite:
+    full = _load_suite([item.mod_path], start_idx=idx)
+    wanted = set(item.method_names)
+    selected = unittest.TestSuite()
+    for test in _iter_tests(full):
+        method_name = getattr(test, "_testMethodName", test.id().rsplit(".", 1)[-1])
+        if test.__class__.__name__ == item.class_name and method_name in wanted:
+            selected.addTest(test)
+    return selected
+
+
+def _run_work_item_worker(
+    item: _WorkItem,
+    idx: int,
+    verbosity: int,
+) -> dict[str, Any]:
+    suite = _load_work_item_suite(item, idx=idx)
+    if suite.countTestCases() == 0:
+        return {
+            "module": item.label,
+            "tests_run": 0,
+            "ok": True,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0,
+            "elapsed": 0.0,
+            "output": "",
+        }
+    buf = io.StringIO()
+    t0 = time.monotonic()
+    runner = unittest.TextTestRunner(stream=buf, verbosity=verbosity)
+    result = runner.run(suite)
+    elapsed = time.monotonic() - t0
+    return {
+        "module": item.label,
+        "tests_run": result.testsRun,
+        "ok": result.wasSuccessful(),
+        "failures": len(result.failures),
+        "errors": len(result.errors),
+        "skipped": len(result.skipped),
+        "elapsed": elapsed,
+        "output": buf.getvalue(),
+    }
+
+
+def _run_work_items_parallel(
+    items: Sequence[_WorkItem],
+    *,
+    jobs: int,
+    stock_main: bytes,
+    stock_panel: bytes,
+    study_dir: Path,
+    flash_patches_dir: Path | None,
+    gcc_image: str | None,
+    verbosity: int,
+) -> int:
+    if not items:
+        print(
+            "\nAcceptance summary (0 tests) across 0 chunks (0 workers) in 0.0s — OK",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 0
+    worker_count = min(jobs, len(items))
+    ctx = multiprocessing.get_context("spawn")
+    t_all = time.monotonic()
+    total_tests = 0
+    total_failures = 0
+    total_errors = 0
+    total_skipped = 0
+    chunks_executed = 0
+    all_ok = True
+
+    with concurrent.futures.ProcessPoolExecutor(
+        max_workers=worker_count,
+        mp_context=ctx,
+        initializer=_init_worker,
+        initargs=(stock_main, stock_panel, study_dir, flash_patches_dir, gcc_image),
+    ) as pool:
+        future_to_item = {
+            pool.submit(_run_work_item_worker, item, idx, verbosity): item
+            for idx, item in enumerate(items)
+        }
+        for fut in concurrent.futures.as_completed(future_to_item):
+            res = fut.result()
+            if res["tests_run"] == 0 and res["ok"] and res["skipped"] == 0:
+                continue
+            chunks_executed += 1
+            total_tests += res["tests_run"]
+            total_failures += res["failures"]
+            total_errors += res["errors"]
+            total_skipped += res["skipped"]
+            if not res["ok"]:
+                all_ok = False
+            if not res["ok"]:
+                status = "FAIL"
+            elif res["tests_run"] == 0 and res["skipped"] > 0:
+                status = "SKIP"
+            else:
+                status = "PASS"
+            detail = (
+                f"{res['tests_run']} tests, {res['skipped']} skipped"
+                if res["skipped"]
+                else f"{res['tests_run']} tests"
+            )
+            print(
+                f"=== [{status}] {res['module']} ({detail}, {res['elapsed']:.1f}s) ===",
+                file=sys.stderr,
+                flush=True,
+            )
+            if res["output"]:
+                print(res["output"].rstrip(), file=sys.stderr, flush=True)
+
+    wall_s = time.monotonic() - t_all
+    summary_parts = [f"{total_tests} tests"]
+    if total_failures:
+        summary_parts.append(f"failures={total_failures}")
+    if total_errors:
+        summary_parts.append(f"errors={total_errors}")
+    if total_skipped:
+        summary_parts.append(f"skipped={total_skipped}")
+    verdict = "OK" if all_ok else "FAILED"
+    print(
+        f"\nAcceptance summary ({', '.join(summary_parts)}) across "
+        f"{chunks_executed} chunks ({worker_count} workers) in {wall_s:.1f}s — {verdict}",
+        file=sys.stderr,
+        flush=True,
+    )
+    return 0 if all_ok else 1
+
+
 def _order_modules_for_parallel(modules: Sequence[Path]) -> list[Path]:
     """Schedule integration suites and higher-test-count suites first to cut tail latency."""
     acc_dir = ROOT / "tests" / "acceptance"
@@ -1730,6 +1972,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Parallel suite worker processes (positive integer or 'auto', default: auto).",
     )
     cli.add_argument(
+        "--shard",
+        default=os.environ.get("FT891_ACCEPTANCE_SHARD") or None,
+        help="Run shard K/N of balanced acceptance chunks (e.g. 1/2, 2/2).",
+    )
+    cli.add_argument(
         "-q", "--quiet", action="store_true", help="Minimal unittest output."
     )
     cli.add_argument(
@@ -1763,6 +2010,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         jobs = parse_jobs(args.jobs)
+        shard_index, shard_total = parse_shard(args.shard)
         stock_main, stock_panel = load_stock_images(
             zip_path=zip_path, main_path=main_path, panel_path=panel_path
         )
@@ -1770,25 +2018,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         radiosim_mod = import_radiosim(resolved_study_dir)
         modules = discover_acceptance_modules(args.filters)
         flash_patches_dir = discover_flash_patches_dir(args.flash_dir)
+        work_items = _select_shard(
+            _build_work_items(modules, pattern=args.pattern),
+            shard_index,
+            shard_total,
+        )
     except (AcceptanceConfigError, ValueError) as exc:
         print(f"test-acceptance: {exc}", file=sys.stderr)
         return 2
 
     verbosity = 1 if args.quiet else 2
 
-    if jobs > 1 and len(modules) > 1:
+    if jobs > 1 and len(work_items) > 1:
         # Build libft891sim once before spawning workers so all processes reuse it.
         if hasattr(radiosim_mod, "build_shared_library"):
             radiosim_mod.build_shared_library()
-        return _run_modules_parallel(
-            modules,
+        return _run_work_items_parallel(
+            work_items,
             jobs=jobs,
             stock_main=stock_main,
             stock_panel=stock_panel,
             study_dir=resolved_study_dir,
             flash_patches_dir=flash_patches_dir,
             gcc_image=args.gcc_image,
-            pattern=args.pattern,
             verbosity=verbosity,
         )
 
@@ -1801,13 +2053,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     set_active_session(session)
     try:
-        suite = _load_suite(modules)
-        if args.pattern:
-            filtered = unittest.TestSuite()
-            for test in _iter_tests(suite):
-                if args.pattern in test.id():
-                    filtered.addTest(test)
-            suite = filtered
+        suite = unittest.TestSuite()
+        for idx, item in enumerate(work_items):
+            suite.addTests(_load_work_item_suite(item, idx=idx))
         runner = unittest.TextTestRunner(verbosity=verbosity)
         result = runner.run(suite)
         return 0 if result.wasSuccessful() else 1

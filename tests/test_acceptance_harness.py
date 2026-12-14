@@ -32,19 +32,25 @@ from tools.acceptance import (
     EmbeddedMainStack,
     RadioTestCase,
     _apply_region_checked,
+    _build_work_items,
     _order_modules_for_parallel,
     _run_module_worker,
+    _run_work_item_worker,
+    _select_shard,
     decode_sfl,
     decode_softkeys,
     decode_sub_line,
     decode_toast_text,
+    discover_acceptance_modules,
     discover_flash_patches_dir,
     lcd_region_diff_count,
     load_menu_id_tables,
     parse_jobs,
+    parse_shard,
     read_upstream_patch,
     set_active_session,
 )
+from tools.ci_acceptance_scope import classify_acceptance_scope, parse_nul_paths
 from tools.patchbuild import Region
 
 
@@ -546,6 +552,108 @@ class AcceptanceHarnessOfflineTests(unittest.TestCase):
             self.assertEqual(res["tests_run"], 0)
             self.assertEqual(res["skipped"], 1)
             self.assertIn("missing optional 891flash", res["output"])
+
+    def test_parse_shard_and_balanced_work_item_sharding(self) -> None:
+        self.assertEqual(parse_shard(None), (1, 1))
+        self.assertEqual(parse_shard(""), (1, 1))
+        self.assertEqual(parse_shard("1/2"), (1, 2))
+        self.assertEqual(parse_shard("2/2"), (2, 2))
+        for bad in ("0/2", "3/2", "1/0", "1", "a/b", "1/2/3"):
+            with self.assertRaises(ValueError):
+                parse_shard(bad)
+
+        modules = discover_acceptance_modules()
+        items = _build_work_items(modules, max_class_chunk=4)
+        self.assertGreater(len(items), len(modules))
+        for item in items:
+            self.assertLessEqual(len(item.method_names), 4)
+
+        shard1 = _select_shard(items, 1, 2)
+        shard2 = _select_shard(items, 2, 2)
+        self.assertTrue(shard1)
+        self.assertTrue(shard2)
+        labels1 = {item.label for item in shard1}
+        labels2 = {item.label for item in shard2}
+        self.assertEqual(labels1 & labels2, set())
+        self.assertEqual(labels1 | labels2, {item.label for item in items})
+        load1 = sum(item.weight for item in shard1)
+        load2 = sum(item.weight for item in shard2)
+        self.assertLessEqual(abs(load1 - load2), max(item.weight for item in items))
+
+    def test_work_item_worker_runs_only_selected_methods_and_preserves_skips(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory(prefix="ft891-chunk-worker-") as tmp:
+            mod_path = Path(tmp) / "test_chunks.py"
+            mod_path.write_text(
+                "import unittest\n"
+                "class MultiTests(unittest.TestCase):\n"
+                "    def test_a(self):\n"
+                "        self.assertEqual(1, 1)\n"
+                "    def test_b(self):\n"
+                "        self.assertEqual(2, 2)\n"
+                "    def test_c(self):\n"
+                "        self.fail('should not run in chunk 1')\n"
+                "class SkipTests(unittest.TestCase):\n"
+                "    @classmethod\n"
+                "    def setUpClass(cls):\n"
+                "        raise unittest.SkipTest('missing optional dep')\n"
+                "    def test_skipped(self):\n"
+                "        self.fail('should be skipped')\n",
+                encoding="utf-8",
+            )
+            items = _build_work_items([mod_path], max_class_chunk=2)
+            multi_chunk_1 = next(
+                i
+                for i in items
+                if i.class_name == "MultiTests" and "test_a" in i.method_names
+            )
+            self.assertEqual(multi_chunk_1.method_names, ("test_a", "test_b"))
+            res = _run_work_item_worker(multi_chunk_1, 0, 2)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["tests_run"], 2)
+
+            skip_item = next(i for i in items if i.class_name == "SkipTests")
+            skip_res = _run_work_item_worker(skip_item, 1, 2)
+            self.assertTrue(skip_res["ok"])
+            self.assertEqual(skip_res["skipped"], 1)
+            self.assertIn("missing optional dep", skip_res["output"])
+
+    def test_ci_acceptance_scope_fails_closed(self) -> None:
+        self.assertEqual(
+            classify_acceptance_scope([]),
+            (True, "<empty changed-file list>"),
+        )
+        for bad in ("../outside.md", "/abs.md", "docs\\win.md", ""):
+            run, _ = classify_acceptance_scope([bad])
+            self.assertTrue(run, f"expected fail-closed for {bad!r}")
+
+        self.assertEqual(
+            classify_acceptance_scope(
+                [
+                    "docs/BENCH.md",
+                    "changelog/2026-12-13/example.toml",
+                    "README.md",
+                    "AGENTS.md",
+                ]
+            ),
+            (False, None),
+        )
+        for trigger in (
+            "patches/menu-favorites/patch.toml",
+            "tools/acceptance.py",
+            "tools/ci_acceptance_scope.py",
+            "data/891flash.toml",
+            ".github/workflows/check.yml",
+            "tests/test_acceptance_harness.py",
+        ):
+            run, why = classify_acceptance_scope(["docs/BENCH.md", trigger])
+            self.assertTrue(run, f"expected trigger for {trigger}")
+            self.assertEqual(why, trigger)
+
+        self.assertEqual(
+            parse_nul_paths("docs/a.md\0README.md\0"), ["docs/a.md", "README.md"]
+        )
 
 
 if __name__ == "__main__":
