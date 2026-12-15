@@ -4,7 +4,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from tools.patchbuild import HOOK_SIZE, PTR_SIZE, read_spec
+from tools.patchbuild import HOOK_SIZE, LIFECYCLE_TABLE, PTR_SIZE, read_spec
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM_PATH = ROOT / "data" / "upstream-allocations.toml"
@@ -105,7 +105,7 @@ def _validate_bus_clients(specs):
             [
                 p.address
                 for p in main.ptrs
-                if p.over == "erased" and 0x48200 <= p.address < 0x48220
+                if p.over == "erased" and p.address in LIFECYCLE_TABLE
             ]
             if main
             else []
@@ -122,7 +122,7 @@ def _validate_bus_clients(specs):
             if (client.slot == 0) != (slug == "scratch-bus"):
                 raise ValueError(f"{slug}: lifecycle slot 0 reserved for scratch-bus")
             if "lifecycle-bus" not in spec.requires or callbacks != [
-                0x48200 + 4 * client.slot
+                LIFECYCLE_TABLE.start + PTR_SIZE * client.slot
             ]:
                 raise ValueError(
                     f"{slug}: lifecycle requires provider and matching callback pointer"

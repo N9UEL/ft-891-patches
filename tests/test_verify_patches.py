@@ -94,12 +94,44 @@ Disassembly of section .place0:
 
     def test_audit_ptr_region_validates_target_and_length(self):
         good = Region(0x40008, bytes.fromhex("00040400"), erased=True)
-        audit_ptr_region(good, known_addrs={0x40400, 0x40404})
+        audit_ptr_region(good, board="main", known_addrs={0x40400, 0x40404})
         with self.assertRaisesRegex(ValueError, "not an instruction entry"):
-            audit_ptr_region(good, known_addrs={0x40402})
+            audit_ptr_region(good, board="main", known_addrs={0x40402})
         short = Region(0x40008, b"\x00\x04", erased=True)
         with self.assertRaisesRegex(ValueError, "expected 4-byte pointer"):
-            audit_ptr_region(short, known_addrs={0x40400})
+            audit_ptr_region(short, board="main", known_addrs={0x40400})
+
+    def test_lifecycle_pointer_must_be_dispatchable_even_at_an_instruction(self):
+        label = "patches/test-client (main .ptr0)"
+        for target in (0x3F000, 0x40001, 0x60000):
+            with (
+                self.subTest(target=target),
+                self.assertRaisesRegex(
+                    ValueError, f"test-client.*0x48208.*lifecycle.*{target:#x}"
+                ),
+            ):
+                audit_ptr_region(
+                    Region(0x48208, target.to_bytes(4, "big"), erased=True),
+                    board="main",
+                    known_addrs={target},
+                    label=label,
+                )
+
+        for slot, target in ((0x48200, 0x40000), (0x4821C, 0x5FFFE)):
+            with self.subTest(slot=slot, target=target):
+                ptr = Region(slot, target.to_bytes(4, "big"), erased=True)
+                audit_ptr_region(ptr, board="main", known_addrs={target})
+                with self.assertRaisesRegex(ValueError, "not an instruction entry"):
+                    audit_ptr_region(ptr, board="main", known_addrs={target - 2})
+
+    def test_lifecycle_range_does_not_apply_to_other_tables(self):
+        for board, slot in (("main", 0x40008), ("panel", 0x48208)):
+            with self.subTest(board=board, slot=slot):
+                audit_ptr_region(
+                    Region(slot, (0x3F000).to_bytes(4, "big"), erased=True),
+                    board=board,
+                    known_addrs={0x3F000},
+                )
 
     def test_structure_check_catches_missing_required_file_and_catalog_entry(self):
         with tempfile.TemporaryDirectory() as tmp:

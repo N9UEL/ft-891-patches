@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "The link audit now rejects MAIN lifecycle callbacks that the dispatcher would silently skip."
+mods = []

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILE_PATH = ROOT / "data" / "stock-2022-12.toml"
 HOOK_SIZE = 4
 PTR_SIZE = 4
+LIFECYCLE_TABLE = range(0x48200, 0x48220)  # MAIN ABI 1, byte addresses
 ROM_SECTIONS = (".text", ".rodata")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 PATCH_ID = re.compile(r"[a-z][a-z0-9_-]{1,39}")

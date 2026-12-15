@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from tools.patchbuild import (
+    LIFECYCLE_TABLE,
     PTR_SIZE,
     SEMVER,
     binutils_dir,
@@ -245,12 +246,19 @@ def audit_hook_disassembly(listing, *, expected_insn, known_addrs, label="<hook>
         )
 
 
-def audit_ptr_region(region, *, known_addrs, label="<ptr>"):
+def audit_ptr_region(region, *, board, known_addrs, label="<ptr>"):
     if len(region.data) != PTR_SIZE:
         raise ValueError(
             f"{label}: expected {PTR_SIZE}-byte pointer, got {len(region.data)}"
         )
     target = int.from_bytes(region.data, "big")
+    # Mirror .Lslot in patches/lifecycle-bus/entry.s on the resolved address.
+    if board == "main" and region.address in LIFECYCLE_TABLE:
+        if target not in range(0x40000, 0x60000, 2):
+            raise ValueError(
+                f"{label} @ {region.address:#x}: lifecycle callback {target:#x} "
+                "must be an even address in [0x40000, 0x60000)"
+            )
     if target not in known_addrs:
         raise ValueError(
             f"{label} @ {region.address:#x}: pointer target {target:#x} is not an "
@@ -342,6 +350,7 @@ def verify_patch_build_and_audit(patch_dir, bindir, *, gcc_image=None):
             for i, ptr_region in enumerate(ptr_regions):
                 audit_ptr_region(
                     ptr_region,
+                    board=board,
                     known_addrs=all_insn_addrs,
                     label=f"patches/{patch_dir.name} ({board} .ptr{i})",
                 )
