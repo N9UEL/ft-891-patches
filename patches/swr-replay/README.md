@@ -4,8 +4,8 @@ Shared by [Manual SWR Plot](../swr-plot/README.md) and the synthetic
 [SWEEP preview](https://github.com/rwjblue/ft-891-patches/issues/101).
 The renderer contains no samples. Layout 10 delegates to stock unless
 MAIN sends a tagged grid. PLT1 takes the lower edge in whole kHz from
-bytes 63–64. Manual points show MAN and LOW. The [automatic RadioSim
-experiment](../../docs/main-buses.md#automatic-swr-scan-in-radiosim) sets byte 2
+bytes 63–64. Manual points show MAN and LOW. The [automatic SWR
+Sweep](../swr-sweep/README.md) sets byte 2
 to 0x53 for frozen AUT, 0x54 for RUN, 0x55 for RPT or 0x56 for the
 rest between passes. RUN and RPT suppress LOW while the marker moves.
 Only the replay sends SIM1, with its fixed example below.

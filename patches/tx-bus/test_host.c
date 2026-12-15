@@ -21,5 +21,20 @@ int main(void) {
     assert(s.active == TXB_POWER_LOCK && !s.ticks);
     txb_on_seq_poll(&s);
     assert(!s.active);
+    txb_run_rx(&s, TXB_SCAN); /* opening push still held */
+    assert(!s.active);
+    s.held_keys = 0;
+    txb_run_rx(&s, TXB_SCAN);
+    assert(txb_status(&s, TXB_SCAN) == 3 && s.ticks == TXB_POINT_TIMEOUT);
+    assert(!txb_status(&s, TXB_QUICK_TUNE));
+    txb_cancel(&s, TXB_QUICK_TUNE);
+    assert(txb_status(&s, TXB_SCAN) == 3 && txb_power_cap(&s, 50) == 5);
+    s.tx_rx_seq_state = 3;
+    s.dial_motion_flags = 1;
+    for (unsigned i = 0; i < TXB_POINT_TIMEOUT; i++) txb_on_seq_poll(&s);
+    assert(txb_status(&s, TXB_SCAN) == 2 && txb_power_cap(&s, 50) == 5);
+    s.tx_rx_seq_state = 0;
+    txb_on_seq_poll(&s);
+    assert(!s.active);
     return 0;
 }

@@ -151,6 +151,17 @@ def _validate_bus_clients(specs):
             raise ValueError(f"{slug}: missing workspace declaration")
 
 
+# Explicitly shared words, by consumer and exporting dependency. Never
+# treat every byte of a required provider's scratch space as public.
+SHARED_MAIN_SYMBOLS = {
+    "swr-sweep": {
+        "txb_active": "tx-bus",
+        "fp_active": "function-pages",
+        "fp_cursor": "function-pages",
+    },
+}
+
+
 def validate_allocations(patch_specs, upstream=None):
     if upstream is None:
         upstream = load_upstream()
@@ -209,6 +220,18 @@ def validate_allocations(patch_specs, upstream=None):
             lo, hi = arenas[key]
             if board == "main":
                 for symbol, address in target.symbols.items():
+                    provider = SHARED_MAIN_SYMBOLS.get(slug, {}).get(symbol)
+                    if provider:
+                        exported = (
+                            specs_by_slug[provider].targets.get("main")
+                            if provider in spec.requires
+                            else None
+                        )
+                        if not exported or exported.symbols.get(symbol) != address:
+                            raise ValueError(
+                                f"{label}: expected {symbol} from required {provider}"
+                            )
+                        continue
                     if 0xFF8F00 <= address < 0xFFBFE0 and not any(
                         c.start <= address < c.end for c in spec.allocations.main_ram
                     ):

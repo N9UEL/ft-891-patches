@@ -17,10 +17,10 @@ From the checkout root, run `mise -E h8 run verify-all swr-replay`.
   boot, F-LIST navigation and restart against stock. At each checkpoint
   they check the LCD, FRAM contents and write count, TX LED and DSP TX state.
   This checks stock fallback when no tagged grid is present.
-- Run [test_swr_scan](../../tests/acceptance/test_swr_scan.py) separately
+- Run [swr-sweep](../swr-sweep/test_acceptance.py) separately
   to check the AUT label, graph, cursor and return to MODS after an
-  [automatic simulation](../../docs/main-buses.md#automatic-swr-scan-in-radiosim).
-  Never package that test subscriber or its alternate TX Bus.
+  [automatic simulation](../../docs/main-buses.md#automatic-swr-sweep-in-radiosim).
+  Never combine that subscriber with the synthetic replay session.
 - Add the filter `test_swr_session` to run the interactive in-memory fixture.
   Check the progressing and completed PANEL record, LCD marker bytes,
   cursor motion, cancellation, dismissal and lease cleanup. Compare the

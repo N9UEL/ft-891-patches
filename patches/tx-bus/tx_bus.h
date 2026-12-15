@@ -10,6 +10,9 @@
 #define TXB_TIMEOUT_TICKS  1000u   /* 1000 x 10 ms = 10.00 s */
 #define TXB_POWER_CAP_W    5u      /* hard 5 W CW carrier cap */
 #define TXB_QUICK_TUNE     1u
+#define TXB_SCAN           2u
+#define TXB_SCAN_FLAG      4u
+#define TXB_POINT_TIMEOUT  25u
 
 typedef struct {
     /* Patch scratch RAM (0xFF9030..0xFF9035) */
@@ -63,8 +66,9 @@ static inline void txb_ensure_init(txb_state_t *s) {
     }
 }
 
-static inline uint8_t txb_can_start(const txb_state_t *s) {
-    if (s->active || s->held_keys != 1u || (s->panel_link & 0x90u) != 0x80u) return 0u;
+static inline uint8_t txb_can_start(const txb_state_t *s, uint8_t owner) {
+    if (s->active || s->held_keys != (owner == TXB_QUICK_TUNE ? 1u : 0u) ||
+        (s->panel_link & 0x90u) != 0x80u) return 0u;
     if ((s->panel_test_mode_flags & 8u) || (s->panel_tx_trigger_flags & 0x80u)) return 0u;
     if ((s->io_phdr & 4u) || (s->swr_display_flags & 0x50u)) return 0u;
     if (s->tx_rx_seq_state != 0u) return 0u;
@@ -87,16 +91,16 @@ static inline uint8_t txb_can_start(const txb_state_t *s) {
 
 /* Function Pages calls RUN_RX synchronously after closing the grid. */
 static inline void txb_run_rx(txb_state_t *s, uint8_t owner) {
-    if (owner != TXB_QUICK_TUNE) return;
+    if (owner != TXB_QUICK_TUNE && owner != TXB_SCAN) return;
     txb_ensure_init(s);
-    if (!txb_can_start(s)) return;
+    if (!txb_can_start(s, owner)) return;
     if (!s->tx_band_allowed) {
         s->error_beeps++;
         return;
     }
     s->enc1_snap = s->panel_enc1_raw;
-    s->ticks = TXB_TIMEOUT_TICKS;
-    s->active = TXB_REQUEST | TXB_POWER_LOCK;
+    s->ticks = owner == TXB_SCAN ? TXB_POINT_TIMEOUT : TXB_TIMEOUT_TICKS;
+    s->active = TXB_REQUEST | TXB_POWER_LOCK | (owner == TXB_SCAN ? TXB_SCAN_FLAG : 0);
 }
 
 static inline void txb_on_seq_poll(txb_state_t *s) {
@@ -109,7 +113,9 @@ static inline void txb_on_seq_poll(txb_state_t *s) {
     }
 
     txb_ensure_init(s);
-    if (s->active != (TXB_REQUEST | TXB_POWER_LOCK)) goto unlock;
+    if (s->active == (TXB_SCAN_FLAG | TXB_REQUEST | TXB_POWER_LOCK)) {
+        if (s->held_keys || !(s->panel_link & 0x80u)) goto abort_tune;
+    } else if (s->active != (TXB_REQUEST | TXB_POWER_LOCK)) goto unlock;
 
     if ((s->cw_spot_flags & 0x02u) != 0u ||
         (s->mox_flags & 0xf8u) != 0u ||
@@ -129,7 +135,7 @@ static inline void txb_on_seq_poll(txb_state_t *s) {
 
 abort_tune:
     s->ticks = 0u;
-    s->active = TXB_POWER_LOCK;
+    s->active &= TXB_POWER_LOCK | TXB_SCAN_FLAG;
 unlock:
     if (!s->tx_rx_seq_state && !(s->io_phdr & 4u) && !(s->wait_display_flags & 0x80u)) {
         s->active = 0u;
@@ -151,15 +157,16 @@ static inline uint8_t txb_power_cap(txb_state_t *s, uint8_t watts) {
 }
 
 static inline uint8_t txb_status(txb_state_t *s, uint8_t owner) {
-    if (owner != TXB_QUICK_TUNE) return 0u;
+    if (owner != TXB_QUICK_TUNE && owner != TXB_SCAN) return 0u;
     txb_ensure_init(s);
-    return s->active;
+    if ((s->active & TXB_SCAN_FLAG) != (owner == TXB_SCAN ? TXB_SCAN_FLAG : 0)) return 0;
+    return s->active & (TXB_REQUEST | TXB_POWER_LOCK);
 }
 
 static inline void txb_cancel(txb_state_t *s, uint8_t owner) {
     if (txb_status(s, owner) != (TXB_REQUEST | TXB_POWER_LOCK)) return;
     s->ticks = 0u;
-    s->active = TXB_POWER_LOCK;
+    s->active &= TXB_POWER_LOCK | TXB_SCAN_FLAG;
 }
 
 #endif

@@ -94,6 +94,31 @@ over = "erased"
         )
         return spec
 
+    def test_sweep_can_only_import_matching_provider_symbols(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            provider = self._make_patch(
+                root, "function-pages", 0x49000, 32, (0xFF9050, 0xFF9054)
+            )
+            provider.write_text(
+                provider.read_text() + "\n[target.main.symbols]\nfp_active = 0xff9050\n"
+            )
+            client = self._make_patch(
+                root, "swr-sweep", 0x4C000, 32, requires=("function-pages",)
+            )
+            valid = (
+                client.read_text() + "\n[target.main.symbols]\nfp_active = 0xff9050\n"
+            )
+            client.write_text(valid)
+            validate_allocations([provider, client])
+            for bad in (
+                valid.replace("9050", "9051"),
+                valid.replace('"function-pages"', ""),
+            ):
+                client.write_text(bad)
+                with self.assertRaisesRegex(ValueError, "fp_active"):
+                    validate_allocations([provider, client])
+
     def test_bus_registry(self):
         providers = [
             Path(__file__).parents[1] / "patches" / name / "patch.toml"

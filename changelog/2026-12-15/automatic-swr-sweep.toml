@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "SWR Sweep is an optional MAIN + PANEL bench candidate. SWEEP automatically transmits on 41 frequencies. Click MULTI for one pass or hold for three. Click during a pass to freeze the graph and tap F to exit. Simulator tested only, not for on-air use."
+mods = ["swr-sweep"]

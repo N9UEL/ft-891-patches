@@ -1,3 +1,3 @@
 audience = "developer"
 section = "Added"
-summary = "Check the stock 5 W CW setting floor in RadioSim and show why foreground cancellation cannot enforce a 100 ms SWR Sweep carrier limit. Even after an interrupt clears the simulated gate, held PTT can key it again. SWEEP still replays synthetic samples only."
+summary = "Check the stock 5 W CW setting floor in RadioSim and show why foreground cancellation cannot enforce a 100 ms SWR Sweep carrier limit. Even after an interrupt clears the simulated gate, held PTT can key it again."

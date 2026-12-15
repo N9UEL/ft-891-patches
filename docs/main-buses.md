@@ -136,11 +136,10 @@ SWEEP to change frequency, test a latched inhibit against both stock gate
 paths, including an interrupt between a decision and a write. Require release
 and a fresh start. Leave unrelated PTT and stock ATAS sequencing alone.
 
-## Automatic SWR scan in RadioSim
+## Automatic SWR Sweep in RadioSim
 
-[Automatic SWEEP](../tests/acceptance/swr-scan/entry.s) is an in-memory experiment
-for [#101](https://github.com/rwjblue/ft-891-patches/issues/101), **not a
-radio build**. Unlike the browser's SWEEP replay, MAIN actually steps the
+[SWR Sweep](../patches/swr-sweep/README.md) is an optional bench candidate
+for [#101](https://github.com/rwjblue/ft-891-patches/issues/101). Unlike the synthetic replay test, MAIN actually steps the
 simulated VFO and requests each point. Unlike Manual SWR Plot, it doesn't
 wait for an operator to key or turn the dial. The test supplies synthetic
 calibration and detector inputs, not the answers or the next frequency.
@@ -180,25 +179,24 @@ calibration and detector inputs, not the answers or the next frequency.
   The DSP caches its last TX mode in RX. Check the next ordinary PTT as
   well as both VFOs, RX settings, power, accessory state and FRAM writes.
 
-Run `mise -E h8 run test-acceptance test_swr_scan` with the
-[local prerequisites](../CONTRIBUTING.md). The [test](../tests/acceptance/test_swr_scan.py)
-links a private [TX Bus variant](../tests/acceptance/swr-scan/point.s) with
-owner 2, a 25-pulse request timeout and a separate ABI marker. Only the
-fixture extends the original reservation by 100 bytes, ending at 0x42860.
-The normal provider has no scan entry. Lifecycle slot 6 supervises a
+Run `mise -E h8 run test-acceptance swr-sweep` with the
+[local prerequisites](../CONTRIBUTING.md). The [tests](../patches/swr-sweep/test_acceptance.py)
+now exercise the actual patch manifests without substituting a test build.
+TX Bus 0.2 adds owner 2, a 25-pulse request timeout and a separate ABI
+marker. It extends the original reservation by 100 bytes to 0x42860. Lifecycle slot 6 supervises a
 64-byte lease (owner 5). Each pass has a 1,000-pulse budget and the whole
 run has one 4,000-pulse lease. Neither is a hard deadline. Review copies
 44 bytes to private RAM and releases the lease. Function Pages can still
-dismiss the graph on loss of RX focus. During acquisition the fixture
+dismiss the graph on loss of RX focus. During acquisition the patch
 wraps the frame builder at 0x021FFC to present the graph only for the
 duration of that call, not as a persistent menu during TX.
 
-**Still blocked for hardware.** Sampling the gate every 5 simulated ms
+**Simulator evidence only.** Sampling the gate every 5 simulated ms
 can't bound RF duration or peak power. A stalled foreground can outlast the
 nominal point, and held PTT can keep transmitting on a temporary frequency.
 The [stop experiment](#swr-sweep-stop-experiment) still applies. This does
 not qualify an inhibit, physical disconnect, detector behavior, operating
-privileges, accessories or RF exposure. Don't install the fixture.
+privileges, accessories or RF exposure. See the [bench card](../patches/swr-sweep/bench-card.md).
 
 ## Migration gates
 

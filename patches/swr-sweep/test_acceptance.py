@@ -1,14 +1,6 @@
-"""Run the automatic sweep on MAIN + PANEL in memory. No radio build."""
+"""Exercise the selectable SWR Sweep patch stack on stock MAIN and PANEL."""
 
-import tempfile
-from dataclasses import replace
-from pathlib import Path
-
-from tools.acceptance import UPSTREAM_RECOMMENDED, RadioTestCase, _apply_region_checked
-from tools.check_allocations import validate_allocations
-from tools.patchbuild import ROOT, binutils_dir, link_target, read_spec
-
-FIXTURE = Path(__file__).with_name("swr-scan") / "fixture.toml"
+from tools.acceptance import UPSTREAM_RECOMMENDED, RadioTestCase
 
 BASE = (
     "key-bus",
@@ -18,62 +10,20 @@ BASE = (
     "scratch-bus",
     "swr-meter",
     "swr-replay",
+    "swr-sweep",
 )
-TOKEN, PHASE, TRACE = 0xFF9058, 0xFF905C, 0xFF909C
+TOKEN, PHASE, TRACE = 0xFF90FC, 0xFF9092, 0xFF909C
 TX, SEQ, BUS, GRID = 0xFF23A6, 0xFF23FC, 0xFF9034, 0xFF2A19
 
 
 class ScanStack(RadioTestCase):
     patches = BASE
-    point_extension = True
 
-    @classmethod
-    def stack_snapshot(cls, session):
-        validate_allocations([*(ROOT / "patches").glob("*/patch.toml"), FIXTURE])
-        main, panel = session.build_stack(
-            [
-                name
-                for name in cls.patches
-                if not cls.point_extension or name != "tx-bus"
-            ],
-            cls.upstream_patches,
-        )
-        image, written = bytearray(main), bytearray(len(main))
-        fixture = read_spec(FIXTURE)
-        bus = read_spec(ROOT / "patches/tx-bus/patch.toml").targets["main"]
-        pages = read_spec(ROOT / "patches/function-pages/patch.toml").targets["main"]
-        scan = fixture.targets["main"]
-        scan = replace(
-            scan,
-            symbols={
-                **scan.symbols,
-                "tx_busy": bus.symbols["txb_active"],
-                "fp_active": pages.symbols["fp_active"],
-                "fp_cursor": pages.symbols["fp_cursor"],
-            },
-        )
-        # Keep stock symbols and both hooks. Only this test assembles the
-        # second owner. Never patch an already installed provider in place.
-        abi, entry = bus.places
-        bus = replace(bus, places=(abi, replace(entry, sources=("point.s",), size=860)))
-        targets = [("scan", scan)]
-        if cls.point_extension:
-            targets.append(("point", bus))
-        with tempfile.TemporaryDirectory() as tmp:
-            for name, target in targets:
-                for region in link_target(
-                    target, fixture.root, binutils_dir(), None, Path(tmp) / name
-                ):
-                    if not region.erased:
-                        start = region.address
-                        region = replace(
-                            region,
-                            expect=session.stock_main[start : start + len(region.data)],
-                        )
-                    _apply_region_checked(
-                        image, written, region, board="main", owner=name
-                    )
-        return session.snapshot_images(bytes(image), panel)[0]
+    def assert_released(self):
+        self.assert_ram(TOKEN, bytes(4))
+        self.assert_ram(PHASE, bytes(2))
+        self.assert_ram(0xFF901F, bytes(1))
+        self.assert_ram(0xFF905D, bytes(1))
 
     def setUp(self):
         super().setUp()
@@ -115,7 +65,7 @@ class ScanStack(RadioTestCase):
 
     def stopped(self):
         self.advance(450)
-        self.assert_ram(TOKEN, bytes(8))
+        self.assert_released()
         self.assert_ram(TRACE, bytes(64))
         self.assert_ram(BUS, bytes(1))
         self.assert_ram(SEQ, bytes(1))
@@ -207,7 +157,7 @@ class ScanStack(RadioTestCase):
         self.assertNotEqual(prior, self.lcd())
         self.tap("F")
         self.assertEqual(self.panel_ram(GRID + 3, 4), b"MODS")
-        self.assert_ram(TOKEN, bytes(8))
+        self.assert_released()
         self.assertFalse(self.gate())
         self.tap("F")
         self.ptt(True, settle_ms=230)
@@ -380,7 +330,7 @@ class AutomaticScan(ScanStack):
             with self.subTest(setup=setup):
                 self.select_sweep(setup)
                 self.long_hold("MULTI", settle_ms=40)
-                self.assert_ram(TOKEN, bytes(8))
+                self.assert_released()
                 self.assert_ram(BUS, bytes(1))
                 self.assertFalse(self.gate())
 
@@ -397,15 +347,6 @@ class MixedScan(ScanStack):
         self.assert_ram(BUS, b"\x03")
         self.assertTrue(self.gate())
         self.tap("CLAR")
-        self.stopped()
-
-
-class UnextendedBus(ScanStack):
-    point_extension = False
-
-    def test_published_bus_cannot_start_scan(self):
-        self.select_sweep()
-        self.long_hold("MULTI")
         self.stopped()
 
 
@@ -434,7 +375,7 @@ class StackedScan(ScanStack):
         payload = self.ram(TRACE, 52)
         self.select_sweep()
         self.long_hold("MULTI")
-        self.assert_ram(TOKEN, bytes(8))
+        self.assert_released()
         self.assert_ram(BUS, bytes(1))
         self.assert_ram(0xFF9094, token)
         self.assert_ram(TRACE, payload)

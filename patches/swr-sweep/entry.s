@@ -218,7 +218,7 @@ _scan_turn:
 	bne .Ldeny:16
 	cmp.l #14350000, er0        ; don't overflow the 16-bit kHz quotient
 	bhi .Ldeny:16
-	; Simulator windows only. Whole scan stays within a single band, with
+	; Bench windows only. Whole scan stays within a single band, with
 	; margin on both edges. The stock TX band check still runs per point.
 	add.l #500, er0
 	mov.w #1000, r2
@@ -339,7 +339,7 @@ _scan_turn:
 	mov.b #1, r0l
 	rts
 .Lrx:
-	mov.b @tx_busy:24, r0l
+	mov.b @txb_active:24, r0l
 	bne .Lunsafe
 	mov.b @seq:24, r0l
 	bne .Lunsafe
@@ -762,7 +762,9 @@ _scan_event:
 .Lreset:
 	sub.l er0, er0
 	mov.l er0, @lease:24
-	mov.l er0, @phase:24
+	mov.w r0, @phase:24
+	mov.b r0l, @abort_scan:24
+	mov.b r0l, @dial:24
 	rts
 
 ; Route only the display builder through the selected tool. Normal operating

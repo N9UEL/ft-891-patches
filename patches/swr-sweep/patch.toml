@@ -1,6 +1,6 @@
-name = "Automatic SWR scan (RadioSim fixture)"
+name = "FT-891 SWR Sweep"
 version = "0.1.0"
-note = "In-memory simulation only. Requires the test-only TX Bus extension. Never install."
+note = "Experimental MAIN + PANEL. SWEEP automatically transmits on 41 frequencies. Click MULTI once or hold for three passes. Bench evaluation only; not RF validated."
 requires = ["key-bus", "function-pages", "lifecycle-bus", "scratch-bus", "swr-meter", "swr-replay", "tx-bus"]
 
 [testing]
@@ -16,9 +16,24 @@ owner_id = 5
 size = 64
 
 [[allocations.main_ram]]
-start = 0xff9058
-end = 0xff9060
-note = "Scan lease token, phase, ticks, abort latch and dial snapshot."
+start = 0xff90fc
+end = 0xff9100
+note = "Scan lease token."
+
+[[allocations.main_ram]]
+start = 0xff9092
+end = 0xff9094
+note = "Scan phase and countdown."
+
+[[allocations.main_ram]]
+start = 0xff901f
+end = 0xff9020
+note = "Abort and pause latch."
+
+[[allocations.main_ram]]
+start = 0xff905d
+end = 0xff905e
+note = "Dial snapshot."
 
 # Review is independent of the expiring acquisition lease. Use three
 # unclaimed RAM holes rather than borrowing scope, menu or profile state.
@@ -44,7 +59,7 @@ release = "01-10"
 address = 0x4c000
 sources = ["entry.s"]
 over = "erased"
-size = 2607
+size = 2617
 
 [[target.main.hook]]
 address = 0x021ffc
@@ -76,11 +91,15 @@ build_frame = 0x02200c
 frozen_a = 0xff9020
 frozen_b = 0xff9040
 frozen_c = 0xff9064
-lease = 0xff9058
-phase = 0xff905c
-ticks = 0xff905d
-abort_scan = 0xff905e
-dial = 0xff905f
+lease = 0xff90fc
+phase = 0xff9092
+ticks = 0xff9093
+abort_scan = 0xff901f
+dial = 0xff905d
+# Cross-checked against required providers, not reserved twice.
+txb_active = 0xff9034
+fp_active = 0xff9050
+fp_cursor = 0xff9051
 acquire = 0x48400
 inspect = 0x48404
 finish = 0x48408

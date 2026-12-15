@@ -1,6 +1,6 @@
-; MAIN 01-10, foreground only. R0 = owner:operation. Only Quick Tune (1)
-; in the published provider. The in-memory RadioSim fixture adds owner 2
-; and uses bit 2 to preserve its identity through teardown.
+; MAIN 01-10, foreground only. R0 = owner:operation. Quick Tune (1)
+; and SWR Sweep (2) share one request. Bit 2 retains sweep ownership
+; until the stock sequencer finishes teardown.
 ; Status and cancel clobber R0 and CCR only. Start has stock band-check
 ; clobbers. Never defer a denied request or cancel a stock TX source.
 	.h8300sx
@@ -8,7 +8,6 @@
 	.align 2
 	.global tx_call, _txb_seq_poll, _txb_power_cap
 tx_call:
-	.ifdef RADIOSIM_SCAN
 	cmp.b #1, r0h
 	beq .Lknown
 	cmp.b #2, r0h
@@ -41,22 +40,6 @@ tx_call:
 	mov.b @txb_active:24, r0l
 	and.b #3, r0l
 	rts
-	.else
-	cmp.w #0x0101, r0
-	beq .Lstart:16
-	cmp.w #0x0102, r0
-	beq .Lcancel
-	cmp.w #0x0100, r0
-	bne .Ldeny
-	bsr txb_ensure_init:8
-	mov.b @txb_active:24, r0l
-	rts
-.Lcancel:
-	bsr txb_ensure_init:8
-	mov.b @txb_active:24, r0l
-	cmp.b #3, r0l
-	beq txb_stop:16
-	.endif
 .Ldeny:
 	sub.w r0, r0
 	rts
@@ -81,7 +64,7 @@ txb_ensure_init:
 ;   Wraps tx_poll_data_ptt (0x02f0a6) at the top of tx_rx_sequencer_task.
 ;   Calls stock first so physical DATA PTT / carrier pin is sampled cleanly,
 ;   then maintains cw_spot_flags bit 1 while bit 0 is set unless any abort
-;   condition or the 10-second timeout fires.
+;   condition or the owner-specific timeout fires.
 ; ---------------------------------------------------------------------------
 _txb_seq_poll:
 	jsr	@tx_poll_data_ptt:24
@@ -92,7 +75,6 @@ _txb_seq_poll:
 	jsr	@txb_ensure_init:24
 	mov.b	@txb_active:24, r0l
 	beq	.Lsp_done:16
-	.ifdef RADIOSIM_SCAN
 	cmp.b	#7, r0l
 	bne	.Lsp_quick
 	; Scan starts only after release. No key is part of its request.
@@ -102,7 +84,6 @@ _txb_seq_poll:
 	beq .Lsp_abort:16
 	bra .Lsp_check
 .Lsp_quick:
-	.endif
 	cmp.b	#3, r0l
 	bne	.Lsp_unlock:16
 .Lsp_check:
@@ -165,7 +146,7 @@ _txb_seq_poll:
 	cmp.b	#10, r0l
 	bhs	.Lsp_abort:8
 
-	; Decrement 10.00 s timer once per 10 ms pulse (dial_motion_flags bit 0).
+	; Decrement the owner timer once per 10 ms pulse (dial_motion_flags bit 0).
 	mov.b	@dial_motion_flags:24, r0l
 	and.b	#0x01, r0l
 	beq	.Lsp_key:8
@@ -208,12 +189,8 @@ _txb_seq_poll:
 txb_stop:
 	sub.w	r0, r0
 	mov.w	r0, @txb_ticks:24
-	.ifdef RADIOSIM_SCAN
 	mov.b	@txb_active:24, r0l
 	and.b	#6, r0l			; keep owner and power lock
-	.else
-	mov.b	#2, r0l			; keep power lock, stop requesting TX
-	.endif
 	mov.b	r0l, @txb_active:24
 	rts
 
@@ -246,7 +223,6 @@ _txb_power_cap:
 ; Quick Tune starts on RUN_RX; scan requests one point after release.
 ; Restore stock SPLIT RX before publishing the request and power lock.
 .Lstart:
-	.ifdef RADIOSIM_SCAN
 	mov.b r0h, r1h
 	mov.b @txb_active:24, r0l
 	bne .Lno:16                 ; includes power lock during teardown
@@ -260,14 +236,6 @@ _txb_power_cap:
 	mov.l er0, er0
 	bne .Lno:16
 .Llink:
-	.else
-	jsr @txb_ensure_init:24
-	mov.b @txb_active:24, r0l
-	bne .Lno:16                 ; includes power lock during teardown
-	mov.l @held_keys:24, er0
-	cmp.l #0x01000000, er0       ; MULTI alone
-	bne .Lno:16
-	.endif
 	mov.b @panel_link:24, r0l
 	and.b #0x90, r0l
 	cmp.b #0x80, r0l
@@ -343,13 +311,10 @@ _txb_power_cap:
 	bne	.Lno:16
 
 	; Enforce stock TX band limits before starting carrier.
-	.ifdef RADIOSIM_SCAN
 	mov.w r1, @-er7
-	.endif
 	jsr	@tx_band_check_update:24
 	bcc	.Loob:8
 	jsr	@vfo_load_rx:24		; band check selects TX in SPLIT
-	.ifdef RADIOSIM_SCAN
 
 	mov.w @er7+, r1
 	; The short scan watchdog includes startup. Normal stop is earlier.
@@ -364,23 +329,12 @@ _txb_power_cap:
 .Lpublish:
 	mov.w	r0, @txb_ticks:24
 	mov.b r1l, r0l
-	.else
-
-	; Snapshot main VFO dial encoder, arm 10.00 s timer, and activate.
-	mov.b	@panel_enc1_raw:24, r0l
-	mov.b	r0l, @txb_enc1_snap:24
-	mov.w	#1000, r0
-	mov.w	r0, @txb_ticks:24
-	mov.b	#3, r0l			; carrier request + power lock
-	.endif
 	mov.b	r0l, @txb_active:24
 	mov.b	#1, r0l
 	rts
 
 .Loob:
-	.ifdef RADIOSIM_SCAN
 	adds #2, er7
-	.endif
 	jsr	@vfo_load_rx:24
 	jsr	@beep_error_tone:24
 	mov.b	#1, r0l

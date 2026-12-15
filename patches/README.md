@@ -29,8 +29,8 @@ is a thorough QA checklist for deeper verification and upstreaming.
 
 - [Lifecycle bus](lifecycle-bus/README.md) calls registered clients after
   the normal scheduler. It does not replace time-sensitive feature hooks.
-- [TX bus](tx-bus/README.md) manages Quick Tune’s request, timeout and
-  power lock. Installing the service alone adds no TX control.
+- [TX bus](tx-bus/README.md) manages requests, timeouts and the power lock for
+  Quick Tune and SWR Sweep. Installing the service alone adds no TX control.
 - [Scratch bus](scratch-bus/README.md) uses lifecycle slot zero to supervise
   one 96-byte temporary workspace. It does not borrow stock scope data.
 - [Function pages](function-pages/README.md) adds a virtual MODS grid after
@@ -76,8 +76,11 @@ in the client manifest, not as overlapping physical RAM allocations. The
 
 ## Transmit and antenna experiments
 
-- [SWR meter](swr-meter/README.md) checks detector pairs for Manual SWR
-  Plot. It has no stock entry point and doesn’t request TX.
+- [SWR Sweep](swr-sweep/README.md) **automatically transmits** across
+  41 frequencies. Experimental MAIN + PANEL bench candidate, not part of
+  Recommended. Review [limits and checks](swr-sweep/bench-card.md) first.
+- [SWR meter](swr-meter/README.md) checks detector pairs for SWR Sweep
+  and Manual SWR Plot. It has no stock entry point and doesn’t request TX.
 - [Quick Tune](quick-tune/README.md) replaces **F + A/B** with **MODS → QTUNE**.
   Pressing MULTI once requests a timed CW carrier immediately. There is no
   confirmation screen. Press MULTI again to cancel.
@@ -123,7 +126,8 @@ conflict is declared, not that every combination has been tested.
 | [`swr-meter`](swr-meter/patch.toml) · [test](swr-meter/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 104 | 0 | 0 | — | — |
 | [`swr-plot`](swr-plot/patch.toml) · [test](swr-plot/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 750 | 4 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay | — |
 | [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.3.0` | Simulator tested | PANEL: 1794 | 0 | 0 | — | — |
-| [`tx-bus`](tx-bus/patch.toml) · [test](tx-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 764 | 6 | 0 | — | — |
+| [`swr-sweep`](swr-sweep/patch.toml) · [test](swr-sweep/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 2617 | 52 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay, tx-bus | — |
+| [`tx-bus`](tx-bus/patch.toml) · [test](tx-bus/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 864 | 6 | 0 | — | — |
 
 ### MAIN bus consumers
 
@@ -132,6 +136,7 @@ conflict is declared, not that every combination has been tested.
 | [`function-pages`](function-pages/patch.toml) | 1 | 2 | — | — | — |
 | [`scratch-bus`](scratch-bus/patch.toml) | 1 | 0 | — | — | — |
 | [`swr-plot`](swr-plot/patch.toml) | 1 | 5 | 1 | 4 | 52 |
+| [`swr-sweep`](swr-sweep/patch.toml) | 1 | 6 | 1 | 5 | 64 |
 
 ### Key bus consumers
 
@@ -146,5 +151,6 @@ Zero-based indexes in each [key table](key-bus/README.md).
 | [`quick-tune`](quick-tune/patch.toml) | — | — | — | — | — | — | 1 | — |
 | [`softkey-pages`](softkey-pages/patch.toml) | — | — | — | — | 4 | 1 | 3 | — |
 | [`swr-plot`](swr-plot/patch.toml) | — | — | — | — | — | — | — | — |
+| [`swr-sweep`](swr-sweep/patch.toml) | — | — | — | — | — | — | 0 | 1 |
 
 <!-- catalog:end -->
