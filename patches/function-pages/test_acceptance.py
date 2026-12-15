@@ -57,7 +57,6 @@ class TwoTools(RadioTestCase):
     patches = (
         *BASE,
         "scratch-bus",
-        "profiles",
         "quick-tune",
         "atas-tune",
         "menu-favorites",
@@ -171,6 +170,36 @@ class TwoTools(RadioTestCase):
                 self.assertEqual(self.sim.status().fram_write_count, writes)
                 self.tap("F")
                 self.assertEqual(self.panel_ram(GRID + 3, 10), b"FUNCTION-1")
+
+
+class ProfileSubpage(RadioTestCase):
+    patches = (*TwoTools.patches, "profiles")
+
+    @classmethod
+    def stack_snapshot(cls, session):
+        return with_tools(session, cls.patches, [(1, "_sweep"), (5, "_qtune")])
+
+    def test_back_returns_to_profl_between_two_other_tools(self):
+        for _ in range(4):
+            self.tap("F")
+        self.turn_multi(1)
+        root = self.lcd()
+        before = self.sim.fram_bytes()
+        self.assertEqual(self.panel_ram(GRID + 25, 6), b"\x85PROFL")  # inverted
+        self.long_hold("MULTI")
+        self.assertEqual(self.panel_ram(GRID + 3, 16), b"PROFILE 1: EMPTY")
+        self.turn_multi(-1)
+        self.assertEqual(self.panel_ram(GRID + 3, 16), b"PROFILE 4: EMPTY")
+        self.tap("F")
+        self.assertEqual(self.lcd(), root)
+        self.assert_ram(STATE, bytes([1, 1, 3]))
+        self.turn_multi(1)
+        self.tap("MULTI")
+        self.assert_ram(PROBE, bytes([2, 1]))
+        self.assert_ram(0xFF909A, b"\x01")  # scratch still FREE
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.tap("F")
+        self.assertEqual(self.panel_ram(GRID + 3, 10), b"FUNCTION-1")
 
 
 class SixTools(RadioTestCase):

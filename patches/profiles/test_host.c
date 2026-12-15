@@ -3,7 +3,7 @@
  *
  * Models the 4-slot FRAM profile layout (0x5810..0x5b5f, 4 x 212 B),
  * 14 protected menu-block offsets, bit-masked runtime toggles, safe
- * empty-slot handling, mode switching, and [F]+[QMB] + MULTI picker UX.
+ * empty-slot handling and mode switching. Grid input is tested in RadioSim.
  */
 
 #include <assert.h>
@@ -53,7 +53,7 @@ typedef struct {
     uint8_t speech_proc_level;
     uint8_t tx_meter_select;
 
-    uint8_t ui_mode; /* 0=idle, 1=picker, 2=LOADED, 3=SAVED, 4=EMPTY */
+    uint8_t ui_mode; /* 0=idle, 2=LOADED, 3=SAVED, 4=EMPTY */
     uint8_t cursor;
     uint8_t pop_mask;
     bool tx;

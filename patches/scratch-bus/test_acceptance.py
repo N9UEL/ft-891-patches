@@ -25,11 +25,13 @@ class SyntheticLease(RadioTestCase):
         "menu-favorites",
         "softkey-pages",
         "idle-multi",
+        "lifecycle-bus",
+        "function-pages",
         "profiles",
         "quick-tune",
         "atas-tune",
     )
-    patches = (*existing, "lifecycle-bus", "scratch-bus")
+    patches = (*existing, "scratch-bus")
 
     @classmethod
     def stack_snapshot(cls, session):

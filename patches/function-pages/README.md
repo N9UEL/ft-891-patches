@@ -5,13 +5,14 @@
 
 Tap F through the stock pages. With subscribers, MODS appears between the
 last enabled page and FUNCTION-1. Turn MULTI to highlight a tool and push
-it once to select. Tap F to continue or hold F to close. Nothing is saved;
-the cursor survives a visit, not a restart. No soft-key assignments.
+it once to select. Tap F to continue or hold F to close. The MODS cursor
+survives a visit, not a restart. No soft-key assignments.
 
-**The patch alone adds no visible page.** Only [test fixtures](probe.s)
-register entries so far. SWEEP and QTUNE count selections in the simulator;
-they do not start a sweep, tuning, or TX. No live handoff, second category,
-builder inclusion or hardware qualification yet.
+**The patch alone adds no visible page.** [Profiles](../profiles/README.md)
+registers PROFL, which opens its own four-slot selection screen. Tap F there
+to return to MODS without losing your place, or hold F to exit. SWEEP and
+QTUNE are test fixtures, including a separate [synthetic SWEEP session](../swr-replay/README.md).
+The grid itself needs no PANEL changes. No hardware qualification.
 
 ## How it fits
 
@@ -27,7 +28,7 @@ builder inclusion or hardware qualification yet.
   init. A press owns the gesture through release, even after dismissal.
 - [Lifecycle](../lifecycle-bus/README.md) slot 2 counts tools on INIT and
   drops ownership on cancellation or loss of the RX grid. No timer hook,
-  FRAM, or scratch lease. A future tool must manage its own lifetime.
+  FRAM, or scratch lease. Only a child grid has a timeout (120 display frames).
 
 ## Experimental tool interface
 
@@ -38,9 +39,19 @@ Use ER0–3 and flags for scratch; preserve ER4–6 and SP. Return normally.
 
 - R0L = 0: draw exactly one attribute byte (length 1–5) and five padded
   characters at ER1. No side effects. Called on frame construction.
-- R0L = 1: initial MULTI press only. **Inert clients only.** No permission
-  to transmit, write settings, or synthesize a chord. Real integrations
-  need explicit entry checks and a fresh gesture after the page closes.
+- R0L = 1: SELECT on initial MULTI press. Return R0 = 0x5047 (PG) to open a
+  child grid, otherwise stay on MODS. The opening gesture cannot activate a
+  child. Profiles occupies slot 3 (0x4900c); other slots remain optional.
+- R0L = 2: render all 109 bytes at ER1, including the cursor, layout, title
+  and unused cells. Stock PANEL inverts the selected cell in layout 9.
+- R0L = 3: turn one step in the child (R0H bit 2 set for reverse).
+- R0L = 4 or 5: fresh MULTI tap or hold. Function Pages closes the grid
+  before dispatch. The tool must recheck its own operating conditions before
+  acting. A chord or loss of focus cancels the pending press.
+
+The cursor on MODS stays fixed while its selected tool owns a child. No
+callback runs on dismissal: keep browsing state private and disposable.
+There is no implicit workspace lease or permission to request TX.
 
 The local allocations in [patch.toml](patch.toml) are provisional. Check
 upstream ledgers again before distributing this or the expanded key bus.

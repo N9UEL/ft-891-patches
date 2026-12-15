@@ -6,15 +6,9 @@
 ;   Slot 2: P3:FT8   (FRAM 0x59b8..0x5a8b, 212 B)
 ;   Slot 3: P4:USR   (FRAM 0x5a8c..0x5b5f, 212 B)
 ;
-; UX (requires patches/key-bus v0.3):
-;   - [F] + [QMB] (key 6) opens the live Page 4 profile bar without changing
-;     any radio state yet.
-;   - Turn MULTI: step cursor P1 -> P2 -> P3 -> P4 (wraps, resets timeout).
-;   - Short-tap MULTI: load selected slot (if saved -> apply + "LOADED ...",
-;     if empty -> "P?:...   EMPTY" with zero changes).
-;   - Long-hold MULTI (~1 s): save current radio state into selected slot
-;     (confirmation beep + "SAVED  ...").
-;   - Tap [F] or [QMB], key PTT, or wait ~6 s timeout: cancel cleanly.
+; MODS -> PROFL. Function Pages owns the grid, timeout and input through
+; dismissal. Only a new MULTI tap/hold after opening may load/save.
+; Page 4 shows the result, never the picker itself.
 ;
 ; Slot v2: +0 commit/version (0xa2), +1 mode, +2 MEQ/PROC, +3 VOX/KEYER,
 ; +4..9 voice/CW monitors, pitch, speed, processor, meter. Menu at +10..209;
@@ -24,9 +18,7 @@
 	.section .text
 	.align 2
 
-	.global _pr_f_chord
-	.global _pr_modal_key
-	.global _pr_multi_knob
+	.global _pr_tool
 	.global _pr_overlay
 
 ; ---------------------------------------------------------------------------
@@ -52,8 +44,12 @@ pr_ensure_init:
 ;   Returns r0l = 1 when on normal RX operating screen, else 0.
 ; ---------------------------------------------------------------------------
 pr_is_normal_screen:
+	mov.b	@panel_popup_screen_flags:24, r0l
+	and.b	#0xf8, r0l
+	bne	.Lns_no:8
+pr_rx_ready:
 	mov.b	@panel_special_mode_flags:24, r0l
-	and.b	#0x80, r0l
+	and.b	#0x82, r0l
 	bne	.Lns_no:8
 	mov.b	@radio_mode_flags:24, r0l
 	and.b	#0x89, r0l
@@ -63,9 +59,6 @@ pr_is_normal_screen:
 	bne	.Lns_no:8
 	mov.b	@panel_list_screen_flags:24, r0l
 	and.b	#0x90, r0l
-	bne	.Lns_no:8
-	mov.b	@panel_popup_screen_flags:24, r0l
-	and.b	#0xf0, r0l
 	bne	.Lns_no:8
 	mov.b	@wait_display_flags:24, r0l
 	and.b	#0x80, r0l
@@ -394,160 +387,96 @@ pr_load_slot:
 	rts
 
 ; ---------------------------------------------------------------------------
-; key-bus f_chord[6] ([F] + [QMB]): _pr_f_chord
-;   Opens the live Page 4 profile picker on the normal RX operating screen.
+; Function Pages tool slot 3. Only SELECT may request a child. The
+; provider closes F-LIST before delivering TAP or HOLD, so save/load use
+; the same normal-screen and sequencer checks as before.
 ; ---------------------------------------------------------------------------
-_pr_f_chord:
-	jsr	@pr_ensure_init:24
-	jsr	@pr_is_normal_screen:24
+_pr_tool:
 	cmp.b	#0, r0l
-	beq	.Lfc_pass:16
-
-	; Refresh populated bitmask from FRAM and open picker
-	jsr	@pr_scan_populated:24
-	mov.b	#1, r0l			; ui_mode = 1 (picker open)
+	beq	.Llabel
+	cmp.b	#1, r0l
+	beq	.Lopen
+	cmp.b	#2, r0l
+	beq	.Lpage
+	cmp.b	#3, r0l
+	beq	.Lturn
+	cmp.b	#4, r0l
+	beq	pr_load_slot:16
+	cmp.b	#5, r0l
+	beq	pr_save_slot:16
+	sub.w	r0, r0
+	rts
+.Llabel:
+	mov.l	#tool_name, er2
+	mov.b	#6, r0l
+	bra	.Lcopy_label:16
+.Lopen:
+	bsr	pr_ensure_init:16
+	bsr	pr_rx_ready:16
+	beq	.Lbusy
+	bsr	pr_scan_populated:16
+	sub.b	r0l, r0l
 	mov.b	r0l, @pr_ui_mode:24
-	mov.b	#120, r0l		; ~6 s inactivity timeout
 	mov.b	r0l, @pr_timer:24
-
-	; Sync encoder shadow so stale deltas don't jump cursor on open
-	mov.b	@multi_encoder_count:24, r0l
-	mov.b	r0l, @multi_encoder_shadow:24
-
-	; Suppress [F] release so releasing [F] does not open F-LIST
-	mov.b	@key_event_flags:24, r0l
-	or.b	#0x01, r0l
-	mov.b	r0l, @key_event_flags:24
-
 	jsr	@beep_key_click:24
-	mov.b	#1, r0l
+	mov.w	#0x5047, r0		; PG
 	rts
-
-.Lfc_pass:
-	sub.b	r0l, r0l
+.Lbusy:
+	sub.w	r0, r0
 	rts
-
-; ---------------------------------------------------------------------------
-; key-bus modal_key[0]: _pr_modal_key
-;   Input:  r0l = active_key_code, r0h = phase (0=press, 1=short_rel, 2=long_hold, 3=multi)
-;   Output: r0l = 1 if consumed, 0 to fall through.
-; ---------------------------------------------------------------------------
-_pr_modal_key:
-	mov.w	r0, @-er7
-	jsr	@pr_ensure_init:24
-	mov.w	@er7+, r0
-
-	mov.b	@pr_ui_mode:24, r1l
-	cmp.b	#1, r1l			; only intercept while picker is open
-	bne	.Lmk_pass:16
-
-	; Key 0 = MULTI push
-	cmp.b	#0, r0l
-	beq	.Lmk_multi:8
-
-	; Key 1 = [F], Key 6 = [QMB]: cancel picker on press/short_release
-	cmp.b	#1, r0l
-	beq	.Lmk_cancel_key:16
-	cmp.b	#6, r0l
-	beq	.Lmk_cancel_key:16
-	bra	.Lmk_pass:16
-
-.Lmk_multi:
-	cmp.b	#0, r0h			; press: consume cleanly, keep picker alive
-	beq	.Lmk_multi_press:8
-	cmp.b	#1, r0h			; short_release: LOAD selected profile
-	beq	.Lmk_multi_load:8
-	cmp.b	#2, r0h			; long_hold: SAVE into selected profile
-	beq	.Lmk_multi_save:8
-	bra	.Lmk_consume:16		; multi_press: consume
-
-.Lmk_multi_press:
-	mov.b	#120, r0l
-	mov.b	r0l, @pr_timer:24
-	bra	.Lmk_consume:16
-
-.Lmk_multi_load:
-	jsr	@pr_load_slot:24
-	bra	.Lmk_suppress_release:8
-
-.Lmk_multi_save:
-	jsr	@pr_save_slot:24
-.Lmk_suppress_release:
-	mov.b	@key_event_flags:24, r0l
-	or.b	#0x01, r0l
-	mov.b	r0l, @key_event_flags:24
-	bra	.Lmk_consume:16
-
-.Lmk_cancel_key:
-	; Ignore multi_press (phase 3) so [F]+[QMB] itself doesn't cancel on open
-	cmp.b	#3, r0h
-	beq	.Lmk_pass:16
-	sub.b	r1l, r1l
-	mov.b	r1l, @pr_ui_mode:24
-	mov.b	r1l, @pr_timer:24
-	mov.b	@key_event_flags:24, r0l
-	or.b	#0x01, r0l
-	mov.b	r0l, @key_event_flags:24
-	bra	.Lmk_consume:16
-
-.Lmk_consume:
-	mov.b	#1, r0l
-	rts
-
-.Lmk_pass:
-	sub.b	r0l, r0l
-	rts
-
-; ---------------------------------------------------------------------------
-; MAIN hook (0x00b52c, jsr): _pr_multi_knob
-;   Wraps display_task's jsr multi_knob_handler (0x00b902).
-;   When picker is closed, tail-jumps straight to stock multi_knob_handler.
-;   When picker is open, consumes MULTI encoder deltas to step pr_cursor 0..3.
-; ---------------------------------------------------------------------------
-_pr_multi_knob:
-	mov.l	er0, @-er7
-	mov.l	er1, @-er7
-	jsr	@pr_ensure_init:24
-	mov.b	@pr_ui_mode:24, r0l
-	cmp.b	#1, r0l
-	bne	.Lkn_stock:8
-
-	mov.b	@multi_encoder_count:24, r0l
-	mov.b	@multi_encoder_shadow:24, r0h
-	cmp.b	r0h, r0l
-	beq	.Lkn_done:8
-
-	mov.b	r0l, @multi_encoder_shadow:24
-	sub.b	r0h, r0l		; signed delta in r0l
+.Lturn:
 	mov.b	@pr_cursor:24, r1l
-	cmp.b	#0, r0l
-	bpl	.Lkn_cw:8
+	btst	#2, r0h
+	beq	.Lforward
 	dec.b	r1l
-	bra	.Lkn_mask:8
-.Lkn_cw:
+	bra	.Lwrap
+.Lforward:
 	inc.b	r1l
-.Lkn_mask:
-	and.b	#0x03, r1l
+.Lwrap:
+	and.b	#3, r1l
 	mov.b	r1l, @pr_cursor:24
-	mov.b	#120, r0l
-	mov.b	r0l, @pr_timer:24
-	jsr	@beep_key_click:24
+	jmp	@beep_key_click:24
 
-.Lkn_done:
-	mov.l	@er7+, er1
-	mov.l	@er7+, er0
+; PANEL layout 9 draws four adjacent cells, inverting the cursor itself.
+; Put the selected slot's tag hint in the title, not the cell attributes.
+.Lpage:
+	mov.l	er1, er3
+	mov.l	#page_template, er2
+	mov.b	#43, r0l
+	bsr	.Lcopy_label
+	mov.b	#66, r0l
+	sub.b	r0h, r0h
+.Lclear:
+	mov.b	r0h, @er1+
+	dec.b	r0l
+	bne	.Lclear
+	mov.b	@pr_cursor:24, r0l
+	mov.b	r0l, @er3
+	mov.b	@pr_pop_mask:24, r0h
+	btst	r0l, r0h
+	beq	.Lnumber
+	mov.l	er3, er1
+	add.l	#14, er1
+	mov.l	#str_saved, er2
+	mov.b	#5, r0l
+	bsr	.Lcopy_label
+.Lnumber:
+	mov.b	@er3, r0l
+	add.b	#0x31, r0l
+	mov.b	r0l, @(11:16, er3)
 	rts
-
-.Lkn_stock:
-	mov.l	@er7+, er1
-	mov.l	@er7+, er0
-	jmp	@multi_knob_handler:24
+.Lcopy_label:
+	mov.b	@er2+, r0h
+	mov.b	r0h, @er1+
+	dec.b	r0l
+	bne	.Lcopy_label
+	rts
 
 ; ---------------------------------------------------------------------------
 ; MAIN hook (0x022f80, jsr): _pr_overlay
 ;   Wraps status_overlay_builder (0x0242b0) inside panel_build_operating_payload.
 ;   On entry er2 = er3 = payload + 152 (0xff252c).
-;   Renders 15-char picker/feedback text into Page 4 op_sub_text_line
+;   Renders 15-char feedback text into Page 4 op_sub_text_line
 ;   (payload + 41..55, enabled via payload + 36 bit 0) while active.
 ; ---------------------------------------------------------------------------
 _pr_overlay:
@@ -601,39 +530,18 @@ _pr_overlay:
 	; Compute er1 = &slot_names[pr_cursor * 6]
 	mov.b	@pr_cursor:24, r0l
 	and.b	#0x03, r0l
-	mov.b	r0l, r4h		; save slot index 0..3 in r4h
 	mov.b	#6, r0h
 	mulxu.b	r0h, r0
 	extu.l	er0
 	add.l	#slot_names, er0
 	mov.l	er0, er1
 
-	; Dispatch by ui_mode: 1=picker, 2=LOADED, 3=SAVED, 4=EMPTY
+	; 2=LOADED, 3=SAVED, 4=EMPTY
 	cmp.b	#2, r4l
 	beq	.Lov_loaded:16
 	cmp.b	#3, r4l
 	beq	.Lov_saved:16
-	cmp.b	#4, r4l
-	beq	.Lov_empty_txt:16
-
-	; ui_mode == 1 (picker): "<6-char slot>   LD/SV" or "<6-char slot>   EMPTY"
-	mov.b	@pr_pop_mask:24, r0l
-	mov.b	r4h, r0h
-	cmp.b	#0, r0h
-	beq	.Lov_chk_bit:8
-.Lov_shr:
-	shlr.b	r0l
-	dec.b	r0h
-	bne	.Lov_shr:8
-.Lov_chk_bit:
-	btst	#0, r0l
-	beq	.Lov_empty_txt:16
-
-	mov.l	#str_ld_sv, er0
-	bra	.Lov_picker:8
-.Lov_empty_txt:
 	mov.l	#str_empty, er0
-.Lov_picker:
 	mov.l	er2, er3
 	mov.b	#6, r4h
 .Lov_name:
@@ -700,8 +608,20 @@ slot_names:
 	.ascii "P3:FT8"
 	.ascii "P4:USR"
 
-str_ld_sv:
-	.ascii "LD/SV"
+tool_name:
+	.byte 5
+	.ascii "PROFL"
+page_template:
+	.byte 0, 9, 0
+	.ascii "PROFILE 1: EMPTY"
+	.byte 3
+	.ascii "SSB  "
+	.byte 2
+	.ascii "CW   "
+	.byte 3
+	.ascii "FT8  "
+	.byte 3
+	.ascii "USR  "
 str_empty:
 	.ascii "EMPTY"
 str_loaded:

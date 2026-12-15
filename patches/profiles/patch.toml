@@ -1,7 +1,7 @@
-name = "FT-891 Operating Profiles / Mode Presets ([F]+[QMB])"
-version = "0.2.0"
-note = "Adds 4 on-radio user-recordable operating profiles (P1:SSB, P2:CW, P3:FT8, P4:USR) for MAIN 01-10. Press [F]+[QMB] to open a Page 4 profile bar, turn MULTI to select P1..P4, short-tap MULTI to load, long-hold MULTI (~1 s) to save current settings, or tap [F]/[QMB] to cancel. Snapshots and restores the 200-byte numbered menu block (excluding 14 protected global/calibration/CAT/memory-group bytes), active operating mode (via vfo_set_operating_mode), MEQ/PROC/MONI, VOX/KEYER, monitor levels, CW pitch/speed, speech processor level, and TX meter choice in 848 B of unused SPI FRAM (0x5810..0x5b5f). Version 2 uses a full-slot CRC and rejects legacy slots. Requires patches/key-bus; stacks cleanly with menu-favorites, softkey-pages, idle-multi, dual-tx-meter, band-filters, and voltmeter."
-requires = ["key-bus"]
+name = "FT-891 Operating Profiles / Mode Presets"
+version = "0.3.0"
+note = "Open MODS > PROFL to see all four profiles. Turn MULTI to select, tap to load or hold to save. Tap F to return to MODS. Preserves version 2 profile slots and protected global settings. Requires function-pages 0.2 or later."
+requires = ["function-pages"]
 
 [testing]
 status = "cpu"
@@ -10,7 +10,7 @@ status = "cpu"
 [[allocations.main_ram]]
 start = 0xff9018
 end = 0xff901f
-note = "2 B RAM cache magic ('PR' 0x5052) + 4 B picker state (ui_mode, cursor, timer, populated_mask) + 1 B commit scratch"
+note = "2 B RAM cache magic ('PR' 0x5052) + 4 B feedback state, cursor, timer and populated mask + 1 B commit scratch"
 
 [[allocations.fram]]
 start = 0x5810
@@ -24,25 +24,13 @@ release = "01-10"
 address = 0x41e00
 sources = ["entry.s"]
 over = "erased"
-size = 1660
+size = 1540
 
-# key-bus f_chord[6] ([F] + [QMB], 0x40200 + 6 * 4)
+# Function Pages tool slot 3 (PROFL)
 [[target.main.ptr]]
-address = 0x40218
-symbol = "_pr_f_chord"
+address = 0x4900c
+symbol = "_pr_tool"
 over = "erased"
-
-# key-bus modal_key[0] (0x402a0)
-[[target.main.ptr]]
-address = 0x402a0
-symbol = "_pr_modal_key"
-over = "erased"
-
-# display_task (0x00b51e): jsr multi_knob_handler (0x00b902)
-[[target.main.hook]]
-address = 0x00b52c
-insn = "jsr"
-symbol = "_pr_multi_knob"
 
 # panel_build_operating_payload: jsr status_overlay_builder (0x0242b0)
 [[target.main.hook]]
@@ -58,11 +46,9 @@ vfo_mode_change_prepare = 0x006b7a
 cw_force_request_flags = 0xff202d
 vfo_mark_full_refresh = 0x003b90
 vfo_set_operating_mode = 0x006c1c
-multi_knob_handler = 0x00b902
 beep_key_click = 0x01e7f4
 beep_long_hold_confirm = 0x01e83a
 status_overlay_builder = 0x0242b0
-key_event_flags = 0xff200f
 wait_display_flags = 0xff2011
 radio_mode_flags = 0xff2023
 cw_edit_and_list_flags = 0xff2024
@@ -70,8 +56,6 @@ panel_popup_screen_flags = 0xff2031
 panel_list_screen_flags = 0xff2032
 panel_special_mode_flags = 0xff2045
 operating_mode = 0xff2070
-multi_encoder_shadow = 0xff2421
-multi_encoder_count = 0xff2422
 proc_eq_and_split_flags = 0xff8cd3
 vox_and_keyer_flags = 0xff8cd4
 monitor_level_voice = 0xff8ce6

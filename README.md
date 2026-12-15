@@ -99,8 +99,8 @@ boots combinations of complete images; it cannot simulate recovery from an
 interrupted write.
 
 **Check the contents before choosing a kit.** 2A separates the MAIN-only
-filter changes. 2B has independent MAIN-only candidates for the UI, Profiles,
-Quick Tune and ATAS. 2C is the dual meter by itself on MAIN and PANEL. The
+filter changes. 2B has independent MAIN-only candidates for the UI, Profiles
+(including MODS and its two buses), Quick Tune and ATAS. 2C is the dual meter by itself on MAIN and PANEL. The
 optional 2D Recommended Pack **includes Quick Tune and ATAS**, unlike the
 playbook's restricted 2D test. Keep the transmitter and live-antenna trials
 separate. The web builder's [build identity](patches/build-version/README.md)

@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Open Profiles from MODS → PROFL instead of F + QMB. See all four slots together, turn MULTI to choose, then tap to load or hold to save. Existing version 2 profiles still work. Profiles now requires Function Pages."
+mods = ["profiles"]

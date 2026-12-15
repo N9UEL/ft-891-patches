@@ -1,10 +1,8 @@
 ; H8SX CPU simulator test harness for patches/profiles/entry.s.
 ;
 ; Exercises real H8SX assembly execution under GNU h8300-elf-run:
-;   1. [F]+[QMB] opens picker on normal screen, scans 4 FRAM slots, suppresses
-;      [F] release, and renders "P1:SSB   EMPTY " into op_sub_text_line.
-;   2. MULTI rotation steps cursor P1 -> P2 -> P3 -> P4 -> P1 cleanly without
-;      calling stock multi_knob_handler; when closed, tail-jumps to stock.
+;   1. PROFL opens the stock four-slot grid and scans the tags.
+;   2. A forward turn steps the cursor from SSB to CW.
 ;   3. Short-tapping MULTI on an empty slot shows "EMPTY" with zero radio changes.
 ;   4. Long-holding MULTI saves P2 (CW) and P3 (FT8) to FRAM, sets pop_mask,
 ;      and renders "SAVED  P2:CW   " / "SAVED  P3:FT8  ".
@@ -12,14 +10,12 @@
 ;      + switches mode via vfo_set_operating_mode, while preserving ALL 14
 ;      protected menu bytes (calibration, CAT, display, mem groups) and
 ;      SPLIT/VFO-B bits untouched!
-;   6. [F] or TX cancels the picker cleanly.
+;   6. Reject opening when busy. Key phases are owned by Function Pages.
 
 	.h8300sx
 
 	.section .bss
 	.align 4
-	.global key_event_flags
-key_event_flags:		.space 1
 	.global wait_display_flags
 wait_display_flags:		.space 1
 	.global radio_mode_flags
@@ -38,11 +34,6 @@ block_mode:		.space 1
 rx_loads:		.space 1
 	.global operating_mode
 operating_mode:			.space 1
-	.global multi_encoder_shadow
-multi_encoder_shadow:		.space 1
-	.global multi_encoder_count
-multi_encoder_count:		.space 1
-
 	.align 2
 	.global proc_eq_and_split_flags
 proc_eq_and_split_flags:	.space 1
@@ -96,7 +87,7 @@ slot_phase: .space 1
 slot_writes: .space 1
 edge_on_read: .space 1
 edge_on_save: .space 1
-stock_multi_calls:		.space 1
+sim_grid:			.space 109
 mode_switch_calls:		.space 1
 last_mode_arg:			.space 1
 refresh_calls:			.space 1
@@ -243,13 +234,6 @@ vfo_set_operating_mode:
 	mov.b	r0l, @mode_switch_calls:24
 	rts
 
-	.global multi_knob_handler
-multi_knob_handler:
-	mov.b	@stock_multi_calls:24, r0l
-	inc.b	r0l
-	mov.b	r0l, @stock_multi_calls:24
-	rts
-
 	.global beep_key_click
 beep_key_click:
 	mov.b	@click_beeps:24, r0l
@@ -282,71 +266,45 @@ _main:
 	dec.w	#1, r2
 	bne	.Linit_fram:16
 
-	; 1. Closed picker passes MULTI turn straight to stock multi_knob_handler
-	jsr	@_pr_multi_knob:24
-	mov.b	@stock_multi_calls:24, r0l
-	cmp.b	#1, r0l
-	bne	.Lfail1:16
-
-	; 2. [F]+[QMB] opens picker on normal screen, suppresses [F] release
-	mov.b	#6, r0l
-	jsr	@_pr_f_chord:24
-	cmp.b	#1, r0l
-	bne	.Lfail2:16
-	mov.b	@pr_ui_mode:24, r0l
-	cmp.b	#1, r0l
+	; SELECT must opt into a child grid, with no writes on open.
+	mov.b	#1, r0l
+	jsr	@_pr_tool:24
+	cmp.w	#0x5047, r0
 	bne	.Lfail2:16
 	mov.b	@pr_pop_mask:24, r0l
-	cmp.b	#0, r0l
 	bne	.Lfail2:16
-	mov.b	@key_event_flags:24, r0l
-	btst	#0, r0l
-	beq	.Lfail2:16
-
-	; Verify overlay renders "P1:SSB   EMPTY " at sim_payload+41
-	mov.l	#sim_payload+152, er2
-	mov.l	er2, er3
-	jsr	@_pr_overlay:24
-	mov.b	@sim_payload+36:24, r0l
-	btst	#0, r0l
-	beq	.Lfail3a:16
-	mov.b	@sim_payload+41:24, r0l	; 'P'
-	cmp.b	#0x50, r0l
+	mov.l	#sim_grid, er1
+	mov.b	#2, r0l
+	jsr	@_pr_tool:24
+	mov.b	@sim_grid+1:24, r0l
+	cmp.b	#9, r0l
+	bne	.Lfail3a:16
+	mov.b	@sim_grid+14:24, r0l
+	cmp.b	#0x45, r0l	; EMPTY
 	bne	.Lfail3b:16
-	mov.b	@sim_payload+42:24, r0l	; '1'
-	cmp.b	#0x31, r0l
+	mov.b	@sim_grid+38:24, r0l
+	cmp.b	#0x55, r0l	; USR
 	bne	.Lfail3c:16
-	mov.b	@sim_payload+50:24, r0l	; 'E' (EMPTY)
-	cmp.b	#0x45, r0l
+	mov.b	@slot_writes:24, r0l
 	bne	.Lfail3d:16
 
-	; 3. Turn MULTI CW (+1) -> cursor moves 0 -> 1 (P2:CW) without calling stock
-	mov.b	#1, r0l
-	mov.b	r0l, @multi_encoder_count:24
-	jsr	@_pr_multi_knob:24
+	mov.w	#3, r0		; forward turn
+	jsr	@_pr_tool:24
 	mov.b	@pr_cursor:24, r0l
 	cmp.b	#1, r0l
 	bne	.Lfail4:16
-	mov.b	@stock_multi_calls:24, r0l
-	cmp.b	#1, r0l
-	bne	.Lfail4:16
 
-	; 4. Short-tap MULTI on empty P2 -> EMPTY toast, zero refresh/mode switch
-	mov.b	#0, r0l
-	mov.b	#1, r0h			; phase 1 = short_release
-	jsr	@_pr_modal_key:24
-	cmp.b	#1, r0l
-	bne	.Lfail5:16
+	mov.b	#4, r0l		; empty CW slot
+	jsr	@_pr_tool:24
 	mov.b	@pr_ui_mode:24, r0l
-	cmp.b	#4, r0l			; EMPTY
+	cmp.b	#4, r0l
 	bne	.Lfail5:16
 	mov.b	@refresh_calls:24, r0l
-	cmp.b	#0, r0l
 	bne	.Lfail5:16
 
 	; 5. Re-open picker, seed CW state, long-hold MULTI to SAVE P2:CW
-	mov.b	#6, r0l
-	jsr	@_pr_f_chord:24
+	mov.b	#1, r0l
+	jsr	@_pr_tool:24
 	mov.b	#2, r0l			; CW
 	mov.b	r0l, @operating_mode:24
 	mov.b	#0x15, r0l		; SPLIT + MEQ + PROC
@@ -369,12 +327,8 @@ _main:
 	mov.b	#50, r0l
 	mov.b	r0l, @menu_settings_base+104:24
 
-	; Long-hold MULTI (key 0, phase 2) -> saves P2:CW
-	mov.b	#0, r0l
-	mov.b	#2, r0h
-	jsr	@_pr_modal_key:24
-	cmp.b	#1, r0l
-	bne	.Lfail6:16
+	mov.b	#5, r0l		; HOLD -> save CW
+	jsr	@_pr_tool:24
 	mov.b	@pr_ui_mode:24, r0l
 	cmp.b	#3, r0l			; SAVED
 	bne	.Lfail6:16
@@ -416,29 +370,20 @@ _main:
 	dec.w	#1, r2
 	bne	.Lfill_ft8:16
 
-	; Open picker (cursor stays at 1 = P2:CW), confirm "LD/SV" rendered, then short-tap MULTI
-	mov.b	#6, r0l
-	jsr	@_pr_f_chord:24
-	mov.l	#sim_payload+152, er2
-	mov.l	er2, er3
-	jsr	@_pr_overlay:24
-	mov.b	@sim_payload+50:24, r0l	; 'L' (LD/SV)
-	cmp.b	#0x4c, r0l
+	; Saved CW slot remains selected. TAP recalls it.
+	mov.b	#1, r0l
+	jsr	@_pr_tool:24
+	mov.l	#sim_grid, er1
+	mov.b	#2, r0l
+	jsr	@_pr_tool:24
+	mov.b	@sim_grid+14:24, r0l
+	cmp.b	#0x53, r0l	; SAVED
 	bne	.Lfail7:16
-
-	mov.b	#0, r0l
-	mov.b	r0l, @key_event_flags:24
-	mov.b	#1, r0h			; short_release -> LOAD P2:CW
-	jsr	@_pr_modal_key:24
-	cmp.b	#1, r0l
-	bne	.Lfail7:16
+	mov.b	#4, r0l
+	jsr	@_pr_tool:24
 	mov.b	@pr_ui_mode:24, r0l
-	cmp.b	#2, r0l			; LOADED
+	cmp.b	#2, r0l
 	bne	.Lfail7:16
-
-	mov.b	@key_event_flags:24, r0l
-	btst	#0, r0l
-	beq	.Lfail7:16
 	mov.b	@rx_loads:24, r0l
 	cmp.b	#2, r0l
 	bne	.Lfail7:16
@@ -499,20 +444,20 @@ _main:
 	mov.b	#1, r0l
 	mov.b	r0l, @block_mode:24
 	mov.b	r0l, @operating_mode:24
-	jsr	@_pr_f_chord:24
-	mov.w	#0x0100, r0
-	jsr	@_pr_modal_key:24
+	mov.b	#1, r0l
+	jsr	@_pr_tool:24
+	mov.b	#4, r0l
+	jsr	@_pr_tool:24
 	mov.b	@mode_switch_calls:24, r0l
 	cmp.b	#1, r0l
 	bne	.Lfail10:16
 
 	; Re-saving over an already-populated slot MUST invalidate magic before
 	; writing the 200-byte menu snapshot (atomic commit invariant).
-	mov.b	#6, r0l
-	jsr	@_pr_f_chord:24
-	mov.b	#0, r0l
-	mov.b	#2, r0h			; long-hold MULTI -> overwrite P2:CW
-	jsr	@_pr_modal_key:24
+	mov.b	#1, r0l
+	jsr	@_pr_tool:24
+	mov.b	#5, r0l			; long-hold MULTI -> overwrite P2:CW
+	jsr	@_pr_tool:24
 	mov.b	@slot_write_order_err:24, r0l
 	cmp.b	#0, r0l
 	bne	.Lfail10:16
@@ -529,11 +474,12 @@ _main:
 	mov.b	r0l, @refresh_calls:24
 	mov.b	#37, r0l
 	mov.b	r0l, @menu_settings_base+104:24
-	jsr	@_pr_f_chord:24
+	mov.b	#1, r0l
+	jsr	@_pr_tool:24
 	mov.b	#1, r0l
 	mov.b	r0l, @edge_on_read:24
-	mov.w	#0x0100, r0
-	jsr	@_pr_modal_key:24
+	mov.b	#4, r0l
+	jsr	@_pr_tool:24
 	mov.b	@menu_settings_base+104:24, r0l
 	cmp.b	#37, r0l
 	bne	.Lfail11:16
@@ -544,11 +490,12 @@ _main:
 	sub.b	r0l, r0l
 	mov.b	r0l, @edge_on_read:24
 	mov.b	r0l, @tx_rx_seq_state:24
-	jsr	@_pr_f_chord:24
+	mov.b	#1, r0l
+	jsr	@_pr_tool:24
 	mov.b	#1, r0l
 	mov.b	r0l, @edge_on_save:24
-	mov.w	#0x0200, r0
-	jsr	@_pr_modal_key:24
+	mov.b	#5, r0l
+	jsr	@_pr_tool:24
 	mov.b	@slot_writes:24, r0l
 	cmp.b	#6, r0l
 	bne	.Lfail11:16
@@ -557,36 +504,27 @@ _main:
 	mov.b	r0l, @tx_rx_seq_state:24
 
 	; Even a damaged protected byte must fail CRC before any stock write.
-	jsr	@_pr_f_chord:24
+	mov.b	#1, r0l
+	jsr	@_pr_tool:24
 	mov.b	@sim_fram_slots+252:24, r0l
 	xor.b	#1, r0l
 	mov.b	r0l, @sim_fram_slots+252:24
-	mov.w	#0x0100, r0
-	jsr	@_pr_modal_key:24
+	mov.b	#4, r0l
+	jsr	@_pr_tool:24
 	mov.b	@pr_ui_mode:24, r0l
 	cmp.b	#4, r0l
 	bne	.Lfail11:16
 	mov.w	@stock_fram_writes:24, r0
 	bne	.Lfail11:16
 
-	; 7. Cancel on [F] press
-	mov.b	#6, r0l
-	jsr	@_pr_f_chord:24
-	mov.b	#1, r0l			; [F]
-	mov.b	#0, r0h			; press
-	jsr	@_pr_modal_key:24
-	cmp.b	#1, r0l
+	mov.b	#1, r0l
+	mov.b	r0l, @tx_rx_seq_state:24
+	jsr	@_pr_tool:24
+	cmp.w	#0, r0
 	bne	.Lfail10:16
-	mov.b	@pr_ui_mode:24, r0l
-	cmp.b	#0, r0l
-	bne	.Lfail10:16
-
 	sub.b	r0l, r0l
 	rts
 
-.Lfail1:
-	mov.b	#1, r0l
-	rts
 .Lfail2:
 	mov.b	#2, r0l
 	rts

@@ -32,8 +32,8 @@ is a thorough QA checklist for deeper verification and upstreaming.
 - [Scratch bus](scratch-bus/README.md) uses lifecycle slot zero to supervise
   one 96-byte temporary workspace. It does not borrow stock scope data.
 - [Function pages](function-pages/README.md) adds a virtual MODS grid after
-  the last enabled F-LIST page. No installed tools yet: only simulator tests
-  register entries. Requires key-bus 1.1 and lifecycle-bus, not scratch-bus.
+  the last enabled F-LIST page. Hidden unless a tool such as Profiles is
+  installed. Requires key-bus 1.1 and lifecycle-bus, not scratch-bus.
 
 See the [consumer registry](#main-bus-consumers) below. Add logical claims
 in the client manifest, not as overlapping physical RAM allocations. The
@@ -55,7 +55,7 @@ in the client manifest, not as overlapping physical RAM allocations. The
   Choose pages **or** the community per-mode keys, not both.
 - [Idle MULTI](idle-multi/README.md) gives the knob two assignments, plain
   and with **F** held. [Profiles](profiles/README.md) opens four settings
-  slots with **F + QMB**. A profile is not a full settings backup.
+  slots from **MODS → PROFL**. A profile is not a full settings backup.
 
 ## Change what the radio remembers or shows
 
@@ -104,13 +104,13 @@ conflict is declared, not that every combination has been tested.
 | [`build-version`](build-version/patch.toml) · [test](build-version/bench-card.md) | `1.0.0` | Radio tested | MAIN: 376 | 0 | 0 | — | — |
 | [`data-wide-default`](data-wide-default/patch.toml) · [test](data-wide-default/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 0 | 0 | 0 | — | — |
 | [`dual-tx-meter`](dual-tx-meter/patch.toml) · [test](dual-tx-meter/bench-card.md) | `1.0.0` | Radio tested | MAIN: 148, PANEL: 200 | 0 | 0 | — | — |
-| [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 593 | 3 | 0 | key-bus, lifecycle-bus | — |
+| [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 845 | 4 | 0 | key-bus, lifecycle-bus | — |
 | [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | `0.2.0` | Known issue | MAIN: 1628 | 7 | 3 | key-bus | — |
 | [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | `1.1.0` | Simulator tested | MAIN: 1140 | 1 | 0 | — | — |
 | [`lifecycle-bus`](lifecycle-bus/patch.toml) · [test](lifecycle-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 158 | 2 | 0 | — | — |
 | [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2036 | 10 | 4 | key-bus | — |
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 258 | 0 | 0 | — | — |
-| [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 1660 | 7 | 848 | key-bus | — |
+| [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 1540 | 7 | 848 | function-pages | — |
 | [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `1.0.0` | Radio tested | MAIN: 764 | 6 | 0 | key-bus | — |
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
@@ -133,7 +133,6 @@ Zero-based indexes in each [key table](key-bus/README.md).
 | [`function-pages`](function-pages/patch.toml) | — | — | — | — | — | — | 4 | 0 |
 | [`idle-multi`](idle-multi/patch.toml) | 0, 1 | 0 | 0 | 0 | 0 | 2 | — | — |
 | [`menu-favorites`](menu-favorites/patch.toml) | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 0 | 2 | — |
-| [`profiles`](profiles/patch.toml) | — | — | — | — | 6 | — | 0 | — |
 | [`quick-tune`](quick-tune/patch.toml) | — | — | — | — | 10 | — | 1 | — |
 | [`softkey-pages`](softkey-pages/patch.toml) | — | — | — | — | 4 | 1 | 3 | — |
 

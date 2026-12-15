@@ -20,6 +20,14 @@ next_tool:
 	sub.l er2, er2
 	rts
 
+; fp_active: 0 stock, 1 MODS, 2 child grid, 3 child with a fresh MULTI
+; press. Only a tool returning 'PG' on SELECT opts into child events.
+	.equ CHILD, 0x5047
+	.equ DRAW_PAGE, 2
+	.equ TURN, 3
+	.equ TAP, 4
+	.equ HOLD, 5
+
 ; INIT counts installed entries, not currently available actions. Older
 ; key-bus builds ignore our two slots: never expose a grid without input.
 _fp_event:
@@ -28,6 +36,7 @@ _fp_event:
 	mov.b r0l, @fp_active:24
 	mov.b r0l, @fp_cursor:24
 	mov.b r0l, @fp_count:24
+	mov.b r0l, @fp_timer:24
 	mov.l @key_bus_api:24, er1
 	cmp.l #0x4b425431, er1   ; KBT1: turn and extended phases
 	bne .Ldone
@@ -46,6 +55,12 @@ _fp_event:
 	cmp.b #1, r0l
 	bne .Lcancel
 	bsr grid_rx:16
+	beq .Lcancel
+	mov.b @fp_active:24, r1l
+	cmp.b #1, r1l
+	beq .Ldone
+	; Expire between frames, not midway through a stock grid build.
+	mov.b @fp_timer:24, r1l
 	bne .Ldone
 .Lcancel:
 	; A held F must not become a shortcut or re-open the grid on release.
@@ -107,40 +122,98 @@ _fp_cycle:
 	mov.b r0l, @stock_page:24
 	jmp @stock_page_save:24
 
-_fp_key:
-	mov.b @fp_active:24, r1l
-	beq .Lpass
-	bsr grid_rx:16
-	beq .Ldrop
-	cmp.b #1, r0l
-	bne .Lbutton
-	; Let a short F release reach the stock cycle. Long F closes the
-	; grid, so clear ownership before forwarding. Never run F chords.
-	cmp.b #1, r0h
-	beq .Lpass
-	cmp.b #2, r0h
-	beq .Lforget:16
-	cmp.b #0, r0h
-	beq .Lhandled
-	bra .Ldrop
-.Lbutton:
-	; Own the gesture even if the screen disappears before key-up.
-	bset #0, @key_flags:24
-	cmp.w #0, r0             ; MULTI (0), initial press (0) only
-	bne .Lhandled
+selected_tool:
 	mov.b @fp_cursor:24, r1l
 	mov.l #fp_tools, er3
 .Llookup:
 	bsr next_tool:16
-	beq .Lhandled
+	beq .Lmissing
 	dec.b r1l
 	bpl .Llookup
-	mov.b #1, r0l            ; SELECT: inert subscribers only for now
+	mov.l er2, er2
+.Lmissing:
+	rts
+
+_fp_key:
+	mov.b @fp_active:24, r1l
+	beq .Lpass:16
+	bsr grid_rx:16
+	beq .Ldisarm:16
+	cmp.b #1, r0l
+	bne .Lbutton
+	; Let a short F release reach the stock cycle only at the root.
+	cmp.b #1, r0h
+	bne .Lnot_back
+	mov.b @fp_active:24, r1l
+	cmp.b #1, r1l
+	beq .Lpass:16
+	mov.b #1, r1l
+	mov.b r1l, @fp_active:24
+	bra .Ldrop:16
+.Lnot_back:
+	cmp.b #2, r0h
+	beq .Lforget:16          ; forward long F to close F-LIST
+	cmp.b #0, r0h
+	beq .Lhandled:16
+	bra .Ldisarm
+.Lbutton:
+	cmp.b #0, r0l
+	bne .Ldisarm
+	mov.b @fp_active:24, r1l
+	cmp.b #1, r1l
+	bne .Lchild
+	bset #0, @key_flags:24   ; own the opening push through release
+	cmp.b #0, r0h
+	bne .Lhandled:16
+	bsr selected_tool:16
+	beq .Lhandled:16
+	mov.b #1, r0l            ; SELECT
+	jsr @er2
+	cmp.w #CHILD, r0
+	bne .Lhandled:16
+	mov.b #2, r1l
+	bra .Larm
+.Lchild:
+	cmp.b #0, r0h
+	bne .Lfinish
+	mov.l @held_keys:24, er2
+	cmp.l #0x01000000, er2   ; MULTI alone
+	bne .Ldisarm
+	mov.b #3, r1l
+.Larm:
+	mov.b r1l, @fp_active:24
+	bra .Lrefresh
+.Lfinish:
+	cmp.b #3, r1l
+	bne .Ldrop
+	cmp.b #2, r0h
+	bhi .Ldisarm             ; including a second key during MULTI
+	; A tap or hold ends the grid before the client checks normal RX.
+	bsr selected_tool:16
+	beq .Ldisarm
+	bset #0, @key_flags:24
+	bsr .Lclose:16
+	mov.b #TAP, r0l
+	cmp.b #1, r0h
+	beq .Lsend
+	mov.b #HOLD, r0l
+.Lsend:
 	jsr @er2
 	bra .Lhandled
+.Ldisarm:
+	mov.b @fp_active:24, r1l
+	cmp.b #3, r1l
+	bne .Ldrop
+	mov.b #2, r1l
+	mov.b r1l, @fp_active:24
+	bra .Ldrop
 .Lpass:
 	sub.b r0l, r0l
 	rts
+.Lrefresh:
+	mov.b #120, r1l          ; child inactivity in display frames
+	mov.b r1l, @fp_timer:24
+	bra .Lhandled
 .Ldrop:
 	bset #0, @key_flags:24
 .Lhandled:
@@ -153,7 +226,16 @@ _fp_turn:
 	bsr grid_rx:16
 	beq .Lhandled
 	mov.l @held_keys:24, er2
-	bne .Ldrop
+	bne .Ldisarm:16
+	mov.b @fp_active:24, r1l
+	cmp.b #1, r1l
+	beq .Lroot_turn
+	bsr selected_tool:16
+	beq .Lhandled
+	mov.b #TURN, r0l         ; r0h retains the Key Bus direction
+	jsr @er2
+	bra .Lrefresh
+.Lroot_turn:
 	mov.b @fp_count:24, r1h
 	mov.b @fp_cursor:24, r1l
 	; Like the stock grid, step once per routed movement. The raw delta
@@ -180,7 +262,20 @@ _fp_turn:
 _fp_frame:
 	jsr @stock_build_grid:24
 	mov.b @fp_active:24, r0l
-	beq .Lreturn
+	beq .Lreturn:16
+	cmp.b #1, r0l
+	beq .Lmods
+	mov.b @fp_timer:24, r0l
+	beq .Lrender_child
+	dec.b r0l
+	mov.b r0l, @fp_timer:24
+.Lrender_child:
+	bsr selected_tool:16
+	beq .Lcancel:16
+	mov.l #grid, er1
+	mov.b #DRAW_PAGE, r0l
+	jmp @er2
+.Lmods:
 	stm.l er4-er6, @-er7
 	mov.l #grid, er5
 	mov.b @fp_cursor:24, r0l

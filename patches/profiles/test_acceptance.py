@@ -9,10 +9,97 @@ PROTECTED = (0, 1, 2, 3, 4, 24, 30, 36, 37, 38, 39, 53, 91, 144)
 
 
 class ProfilesAcceptanceTests(RadioTestCase):
-    patches = ("key-bus", "profiles")
+    patches = ("key-bus", "lifecycle-bus", "function-pages", "profiles")
+
+    def test_grid_wrap_and_back_without_changes(self):
+        self.open_profiles()
+        before = self.sim.fram_bytes()
+        writes = self.sim.status().fram_write_count
+        frames = set()
+        for cursor in (0, 3, 2, 1):
+            grid = self.panel_ram(0xFF2A19, 43)
+            self.assertEqual(grid[:3], bytes([cursor, 9, 0]))
+            self.assertEqual(grid[3:19], f"PROFILE {cursor + 1}: EMPTY".encode())
+            for i, label in enumerate((b"SSB", b"CW", b"FT8", b"USR")):
+                cell = grid[19 + i * 6 : 25 + i * 6]
+                self.assertEqual(cell[0], len(label) | (0x80 if i == cursor else 0))
+                self.assertEqual(cell[1:], label.ljust(5))
+            frames.add(self.lcd())
+            self.turn_multi(-1)
+        self.assertEqual(len(frames), 4)
+        self.turn_multi(1)
+        self.tap("F")
+        self.assertEqual(self.panel_ram(0xFF2A1C, 4), b"MODS")
+        self.tap("MULTI")
+        self.assertEqual(self.panel_ram(0xFF2A1C, 16), b"PROFILE 2: EMPTY")
+        self.long_hold("F")
+        self.assert_on_operating_screen()
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+
+    def test_opening_hold_and_chords_cannot_save(self):
+        for _ in range(4):
+            self.tap("F")
+        before = self.sim.fram_bytes()
+        live = self.live()
+        self.long_hold("MULTI", hold_ms=1800)
+        self.assertEqual(self.panel_ram(0xFF2A1C, 16), b"PROFILE 1: EMPTY")
+        # Exercise each hold independently of the six-second inactivity timer.
+        opened = self.sim.snapshot()
+        for key in ("A", "B", "C"):
+            self.sim.restore(opened)
+            self.long_hold(key)
+            self.assertEqual(self.sim.fram_bytes(), before)
+            self.assertEqual(self.live(), live)
+        self.sim.restore(opened)
+        self.chord("MULTI", "QMB")
+        self.assert_ram(0xFF9050, b"\x02")
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.assertEqual(self.live(), live)
+        self.turn_multi(-1)
+        self.long_hold("MULTI")
+        self.assert_sub_line("SAVED  P4:USR", board="panel")
+        self.assert_fram(SLOT + 3 * 212, b"\xa2")
+        self.assert_fram(SLOT, before[SLOT : SLOT + 3 * 212])
+
+    def test_held_open_on_saved_slot_cannot_load_or_overwrite(self):
+        self.save()
+        self.assertEqual(self.cat("PC037;"), "")
+        self.assert_cat("PC;", "PC037;")
+        self.tap("F")  # last real page
+        self.tap("F")  # MODS
+        before = self.sim.fram_bytes()
+        live = self.live()
+        self.long_hold("MULTI", hold_ms=1800)
+        self.assertEqual(self.panel_ram(0xFF2A1C, 16), b"PROFILE 1: SAVED")
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.assertEqual(self.live(), live)
+
+    def test_old_chord_no_longer_opens_picker(self):
+        self.chord("F", "QMB")
+        self.assert_ram(0xFF9050, b"\0")
+        self.assert_ram(0xFF901A, b"\0")
+        self.assertNotIn("P1:SSB", self.sub_line(board="panel") or "")
+        observed = self.lcd(), self.sim.fram_bytes()
+        self.sim.restore(self._session.boot_snapshot(self.patches[:-1])[0])
+        self.chord("F", "QMB")
+        self.assertEqual((self.lcd(), self.sim.fram_bytes()), observed)
+
+    def test_timeout_and_restart_discard_selection(self):
+        self.open_profiles()
+        before = self.sim.fram_bytes()
+        self.turn_multi(1)
+        self.advance(6500)
+        self.assert_on_operating_screen()
+        self.assert_ram(0xFF9050, b"\0")
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.open_profiles()
+        self.power_cycle()
+        self.open_profiles()
+        self.assertEqual(self.panel_ram(0xFF2A1C, 16), b"PROFILE 1: EMPTY")
 
     def save(self):
-        self.chord("F", "QMB")
+        self.open_profiles()
         self.long_hold("MULTI")
         # MAIN rebuilds its scratch payload while PANEL displays the last frame.
         self.assert_sub_line("SAVED  P1:SSB", board="panel")
@@ -21,7 +108,7 @@ class ProfilesAcceptanceTests(RadioTestCase):
         self.assertEqual(slot[210:], crc_hqx(slot[:210], 0xFFFF).to_bytes(2, "big"))
 
     def recall(self):
-        self.chord("F", "QMB")
+        self.open_profiles()
         self.tap("MULTI")
         self.assert_sub_line("LOADED P1:SSB", board="panel")
 
@@ -37,11 +124,13 @@ class ProfilesAcceptanceTests(RadioTestCase):
         self.overwrite(0, slot)
 
     def test_save_load_persistence_and_protected_menus(self):
-        self.cat("MD02;PC037;KS025;MS3;")
+        # Pace writes across mode changes, as in the recommended pack test.
+        for command in ("MD02;", "PC037;", "KS025;", "MS3;"):
+            self.assertEqual(self.cat(command, wait_ms=150), "", command)
         self.save()
         self.power_cycle()
-        self.cat("MD01;")
-        self.cat("PC050;KS031;MS0;")
+        for command in ("MD01;", "PC050;", "KS031;", "MS0;"):
+            self.assertEqual(self.cat(command, wait_ms=150), "", command)
         self.assertEqual(self.cat("MD0;PC;KS;MS;"), "MD01;PC050;KS031;MS0;")
         live = self.ram(0xFF8D66, 200)
         # Make every saved protected byte differ, without changing live calibration.
@@ -81,8 +170,8 @@ class ProfilesAcceptanceTests(RadioTestCase):
     def test_recheck_slot_after_picker_opens(self):
         self.save()
         self.cat("PC037;KS025;")
-        self.chord("F", "QMB")
-        self.assert_sub_line("LD/SV", contains=True, board="panel")
+        self.open_profiles()
+        self.assertEqual(self.panel_ram(0xFF2A1C, 16), b"PROFILE 1: SAVED")
         opened = self.sim.snapshot()
         slot = self.fram(SLOT, 212)
         for case, offset in (
@@ -122,14 +211,14 @@ class ProfilesAcceptanceTests(RadioTestCase):
     def test_ptt_edge_during_multi_hold_and_release(self):
         self.save()
         self.cat("PC037;")
-        self.chord("F", "QMB")
+        self.open_profiles()
         self.press("MULTI", settle_ms=100)
         pressed = self.sim.snapshot()
         for save, delay in ((False, 30), (True, 925)):
             with self.subTest(save=save):
                 self.sim.restore(pressed)
                 self.advance(delay)
-                self.assert_ram(0xFF901A, b"\x01")  # picker still active
+                self.assert_ram(0xFF9050, b"\x03")  # fresh MULTI still held
                 before = self.sim.fram_bytes()
                 live = self.live()
                 self.sim.set_ptt(mic=True)
@@ -187,7 +276,7 @@ class ProfilesAcceptanceTests(RadioTestCase):
 
     def test_same_mode_load_requeues_dsp_parameters(self):
         self.save()
-        self.chord("F", "QMB")
+        self.open_profiles()
         start = len(self.sim.dsp_log(512))
         self.tap("MULTI", settle_ms=500)
         ops = {cmd.op for cmd in self.sim.dsp_log(512)[start:]}

@@ -1,6 +1,6 @@
 name = "FT-891 F-LIST Function Pages"
-version = "0.1.0"
-note = "Optional MAIN-only MODS grid at F-LIST wrap. No entries without subscribers; simulator fixtures only. Requires key-bus 1.1."
+version = "0.2.0"
+note = "Optional MAIN-only MODS grid at F-LIST wrap with selectable tool subpages. Hidden without subscribers. Requires key-bus 1.1."
 requires = ["key-bus", "lifecycle-bus"]
 
 [testing]
@@ -12,8 +12,8 @@ slot = 2
 
 [[allocations.main_ram]]
 start = 0xff9050
-end = 0xff9053
-note = "Grid active, remembered cursor, installed tool count. No workspace lease."
+end = 0xff9054
+note = "Grid state, remembered cursor, installed tool count and child timeout. No workspace lease."
 
 [[allocations.main_slots]]
 start = 0x49000
@@ -27,7 +27,7 @@ release = "01-10"
 address = 0x49020
 sources = ["entry.s"]
 over = "erased"
-size = 593
+size = 845
 
 [[target.main.hook]]
 address = 0x004ee4
@@ -58,6 +58,7 @@ over = "erased"
 fp_active = 0xff9050
 fp_cursor = 0xff9051
 fp_count = 0xff9052
+fp_timer = 0xff9053
 fp_tools = 0x49000
 key_bus_api = 0x41dfc
 stock_page = 0xff8cf1

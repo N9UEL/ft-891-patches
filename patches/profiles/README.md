@@ -1,31 +1,32 @@
 # Operating Profiles / Mode Presets (`profiles`)
 
-Adds **four on-radio user-recordable operating profiles** (**`P1:SSB`**, **`P2:CW`**, **`P3:FT8`**, **`P4:USR`**) so you can switch between SSB voice, CW, and FT8/digital setups in seconds — restoring your TX power, mic/data audio routing, PTT select, TX EQ, keyer/break-in settings, operating mode, `PROC`/`MEQ`/`VOX`/`KYR`, and TX meter selection together without hunting through a dozen menus.
+Use **F → MODS → PROFL** to switch between four user-recorded setups without
+changing a dozen menus. Profiles requires [Function Pages](../function-pages/README.md).
+There is no separate F-LIST page to skip and no **F + QMB** shortcut.
 
-![FT-891 160x48 LCD mockup showing [F]+[QMB] profile picker, long-hold MULTI saving P3:FT8, and short-tap MULTI loading P2:CW](../../docs/mockups/profiles.png)
+![RadioSim LCD showing the four stock cells with CW highlighted and PROFILE 2: SAVED above them](../../docs/mockups/profiles.png)
 
-*(Mockup highlights the Page 4 profile bar and changed mode badge in red for clarity; everything renders monochrome black on the actual 160×48 LCD.)*
-
-> **Status:** Simulator-tested (`cpu`); **not yet bench-tested on a physical FT-891**. See [`bench-card.md`](bench-card.md) before relying on it on hardware.
+*Stock PANEL layout 9 in RadioSim, enlarged and tinted for readability.
+Simulator-tested only. See the [verification checklist](bench-card.md).*
 
 ## How to use it
 
-Unsaved and version 1 slots appear **empty**. Save each profile again after upgrading.
+1. Tap **F** through the function lists to **MODS**. Highlight **PROFL** and
+   push **MULTI**. Release it. Even a long opening push only opens the picker.
+2. Turn **MULTI** in either direction through **SSB**, **CW**, **FT8**, **USR**.
+   All four slots are visible. The heading shows the highlighted slot's number
+   and whether it has a saved record. These names are labels, not mode restrictions.
+3. Use a **new** press:
+   - **Tap MULTI** to load. An empty or damaged slot shows **EMPTY** and
+     changes nothing.
+   - **Hold MULTI** for about a second to save the current setup, replacing
+     that slot. A beep and **SAVED** confirm the write.
+   - **Tap F** to go back to **PROFL** on MODS. **Hold F** to exit F-LIST.
 
-### Saving a profile (configure your radio once per operating style)
-
-1. Set up your FT-891 the way you like it — for example, for **FT8**: switch to `DATA-U`, set `16-03 HF PWR` = 30 W, `08-01 DATA MODE` = `OTHERS`, `08-03`/`08-04` = `1500 Hz`, `08-09 DATA IN` = `REAR`, `08-12 DATA BFO` = `USB`, `PROC` OFF, `VOX` OFF, and `MTR` = `ALC`.
-2. From the normal receive screen, press **`[F]` + `[QMB]`**. Page 4 opens the profile picker (`P1:SSB   EMPTY`) without changing anything on the radio yet.
-3. Turn **`MULTI`** to pick **`P3:FT8`**.
-4. **Long-hold `MULTI` (~1 second)** until the confirmation beep plays and Page 4 flashes **`SAVED  P3:FT8`**.
-5. Repeat for **`P1:SSB`**, **`P2:CW`**, and **`P4:USR`** (e.g., QRP/POTA or Winlink).
-
-### Recalling a profile
-
-1. Press **`[F]` + `[QMB]`** on the normal receive screen.
-2. Turn **`MULTI`** to highlight the slot you want (populated slots show **`LD/SV`**; unsaved slots show **`EMPTY`**).
-3. **Short-tap `MULTI`** — plays the confirmation beep, applies the saved profile live, and flashes **`LOADED P2:CW`**. (Tapping an `EMPTY` slot flashes `EMPTY` and leaves the radio unchanged.)
-4. To back out without making changes, tap **`[F]`** or **`[QMB]`**, key PTT, or wait ~6 seconds for the picker to close automatically.
+Load and save return to the operating screen with a brief status message.
+The picker also closes after about six seconds of inactivity or on loss of RX.
+It remembers the highlighted slot until restart. Opening and browsing the
+picker do not write settings. Existing version 2 records need no conversion.
 
 ### What is saved vs. kept global
 
@@ -40,7 +41,7 @@ Unsaved and version 1 slots appear **empty**. Save each profile again after upgr
 ## Stacking & compatibility
 
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch).
-- **Requires:** [`key-bus`](../key-bus/README.md) (v0.3 with `modal_key` support).
+- **Requires:** [`function-pages`](../function-pages/README.md) 0.2 or newer, which requires [`key-bus`](../key-bus/README.md) 1.1 and [`lifecycle-bus`](../lifecycle-bus/README.md). No scratch lease.
 - **Conflicts:** None.
 - **Stacks cleanly with:** [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 
@@ -69,12 +70,12 @@ Version 1 slots have no checksum and appear empty. Recreate them from known-good
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
-| `key-bus` pointer slots | `f_chord[6]` (`0x40218`) + `modal_key[0]` (`0x402A0`) — 2 × 4 B | Zero conflict with `menu-favorites`, `softkey-pages`, or `idle-multi`. |
-| MAIN flash hooks | `0x00B52C` (`jsr` `multi_knob_handler` in `display_task`), `0x022F80` (`jsr` `status_overlay_builder` in `panel_build_operating_payload`) — 2 × 4 B | Clear of `idle-multi` (`0x00B98C`, `0x022F6C`), `dual-tx-meter` (`0x022F94`), and `voltmeter` (`0x022280`). |
-| MAIN flash cave | `0x41E00`–`0x4247B` (1660 B) | High erased arena. |
-| MAIN scratch RAM | `0xFF9018`–`0xFF901E` (7 B) | 2 B RAM magic, 4 B picker state, 1 B tag scratch. Save and load also stage 212 B on the stack. |
+| MODS tool | Slot 3 at `0x4900C` (4 B) | Function Pages owns key phases, rotation, timeout and grid display. |
+| MAIN flash hook | `0x022F80` (4 B) | Operating-screen feedback only. |
+| MAIN flash cave | `0x41E00`–`0x42403` (1540 B) | Includes the four-cell grid template. |
+| MAIN scratch RAM | `0xFF9018`–`0xFF901E` (7 B) | 2 B RAM magic, 4 B cursor and feedback state, 1 B tag scratch. Save and load also stage 212 B on the stack. |
 | External SPI FRAM | `0x5810`–`0x5B5F` (848 B) | 4 × 212 B user-recorded slots. |
 
 ### Build & verify
 
-After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-cpu-simulator), run `mise -E h8 run verify-all profiles` from the repo root. See [private builds](../../CONTRIBUTING.md#build-one-patch) and [the bench card](bench-card.md).
+After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-cpu-simulator), run `mise -E h8 run verify-all function-pages profiles` from the repo root. See [private builds](../../CONTRIBUTING.md#build-one-patch) and [the bench card](bench-card.md).

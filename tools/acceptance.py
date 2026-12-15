@@ -952,6 +952,20 @@ class RadioTestCase(unittest.TestCase):
             self.sim.key_up(key)
             self.sim.step_ms(80)
 
+    def open_profiles(self) -> None:
+        """Enter PROFL in stacks where it is the only MODS subscriber."""
+        self.assert_on_operating_screen()
+        # F-LIST reopens the last real page, which may vary after a restart.
+        for _ in range(7):
+            self.tap("F", settle_ms=180)
+            if self.panel_ram(0xFF2A1C, 4) == b"MODS":
+                break
+        self.assertEqual(
+            self.panel_ram(0xFF2A19, 25), b"\0\x05\0" + b"MODS".ljust(16) + b"\x05PROFL"
+        )
+        self.tap("MULTI")
+        self.assertEqual(self.panel_ram(0xFF2A1A, 10), b"\x09\0PROFILE ")
+
     def turn_multi(
         self, steps: int, *, step_ms: int = 50, settle_ms: int = 200
     ) -> None:

@@ -1,6 +1,6 @@
-"""Full 13-mod Recommended Pack integration acceptance tests.
+"""Full 15-mod Recommended Pack integration acceptance tests.
 
-Stacks all 10 local rwjblue/ft-891-patches mods together with 3 upstream
+Stacks all 12 local rwjblue/ft-891-patches mods together with 3 upstream
 pinned rwjblue/891flash mods (voltmeter, bandupdown, quickdial_fine)
 and verifies they compose with zero byte collisions, pass strict WDT
 watchdog timing guards, and coexist cleanly on the same booted virtual FT-891.
@@ -20,6 +20,8 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         "dual-tx-meter",
         "band-filters",
         "data-wide-default",
+        "lifecycle-bus",
+        "function-pages",
         "profiles",
         "quick-tune",
         "atas-tune",
@@ -62,12 +64,12 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
     def test_profile_round_trip_with_idle_multi_and_band_filters(self):
         self.set_cat("MD02;", "PC037;", "KS025;")
         self.assert_profile("MD02;", "PC037;", "KS025;")
-        self.chord("F", "QMB")
+        self.open_profiles()
         self.long_hold("MULTI")
         self.assert_sub_line("SAVED  P1:SSB", board="panel")
         self.set_cat("PC050;", "KS031;", "MD01;")
         self.assert_profile("MD01;", "PC050;", "KS031;")
-        self.chord("F", "QMB")
+        self.open_profiles()
         self.tap("MULTI")
         self.assert_sub_line("LOADED P1:SSB", board="panel")
         self.assert_profile("MD02;", "PC037;", "KS025;")
@@ -129,10 +131,10 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         self.ptt(False, settle_ms=350)
         self.assert_dual_tx_meter("NONE", min_bar=0, max_bar=0)
 
-        # 6. Open Operating Profiles ([F] + [QMB]), verify P1:SSB picker, and cancel cleanly
-        self.chord("F", "QMB")
-        self.assert_sub_line("P1:SSB", contains=True)
-        self.tap("QMB")
+        # 6. Open the four-slot picker through MODS and cancel cleanly.
+        self.open_profiles()
+        self.assertEqual(self.panel_ram(0xFF2A1C, 16), b"PROFILE 1: EMPTY")
+        self.long_hold("F")
         self.assert_on_operating_screen()
 
         # 7. Switch to CW with break-in and verify live CW paddle keying (IO_PORT2 bit 3)

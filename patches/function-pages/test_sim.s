@@ -8,10 +8,10 @@ fp_tools: .long -1, tool, 0, 0x40001, 0x60000, tool
 key_bus_api: .long 0
 held_keys: .long 0
 tool:
-	cmp.b #1, r0l
-	bne .Ldraw
-	mov.b #1, r0l
+	cmp.b #0, r0l
+	beq .Ldraw
 	mov.b r0l, @picked:24
+	mov.w #0x5047, r0
 	rts
 .Ldraw:
 	mov.b #5, r0l
@@ -20,6 +20,8 @@ tool:
 fp_active: .byte 0
 fp_cursor: .byte 0
 fp_count: .byte 0
+	.global fp_timer
+fp_timer: .byte 0
 popup: .byte 0x80
 key_flags: .byte 0
 radio_mode: .byte 0
@@ -67,6 +69,37 @@ _main:
 	jsr @_fp_key
 	check picked, 1
 	check key_flags, 1
+	check fp_active, 2
+	check fp_timer, 120
+	; Opening hold, repeat and release are not child actions.
+	mov.w #0x0200, r0
+	jsr @_fp_key
+	mov.w #0x0400, r0
+	jsr @_fp_key
+	mov.w #0x0100, r0
+	jsr @_fp_key
+	mov.w #0x0500, r0
+	jsr @_fp_key
+	check picked, 1
+	check fp_active, 2
+	; A fresh press arms the action. Another key disarms it.
+	mov.b #1, r0l
+	mov.b r0l, @held_keys:24
+	sub.w r0, r0
+	jsr @_fp_key
+	check fp_active, 3
+	mov.w #0x0306, r0
+	jsr @_fp_key
+	mov.w #0x0100, r0
+	jsr @_fp_key
+	check fp_active, 2
+	check picked, 1
+	; Short F backs up one level without losing the tool cursor.
+	mov.w #0x0101, r0
+	jsr @_fp_key
+	check fp_active, 1
+	check fp_cursor, 1
+	check popup, 0x80
 	sub.b r0l, r0l
 	mov.b r0l, @key_flags:24
 	mov.b #2, r0l
