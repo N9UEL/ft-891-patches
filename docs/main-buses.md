@@ -65,6 +65,46 @@ a payload count or an every-pass check.
 | [dual-tx-meter](../patches/dual-tx-meter/patch.toml) | Keep paired per-frame render hooks. | Wire fields, not a persistent buffer. |
 | [panel-relay](../patches/panel-relay/entry.s) | Exclude terminal update loop and preserve watchdog service. | Separate 516-byte update stack. |
 
+## SWR Sweep stop experiment
+
+[SWEEP](https://github.com/rwjblue/ft-891-patches/issues/101) can use
+Lifecycle for session cleanup, **not** as an independent carrier deadline.
+The [RadioSim tests](../tests/acceptance/test_swr_stop.py) observe MAIN
+01-10 and PANEL 01-01 with Quick Tune 2.0 as the existing carrier owner.
+They don't change the sequencer, watchdog firmware or power hooks. There
+is no transmitting SWEEP patch in this experiment.
+
+- **Normal loop:** a [slot 4 observer](../tests/acceptance/swr-stop/observer.s)
+  requests cancellation once it sees the modeled carrier gate high. Both
+  CANCEL and CLEANUP arrive. Quick Tune isn't a subscriber. Its request
+  and the gate are still active 20 ms later, before the test taps CLAR.
+- **Late loop:** delay the observer's return by 120 simulated base ticks.
+  At each 1 ms sample for 105 ms the request is pending and the gate is
+  high. PANEL continues servicing its watchdog. MAIN's watchdog is armed
+  with stock timing, receives no kicks in that interval and doesn't expire.
+  This exceeds the proposed 100 ms point limit even if a future subscriber
+  could stop instantly on CANCEL. The same test runs with all twelve
+  requested companions and the shared providers.
+- **Competing source:** the [Quick Tune overlap test](../patches/quick-tune/test_acceptance.py)
+  separately shows why even withdrawing a carrier request is insufficient:
+  held mic PTT or CW can keep the gate high. Don't restore or advance the
+  frequency on a cancel notification, a cleared request or a lease expiry.
+- **Power floor:** all 18 stock power-limit pairs have a 5 W minimum.
+  In CW on HF and 50 MHz, stock CAT rejects 1 W and 4 W and leaves the
+  previous 10 W setting intact. It accepts 5 W. This is a setting, not a
+  measured peak. Don't synthesize a lower setting by changing calibration.
+
+Run the [acceptance suite](../CONTRIBUTING.md#dual-mcu-acceptance-tests-running-locally-requires-your-own-stock-firmware)
+with filters `test_swr_stop quick-tune` and the pinned 891flash inputs.
+The observer exists only in the in-memory test image. The I/O shadow is
+neither an RF measurement nor a continuous trace between samples.
+
+Before acquisition, prove a stop independent of foreground progress, an
+exclusive carrier owner that prevents rekey until release, and actual RF
+cessation before any frequency change. The stock gate is evaluated from
+both the sequencer and the mode-change timer path. Keep the factory checks
+in both. No physical tests or hardware qualification are implied.
+
 ## Migration gates
 
 1. Compare soft-key hint 220→219, display window, assignment, second tap,

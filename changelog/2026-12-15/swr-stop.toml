@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check the stock 5 W CW setting floor in RadioSim and show why foreground cancellation cannot enforce a 100 ms SWR Sweep carrier limit. SWEEP still replays synthetic samples only."

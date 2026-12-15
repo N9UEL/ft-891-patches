@@ -1,0 +1,34 @@
+name = "SWEEP stop feasibility probe (RadioSim only)"
+version = "0.1.0"
+note = "In-memory lifecycle observer. No carrier, gate, watchdog or frequency writes."
+requires = ["lifecycle-bus"]
+
+[lifecycle]
+abi = 1
+slot = 4
+
+[[allocations.main_ram]]
+start = 0xff905e
+end = 0xff905f
+note = "Test event sequence: idle, queued, CANCEL, CLEANUP."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x48a00
+sources = ["observer.s"]
+size = 94
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x48210
+symbol = "_observe"
+over = "erased"
+
+[target.main.symbols]
+phase = 0xff905e
+cancel = 0x48220
+phdr = 0xfffba4
+tick = 0xff23cb
+stall_ms = 0
