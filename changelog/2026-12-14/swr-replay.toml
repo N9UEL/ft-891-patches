@@ -1,4 +1,4 @@
 audience = "developer"
 section = "Added"
-summary = "Replay synthetic SWR traces on MAIN and PANEL through the shared MODS grid in RadioSim. Turn MULTI to inspect readings. Dismissal releases the workspace and interruptions discard the trace. There’s no radio entry point or transmission."
+summary = "Replay synthetic SWR traces on MAIN and PANEL through the shared MODS grid in RadioSim. Turn MULTI to inspect readings. The browser fixture shares Key Bus and can show SWEEP alongside PROFL. Dismissal releases the workspace and interruptions discard the trace. There’s no radio entry point or transmission."
 links = ["https://github.com/rwjblue/ft-891-patches/pull/110", "https://github.com/rwjblue/ft-891-patches/pull/114", "https://github.com/rwjblue/ft-891-patches/pull/115", "https://github.com/rwjblue/ft-891-patches/pull/116", "https://github.com/rwjblue/ft-891-patches/pull/119"]
