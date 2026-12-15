@@ -1,0 +1,48 @@
+name = "SWR replay session (RadioSim fixture)"
+version = "0.1.0"
+note = "In-memory test subscriber only. No radio or detector inputs."
+requires = ["function-pages", "lifecycle-bus", "scratch-bus"]
+
+[lifecycle]
+abi = 1
+slot = 3
+
+[workspace]
+abi = 1
+owner_id = 3
+size = 44
+
+[[allocations.main_ram]]
+start = 0xff9058
+end = 0xff905d
+note = "Private lease token and replay tick divider."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x49a00
+sources = ["session.s"]
+over = "erased"
+size = 345
+
+[[target.main.ptr]]
+address = 0x4820c
+symbol = "_session_event"
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x49000
+symbol = "_sweep"
+over = "erased"
+
+[target.main.symbols]
+lease = 0xff9058
+divider = 0xff905c
+popup = 0xff2031
+held_keys = 0xff2410
+wait_flags = 0xff2011
+acquire = 0x48400
+inspect = 0x48404
+finish = 0x48408
+confirm = 0x4840c

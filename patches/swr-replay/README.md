@@ -14,6 +14,14 @@ and legend are not part of the 160 × 48 screen. The sample grid is fixed:
 41 points from 14.050 to 14.250 MHz, 5 kHz apart. This is **not** a proposed
 transmit range. The values say nothing about resonance or antenna efficiency.
 
+The [RadioSim test subscriber](../../tests/acceptance/swr-session/session.s)
+exercises the MAIN half separately. Select SWEEP in MODS to lease 44 bytes
+and replay one fixed point every eight lifecycle ticks. MULTI again or
+leaving the grid discards the record; results expire after 800 ticks from
+start, even if complete. A busy workspace refuses the request. This test
+runs only in memory (acceptance filter `test_swr_session`); it doesn’t
+connect the record to PANEL yet.
+
 ## Direct-call contract
 
 [render.s](render.s) takes two non-overlapping buffers. ER0 points to a

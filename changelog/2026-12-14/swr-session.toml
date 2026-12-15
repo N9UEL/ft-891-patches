@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Test starting, cancelling and expiring a synthetic SWR replay from MODS in RadioSim. No radio entry point."
+mods = []
