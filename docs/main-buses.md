@@ -71,8 +71,9 @@ a payload count or an every-pass check.
 Lifecycle for session cleanup, **not** as an independent carrier deadline.
 The [RadioSim tests](../tests/acceptance/test_swr_stop.py) observe MAIN
 01-10 and PANEL 01-01 with Quick Tune 2.0 as the existing carrier owner.
-They don't change the sequencer, watchdog firmware or power hooks. There
-is no transmitting SWEEP patch in this experiment.
+The baseline doesn't change the sequencer, watchdog firmware or power
+hooks. The separate interrupt experiment below injects a one-shot stop.
+Neither contains a transmitting SWEEP patch.
 
 - **Normal loop:** a [slot 4 observer](../tests/acceptance/swr-stop/observer.s)
   requests cancellation once it sees the modeled carrier gate high. Both
@@ -104,6 +105,35 @@ exclusive carrier owner that prevents rekey until release, and actual RF
 cessation before any frequency change. The stock gate is evaluated from
 both the sequencer and the mode-change timer path. Keep the factory checks
 in both. No physical tests or hardware qualification are implied.
+
+### TX bus: can an interrupt stop a stalled owner?
+
+The [test-only wrapper](../tests/acceptance/tx-bus/interrupt.s) runs before
+stock TGI0A (vector 88) in an in-memory RadioSim image. It counts interrupts
+from the observer entering its 120-tick stall, **not** from key-up. At tick
+75 it withdraws Quick Tune's request if still active, leaving the power lock
+set. The trigger gives us time to observe the result before MAIN resumes.
+It isn't a proposed RF deadline.
+
+| Intervention | Next 30 one-ms samples during stall | Once foreground resumes |
+| --- | --- | --- |
+| Withdraw request | Gate still high | Returns to RX without another source |
+| Also clear the modeled gate once | Gate low | Returns to RX without another source |
+| Same clear with mic PTT held across it | Gate low | Gate high again with Quick Tune's request still off |
+
+The one-shot tests also run with the twelve companions **and** ATAS Tune
+installed. In a separate control with only stock mic PTT requesting TX,
+the interrupt leaves the gate high. ATAS isn't driving the motor here.
+The [tests](../tests/acceptance/test_swr_stop.py) check the original vector,
+watchdog progress, power lock and recovery. No normal patch takes this vector.
+
+**Decision:** don't move Quick Tune's hooks yet. The interrupt runs during
+this particular stall, but isn't independent of the CPU or interrupt mask.
+A single clear doesn't prevent rekey. A TX bus must keep ownership through
+teardown and distinguish abort, inhibit and confirmed RX. Before allowing
+SWEEP to change frequency, test a latched inhibit against both stock gate
+paths, including an interrupt between a decision and a write. Require release
+and a fresh start. Leave unrelated PTT and stock ATAS sequencing alone.
 
 ## Migration gates
 

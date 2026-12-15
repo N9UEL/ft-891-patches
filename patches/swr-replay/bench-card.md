@@ -37,8 +37,9 @@ From the checkout root, run `mise -E h8 run verify-all swr-replay`.
   replay in a radio image or build code.
 
 For the separate [carrier stop and power floor experiment](../../docs/main-buses.md#swr-sweep-stop-experiment),
-run the `test_swr_stop` filter with the pinned community patches. It observes
-Quick Tune, not a transmitting version of SWEEP. Never install the test probe.
+run the `test_swr_stop` filter with the pinned community patches. It uses
+Quick Tune, not a transmitting version of SWEEP. The interrupt cases inject
+a one-shot stop in memory and check for rekey. Never install the test probe.
 
 The fault is a software cancellation request. The link test withholds
 acknowledgements, not power or the forward display path. Neither models a

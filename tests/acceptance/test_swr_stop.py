@@ -9,7 +9,9 @@ from tools.check_allocations import validate_allocations
 from tools.patchbuild import ROOT, binutils_dir, link_target, read_spec
 
 FIXTURE = Path(__file__).with_name("swr-stop") / "fixture.toml"
+INTERRUPT = Path(__file__).with_name("tx-bus") / "fixture.toml"
 PHASE = 0xFF905E
+ELAPSED = 0xFF905F
 PHDR = 0xFFFBA4
 QT_ACTIVE = 0xFF9034
 
@@ -41,22 +43,40 @@ class StopProbe(RadioTestCase):
         "quick-tune",
     )
     stall_ms = 0
+    clear_gate = None  # No interrupt wrapper for baseline measurements.
 
     @classmethod
     def stack_snapshot(cls, session):
-        validate_allocations([*(ROOT / "patches").glob("*/patch.toml"), FIXTURE])
+        fixtures = {FIXTURE: {"stall_ms": cls.stall_ms}}
+        if cls.clear_gate is not None:
+            # Import the owners' actual symbols; don't allocate mirrors.
+            qt = read_spec(ROOT / "patches/quick-tune/patch.toml")
+            fixtures[INTERRUPT] = {
+                "clear_gate": int(cls.clear_gate),
+                "phase": read_spec(FIXTURE).targets["main"].symbols["phase"],
+                "qt_active": qt.targets["main"].symbols["qt_active"],
+            }
+        validate_allocations([*(ROOT / "patches").glob("*/patch.toml"), *fixtures])
         main, panel = session.build_stack(cls.patches, cls.upstream_patches)
         image, written = bytearray(main), bytearray(len(main))
-        spec = read_spec(FIXTURE)
-        target = spec.targets["main"]
-        target = replace(target, symbols={**target.symbols, "stall_ms": cls.stall_ms})
         with tempfile.TemporaryDirectory() as tmp:
-            for region in link_target(
-                target, spec.root, binutils_dir(), None, Path(tmp) / "probe"
-            ):
-                _apply_region_checked(
-                    image, written, region, board="main", owner="observer"
-                )
+            for path, symbols in fixtures.items():
+                spec = read_spec(path)
+                target = spec.targets["main"]
+                target = replace(target, symbols={**target.symbols, **symbols})
+                for region in link_target(
+                    target, spec.root, binutils_dir(), None, Path(tmp) / spec.root.name
+                ):
+                    if path == INTERRUPT and not region.erased:
+                        if region.address != 88 * 4:
+                            raise ValueError("expected only the TGI0A vector")
+                        region = replace(
+                            region,
+                            expect=target.symbols["stock_tick"].to_bytes(4, "big"),
+                        )
+                    _apply_region_checked(
+                        image, written, region, board="main", owner=spec.root.name
+                    )
         return session.snapshot_images(bytes(image), panel)[0]
 
     def start_probe(self):
@@ -112,6 +132,75 @@ class StalledForeground(StopProbe):
         self.check_cleanup()
 
 
+class InterruptStop(StopProbe):
+    stall_ms = 120
+    clear_gate = False
+
+    def interrupt_abort(self, *, ptt=False):
+        self.sim.set_wdt_timeout(main_ms=0, panel_ms=self._session.wdt_timeout_ms)
+        self.start_probe()
+        before = self.sim.status()
+        self.assertTrue(before.main_wdt_enabled)
+        self.assertLess(self.ram(ELAPSED)[0], 3)
+        if ptt:
+            self.sim.set_ptt(mic=True)
+        self.advance(70)
+        self.assert_ram(QT_ACTIVE, b"\x03")
+        self.assertTrue(self.sim.main_io_shadow(PHDR) & 4)
+        self.wait_until(lambda: self.ram(ELAPSED)[0] == 75, timeout_ms=10, poll_ms=1)
+        for _ in range(30):
+            self.assert_ram(PHASE, b"\x01")
+            self.assert_ram(QT_ACTIVE, b"\x02")  # withdrawn, power lock retained
+            self.assertEqual(
+                bool(self.sim.main_io_shadow(PHDR) & 4), not self.clear_gate
+            )
+            self.advance(1)
+        after = self.sim.status()
+        self.assertEqual(after.main_wdt_kicks, before.main_wdt_kicks)
+        self.assertEqual(after.main_wdt_overflows, 0)
+        self.assertGreater(after.panel_wdt_kicks, before.panel_wdt_kicks)
+        self.assertEqual(after.fram_write_count, before.fram_write_count)
+
+    def verify_rx(self):
+        self.release("MULTI", settle_ms=500)
+        self.assert_ram(PHASE, b"\x03")
+        self.assert_ram(QT_ACTIVE, b"\0")
+        self.assertFalse(self.sim.main_io_shadow(PHDR) & 4)
+        self.assertFalse(self.dsp().tx_active)
+        self.assert_wdt_healthy()
+
+    def test_abort_during_stall(self):
+        self.interrupt_abort()
+        self.verify_rx()
+
+
+class OneShotClear(InterruptStop):
+    clear_gate = True
+
+    def test_no_mod_request_leaves_stock_ptt_alone(self):
+        self.sim.set_wdt_timeout(main_ms=0, panel_ms=self._session.wdt_timeout_ms)
+        self.cat("FA014200000;MD02;")
+        self.sim.set_ptt(mic=True)
+        self.wait_until(lambda: self.ram(ELAPSED)[0] == 75, timeout_ms=300, poll_ms=1)
+        self.assert_ram(PHASE, b"\x01")
+        self.assert_ram(QT_ACTIVE, b"\0")
+        self.assertTrue(self.sim.main_io_shadow(PHDR) & 4)
+        self.ptt(False, settle_ms=500)
+        self.assertFalse(self.sim.main_io_shadow(PHDR) & 4)
+        self.assertFalse(self.dsp().tx_active)
+        self.assert_wdt_healthy()
+
+    def test_held_ptt_rekeys_after_one_shot_clear(self):
+        self.interrupt_abort(ptt=True)
+        self.wait_until(
+            lambda: self.sim.main_io_shadow(PHDR) & 4, timeout_ms=150, poll_ms=1
+        )
+        self.assert_ram(QT_ACTIVE, b"\x02")
+        self.assert_ram(PHASE, b"\x03")
+        self.sim.set_ptt()
+        self.verify_rx()
+
+
 class StackedStop(StalledForeground):
     upstream_patches = UPSTREAM_RECOMMENDED
     patches = (
@@ -124,3 +213,8 @@ class StackedStop(StalledForeground):
         "profiles",
         "data-wide-default",
     )
+
+
+class StackedClear(OneShotClear):
+    upstream_patches = UPSTREAM_RECOMMENDED
+    patches = (*StackedStop.patches, "atas-tune")

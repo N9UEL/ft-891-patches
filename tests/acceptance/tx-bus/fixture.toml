@@ -1,0 +1,29 @@
+name = "TX bus interrupt experiment (RadioSim only)"
+version = "0.1.0"
+note = "Test-only one-shot abort during a stalled foreground pass. Not an independent hardware watchdog."
+requires = ["swr-stop", "quick-tune"]
+
+[[allocations.main_ram]]
+start = 0xff905f
+end = 0xff9060
+note = "Interrupt count since foreground stall began. Saturates at the abort tick."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x48800
+sources = ["interrupt.s"]
+size = 78
+over = "erased"
+
+# TGI0A vector 88. The test verifies the original target before replacement.
+[[target.main.ptr]]
+address = 0x160
+symbol = "_tick"
+
+[target.main.symbols]
+stock_tick = 0x2c77c
+elapsed = 0xff905f
+phdr = 0xfffba4
+clear_gate = 0
