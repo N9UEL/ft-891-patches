@@ -1,9 +1,11 @@
-# SWR replay · wide trace
+# SWR plot display · PANEL
 
-**Simulator prototype for [#101](https://github.com/rwjblue/ft-891-patches/issues/101).**
-The catalog patch is still an unhooked PANEL routine. Only the dual-MCU
-test image connects it to MAIN and the simulated LCD. No live readings,
-tuning, transmission, accessory control, saved settings or install procedure.
+Shared by [Manual SWR Plot](../swr-plot/README.md) and the synthetic
+[SWEEP preview](https://github.com/rwjblue/ft-891-patches/issues/101).
+The renderer contains no samples. Layout 10 delegates to stock unless
+MAIN sends a tagged grid. PLT1 takes the lower edge in whole kHz from
+bytes 63–64 and labels recorded points MAN and LOW. Only the simulator
+fixture sends SIM1, with its fixed example below.
 
 ![Synthetic 200 kHz sweep: indicated minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz](../../docs/mockups/swr-replay.png)
 
@@ -25,7 +27,7 @@ one read-only child in Function Pages. The provider routes turns and
 notifies SWEEP on dismissal. No private key hooks or slot reordering.
 On DRAW_PAGE the fixture sets the header to SIM1 and copies the record to offsets
 65–108 of the 109-byte function grid. Layout 10 uses only three cells. The
-[PANEL fixture](../../tests/acceptance/swr-session/display.s) replaces just
+[PANEL routine](render.s) replaces just
 that layout call for tagged grids, before stock flush. MAIN leaves the
 normal MODS grid intact if an overlay needs the screen. On a lifecycle
 fault, lease expiry, loss of PANEL ready or an observed link retry, MAIN
@@ -57,12 +59,9 @@ the middle label. Ratios come from the record, not rounded pixel heights.
 
 ## Budget and limits
 
-- PANEL 01-01: 1,468 bytes at [0x10200, 0x107bc), including original glyphs
-  and scales. No hook, MAIN code, allocated scratch RAM or FRAM. The deepest
-  call uses 40 stack bytes plus the caller's 4-byte return address, excluding
-  interrupts. The caller provides the 44-byte record and display buffer.
-- The simulator reuses the function frame, not stock scope data. The PANEL
-  test hook is not in the patch manifest.
+- PANEL 01-01: 1,680 bytes at [0x10200, 0x10890), including glyphs and
+  scales. One layout hook at 0x28F0. No MAIN code, private RAM or FRAM.
+  The caller supplies the complete grid and display buffer.
 - There is no RF timing or power setting here. A numerical SWR meter update
   does not prove a fresh, settled measurement at a particular frequency.
   See the [meter study](https://github.com/rwjblue/ft-891-firmware-study/blob/8af62dd2208a4d6f9a85734a7be5b0ed7373dd40/docs/studies/tx-meters.md).

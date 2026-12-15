@@ -1,6 +1,7 @@
 # SWR replay · simulator only
 
-Do not flash this prototype. No hardware test or transmit step is defined.
+The synthetic session stays in RadioSim. The renderer is also shared by
+[Manual SWR Plot](../swr-plot/README.md). Neither starts TX.
 
 From the checkout root, run `mise -E h8 run verify-all swr-replay`.
 
@@ -15,7 +16,7 @@ From the checkout root, run `mise -E h8 run verify-all swr-replay`.
   [dual-MCU tests](test_acceptance.py) compare MAIN and PANEL images,
   boot, F-LIST navigation and restart against stock. At each checkpoint
   they check the LCD, FRAM contents and write count, TX LED and DSP TX state.
-  This verifies isolation, not invocation: stock has no hook to the renderer.
+  This checks stock fallback when no tagged grid is present.
 - Add the filter `test_swr_session` to run the interactive in-memory fixture.
   Check the progressing and completed PANEL record, LCD marker bytes,
   cursor motion, cancellation, dismissal and lease cleanup. Compare the
@@ -29,9 +30,9 @@ From the checkout root, run `mise -E h8 run verify-all swr-replay`.
 
 - `mise -E h8 exec -- python -m tools.sweep_fixture` emits the linked
   simulator module for the study site. It needs no stock image and emits
-  no patch JSON. Only the session and renderer are in the fixture. Check
+  no patch JSON. Only the synthetic MAIN session is in the fixture. Check
   that the site supplies Key Bus, Lifecycle Bus, Scratch Bus and Function
-  Pages once from its bundle. Test SWEEP alone and with the catalog
+  Pages and the PANEL renderer once from its bundle. Test SWEEP alone and with the catalog
   versions of Profiles and Quick Tune. Verify all selected entries appear
   once and F returns from the preview to MODS. Never include the synthetic
   replay in a radio image or build code.

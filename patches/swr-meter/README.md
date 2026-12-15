@@ -2,7 +2,7 @@
 
 This is a pure MAIN arithmetic helper for [SWR Sweep](https://github.com/rwjblue/ft-891-patches/issues/101).
 It has no stock caller. The ATAS and replay **host models** use the same
-[reference](swr_meter.h). Neither radio binary depends on this helper.
+[reference](swr_meter.h). [Manual SWR Plot](../swr-plot/README.md) calls the raw entry. ATAS firmware is unchanged.
 
 ## Calls
 
@@ -26,5 +26,6 @@ r0l is the floor and r0h the ceiling of 10 × (F + R) / (F − R).
 
 A caller must establish scale validity for the band, point identity, fresh
 paired conversions, settling and absence of foldback **before** qualification.
-No such producer ships here. See the [stock meter experiment](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/studies/tx-meters.md#when-a-zero-is-not-a-match)
+The passive plot filters stock detector indications, not calibrated
+acquisition results. It never makes TX decisions. See the [stock meter experiment](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/studies/tx-meters.md#when-a-zero-is-not-a-match)
 for why neither a displayed zero nor a stale RAM pair establishes a match.

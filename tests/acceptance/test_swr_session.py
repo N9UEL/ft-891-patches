@@ -81,7 +81,7 @@ class SessionStack(RadioTestCase):
 
     @classmethod
     def targets(cls, spec):
-        return spec.targets["main"], spec.targets["panel"]
+        return spec.targets["main"], None
 
     @classmethod
     def stack_snapshot(cls, session):
@@ -102,7 +102,8 @@ class SessionStack(RadioTestCase):
 
             main_target, panel_target = cls.targets(spec)
             add(main_target, spec.root, "SWEEP")
-            add(panel_target, spec.root, "display", "panel")
+            if panel_target is not None:
+                add(panel_target, spec.root, "display", "panel")
             if cls.busy:
                 # Reuse the scratch supervisor's slot 1 sentinel owner.
                 root = ROOT / "patches/scratch-bus"
@@ -191,14 +192,12 @@ class RunningSession(SessionStack):
 class LostAck(RunningSession):
     @classmethod
     def targets(cls, spec):
-        main, panel = super().targets(spec)
+        main, _ = super().targets(spec)
+        panel = read_spec(ROOT / "patches/swr-replay/patch.toml").targets["panel"]
         return main, replace(
             panel,
-            places=(*panel.places, Place(0x10900, ("drop-ack.s",), (), "erased", None)),
-            hooks=(
-                *panel.hooks,
-                Hook(0x9460, "jsr", "_drop_ack", bytes.fromhex("5e00967e")),
-            ),
+            places=(Place(0x10A00, ("drop-ack.s",), (), "erased", None),),
+            hooks=(Hook(0x9460, "jsr", "_drop_ack", bytes.fromhex("5e00967e")),),
         )
 
     def test_lost_ack_discards_unfinished_record(self):

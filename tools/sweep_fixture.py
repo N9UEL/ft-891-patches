@@ -16,34 +16,25 @@ def render():
     validate_allocations([*(ROOT / "patches").glob("*/patch.toml"), FIXTURE])
     fixture = read_spec(FIXTURE)
     bindir = binutils_dir()
-    # Only the simulator session and its unhooked PANEL renderer belong
-    # here. All shared code must come from the normal dependency resolver.
-    renderer = read_spec(ROOT / "patches/swr-replay/patch.toml")
-    shared = sorted(set(fixture.requires) - {"swr-replay"})
-    if "swr-replay" not in fixture.requires or renderer.requires:
-        raise ValueError("review SWEEP renderer dependencies")
-    regions = {"main": [], "panel": []}
-    specs = [renderer, fixture]
+    # Even the PANEL renderer is shared with the manual plot. Only the
+    # synthetic MAIN subscriber belongs in the browser-only fixture.
+    shared = sorted(fixture.requires)
+    if set(fixture.targets) != {"main"} or "swr-replay" not in shared:
+        raise ValueError("expected MAIN subscriber and shared PANEL renderer")
+    target = fixture.targets["main"]
+    if target.edits:
+        raise ValueError("only original linked code is allowed in the preview")
     with tempfile.TemporaryDirectory() as tmp:
-        for spec in specs:
-            for board, target in spec.targets.items():
-                if target.edits:
-                    raise ValueError(
-                        "only original linked code is allowed in the preview"
-                    )
-                work = Path(tmp) / f"{spec.root.name}-{board}"
-                regions[board].extend(
-                    link_target(target, spec.root, bindir, None, work)
-                )
-                if spec is fixture and board == "main":
-                    symbols = subprocess.check_output(
-                        [bindir / "h8300-elf-nm", "-P", work / "linked.elf"], text=True
-                    )
-                    (sample_address,) = [
-                        int(row.split()[2], 16)
-                        for row in symbols.splitlines()
-                        if row.startswith("samples ")
-                    ]
+        work = Path(tmp) / "main"
+        regions = {"main": link_target(target, fixture.root, bindir, None, work)}
+        symbols = subprocess.check_output(
+            [bindir / "h8300-elf-nm", "-P", work / "linked.elf"], text=True
+        )
+        (sample_address,) = [
+            int(row.split()[2], 16)
+            for row in symbols.splitlines()
+            if row.startswith("samples ")
+        ]
 
     # The browser replaces exactly the trailing sample table, never code.
     if not any(
@@ -56,11 +47,7 @@ def render():
     yield "// Simulator only. No vendor bytes, patch manifest or install path."
     yield f"export const requiredPatches = {json.dumps(shared)};"
     yield f"export const sampleAddress = {sample_address:#x};"
-    claims = {}
-    for spec in specs:
-        for bucket, spans in asdict(spec.allocations).items():
-            if spans:
-                claims.setdefault(bucket, []).extend(spans)
+    claims = {k: v for k, v in asdict(fixture.allocations).items() if v}
     yield f"export const sweepClaims = {json.dumps(claims)};"
     for board, parts in regions.items():
         yield f"export const {board}Code = ["

@@ -1,6 +1,12 @@
 ; Direct-call H8SX test. No part of this driver is placed in PANEL flash.
 	.h8300sx
+	.global grid, framebuffer, layout
+layout:
+	rts
 	.data
+	.byte 0
+grid: .space 109
+	.align 2
 record:
 	.byte 28,27,25,23,21,20,19,18,16,16,15,14,13,13,13,13,12,13,13,13,13
 	.byte 13,14,14,14,15,16,16,17,18,19,20,20,22,23,24,25,26,28,29,30
@@ -9,6 +15,7 @@ cursor:	.byte 30
 path:	.byte 1
 	.align 2
 before:	.word 0x55aa
+framebuffer:
 screen:	.space 960
 after:	.word 0xaa55
 
@@ -48,6 +55,32 @@ _main:
 	check 5, 68, 66		; 1.2
 	check 5, 121, 66	; 14.200
 	check 5, 152, 6		; 1.9
+
+	; A tagged manual grid spans a MHz boundary, not the replay base.
+	mov.b #10, r0l
+	mov.b r0l, @grid+1:24
+	mov.l #0x504c5431, er0
+	mov.l er0, @grid+3:24
+	mov.w #49900, r0
+	mov.w r0, @grid+63:24
+	mov.l #record, er0
+	mov.l #grid+65, er1
+	mov.b #11, r2l
+.Lcopy_grid:
+	mov.l @er0+, er3
+	mov.l er3, @er1
+	adds #4, er1
+	dec.b r2l
+	bne .Lcopy_grid
+	jsr @_swr_layout:24
+	check 0, 2, 128             ; inverted M in MAN
+	check 5, 0, 127             ; L in LOW
+	check 5, 22, 24             ; 49.980
+	check 5, 28, 6
+	check 5, 106, 79            ; 50.050
+	check 5, 112, 62
+	cmp.l er6, er7
+	bne .Lfail:16
 
 ; Inspect the left edge, then hide the cursor. Neither changes the minimum.
 	sub.b r0l, r0l

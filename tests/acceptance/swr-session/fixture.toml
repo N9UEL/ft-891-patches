@@ -49,24 +49,3 @@ acquire = 0x48400
 inspect = 0x48404
 finish = 0x48408
 confirm = 0x4840c
-
-[target.panel]
-release = "01-01"
-
-[[target.panel.place]]
-address = 0x10800
-sources = ["display.s"]
-over = "erased"
-size = 46
-
-[[target.panel.hook]]
-address = 0x28f0
-insn = "jsr"
-symbol = "_session_layout"
-expect = "5e002910"
-
-[target.panel.symbols]
-layout = 0x2910
-grid = 0xff2a19
-framebuffer = 0xff24f6
-render = 0x10200

@@ -68,15 +68,16 @@ in the client manifest, not as overlapping physical RAM allocations. The
   default from 500 to 3000 Hz without changing the 300 Hz narrow default.
 - [Dual TX meters](dual-tx-meter/README.md) puts two readings on the display
   when transmitting. It changes **both MAIN and PANEL**.
-- [SWR replay](swr-replay/README.md) draws a synthetic wide trace on PANEL
-  in CPU simulation only. It has no radio trigger or RF acquisition.
+- [Manual SWR Plot](swr-plot/README.md) records indicated SWR from your
+  own transmissions. Open **MODS → PLOT** to start or review the graph.
+  Requires MAIN and the [shared PANEL display](swr-replay/README.md).
 - [Build version](build-version/README.md) lets a builder identify a mod
   selection on MAIN. Keep the manifest; a short code isn't a backup.
 
 ## Transmit and antenna experiments
 
-- [SWR meter](swr-meter/README.md) checks synthetic detector pairs in the
-  CPU simulator. It has no radio entry point and doesn't request TX.
+- [SWR meter](swr-meter/README.md) checks detector pairs for Manual SWR
+  Plot. It has no stock entry point and doesn’t request TX.
 - [Quick Tune](quick-tune/README.md) replaces **F + A/B** with **MODS → QTUNE**.
   Pressing MULTI once requests a timed CW carrier immediately. There is no
   confirmation screen. Press MULTI again to cancel.
@@ -120,7 +121,8 @@ conflict is declared, not that every combination has been tested.
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
 | [`swr-meter`](swr-meter/patch.toml) · [test](swr-meter/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 104 | 0 | 0 | — | — |
-| [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.1.0` | Simulator tested | PANEL: 1468 | 0 | 0 | — | — |
+| [`swr-plot`](swr-plot/patch.toml) · [test](swr-plot/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 750 | 4 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay | — |
+| [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.2.0` | Simulator tested | PANEL: 1680 | 0 | 0 | — | — |
 | [`tx-bus`](tx-bus/patch.toml) · [test](tx-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 764 | 6 | 0 | — | — |
 
 ### MAIN bus consumers
@@ -129,6 +131,7 @@ conflict is declared, not that every combination has been tested.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [`function-pages`](function-pages/patch.toml) | 1 | 2 | — | — | — |
 | [`scratch-bus`](scratch-bus/patch.toml) | 1 | 0 | — | — | — |
+| [`swr-plot`](swr-plot/patch.toml) | 1 | 5 | 1 | 4 | 52 |
 
 ### Key bus consumers
 
@@ -142,5 +145,6 @@ Zero-based indexes in each [key table](key-bus/README.md).
 | [`menu-favorites`](menu-favorites/patch.toml) | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 0 | 2 | — |
 | [`quick-tune`](quick-tune/patch.toml) | — | — | — | — | — | — | 1 | — |
 | [`softkey-pages`](softkey-pages/patch.toml) | — | — | — | — | 4 | 1 | 3 | — |
+| [`swr-plot`](swr-plot/patch.toml) | — | — | — | — | — | — | — | — |
 
 <!-- catalog:end -->

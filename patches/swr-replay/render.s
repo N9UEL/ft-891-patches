@@ -1,8 +1,6 @@
-;	PANEL wide SWR replay. No hooks, stock symbols, I/O or static RAM.
-;	er0 = 960-byte page-major LCD destination, er1 = 44-byte replay record.
-;	Samples 0..40 (tenths, 10..99 valid), 41 = filled slots, 42 = cursor,
-;	43 = simulated path (1 bypass, 2 in line, otherwise unknown).
-;	Preserve er4..er6. Labels and geometry are for 14.050 + i * .005 MHz.
+; Shared PANEL renderer. Direct replay calls use the fixed synthetic grid.
+; Layout 10 also accepts a PLT1 grid with the lower edge in whole kHz.
+; er0 = LCD, er1 = 44-byte record, er4..er6 preserved.
 	.h8300sx
 	.text
 	.global _swr_render
@@ -14,10 +12,36 @@
 	bsr .Ltext:16
 	.endm
 
+	.global _swr_layout
+_swr_layout:
+	mov.b @grid+1:24, r0l
+	cmp.b #10, r0l
+	bne .Lstock
+	mov.l @grid+3:24, er0
+	cmp.l #0x53494d31, er0       ; SIM1
+	beq .Lsim_grid
+	cmp.l #0x504c5431, er0       ; PLT1
+	bne .Lstock
+	mov.w @grid+63:24, r2
+	cmp.w #1000, r2
+	blo .Lstock
+	cmp.w #56000, r2
+	bhi .Lstock
+	mov.l #framebuffer, er0
+	mov.l #grid+65, er1
+	bra .Lrender
+.Lstock:
+	jmp @layout:24
+.Lsim_grid:
+	mov.l #framebuffer, er0
+	mov.l #grid+65, er1
 _swr_render:
+	sub.w r2, r2
+.Lrender:
 	mov.l er4, @-er7
 	mov.l er5, @-er7
 	mov.l er6, @-er7
+	mov.w r2, @-er7            ; zero only for replay
 	mov.l er0, er6
 	mov.l er1, er5
 	sub.l er1, er1
@@ -27,7 +51,13 @@ _swr_render:
 	adds #4, er0
 	dec.w #1, r2
 	bne .Lclear
+	mov.w @er7, r0
+	beq .Lsim_header
+	label 2, .Lmanual
+	bra .Lheader
+.Lsim_header:
 	label 2, .Lsim
+.Lheader:
 	mov.l er6, er0
 	bsr .Linvert:16
 	label 25, .Lswr
@@ -236,7 +266,13 @@ _swr_render:
 	mov.b #36, r0h
 	mov.b #1, r1l
 	bsr .Ltriangle:16
+	mov.w @er7, r0
+	beq .Lsim_min
+	label 800, .Llow
+	bra .Lbest
+.Lsim_min:
 	label 800, .Lminimum
+.Lbest:
 	mov.b r3l, r0l
 	mov.l #822, er1
 	bsr .Lreading:16
@@ -254,6 +290,7 @@ _swr_render:
 	add.b #3, r0h
 	cmp.b #34, r0h
 	blo .Lcursor
+.Lcursor_label:
 	label 884, .Lcur
 	mov.l er6, er0
 	add.l #882, er0
@@ -264,7 +301,13 @@ _swr_render:
 	bra .Ldone
 .Lempty:
 	label 354, .Lnone
+	mov.w @er7, r0
+	beq .Ldone
+	mov.b @(42,er5), r4l
+	cmp.b #40, r4l
+	bls .Lcursor_label:16
 .Ldone:
+	adds #2, er7
 	mov.l @er7+, er6
 	mov.l @er7+, er5
 	mov.l @er7+, er4
@@ -324,7 +367,7 @@ _swr_render:
 	mov.l @er7+, er1
 	rts
 
-; Format the fixed-grid frequency and the exact indicated ratio, not a
+; Format the selected frequency and the exact indicated ratio, not a
 ; conversion back from screen coordinates. Leave rejected samples as ---.
 .Lreading:
 	add.l er6, er1
@@ -336,18 +379,26 @@ _swr_render:
 	add.l er5, er2
 	mov.b #5, r0h
 	mulxu.b r0h, r0
-	add.w #50, r0
-	mov.b #10, r1l
-	divxu.b r1l, r0
-	add.b #48, r0h
-	mov.b r0h, @(5,er7)
-	extu.w r0
-	divxu.b r1l, r0
-	add.w #0x3030, r0
-	mov.b r0l, @(3,er7)
-	mov.b r0h, @(4,er7)
-	mov.w #0x3134, r0
-	mov.w r0, @er7
+	mov.w @(20,er7), r1       ; locals + saved dest + return PC
+	bne .Lbase
+	mov.w #14050, r1
+.Lbase:
+	add.w r1, r0
+	mov.w #10, r1
+	; Use word division: 56,200 / 10 doesn't fit a byte.
+	.macro digit position
+	extu.l er0
+	divxu.w r1, er0
+	mov.w e0, r1
+	add.b #48, r1l
+	mov.b r1l, @(\position,er7)
+	mov.w #10, r1
+	.endm
+	digit 5
+	digit 4
+	digit 3
+	digit 1
+	digit 0
 	mov.b #46, r0l
 	mov.b r0l, @(2,er7)
 	mov.l #0x202d2d2d, er0
@@ -418,6 +469,8 @@ _swr_render:
 	rts
 
 	.section .rodata
+.Lmanual: .asciz "MAN"
+.Llow: .asciz "LOW"
 .Lsim:	.asciz "SIM"
 .Lswr:	.asciz "SWR"
 .Lspan:	.asciz "200KHZ"

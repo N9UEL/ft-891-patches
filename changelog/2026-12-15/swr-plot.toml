@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Open MODS → PLOT to record indicated SWR at 41 frequencies spaced 5 kHz apart. You control tuning and transmission. Turn MULTI to inspect readings or hold it in the plot to clear. Requires MAIN and PANEL. Simulator tested only."
+mods = ["swr-plot"]
