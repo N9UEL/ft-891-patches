@@ -151,11 +151,11 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         self.assertEqual(self.cat("SH0;"), "SH0017;")
         self.assertEqual(self.dsp().width_code[4], 16)
 
-        # 9. Trigger 5 W Quick Tune via [F]+[A/B], verify SWR+PO dual meter, and abort on key
+        # 9. Start Quick Tune from MODS, verify SWR+PO dual meter, and abort on key
         self.set_cat("FA014200000;", "MD02;", "PC050;", "MS0;")
         self.set_meters(fwd_power=0x80, rev_power=0x18)
         popup = self.panel_ram(0xFF2965)
-        self.chord("F", "AB", settle_ms=350)
+        self.start_quick_tune()
         self.assertTrue(self.dsp().tx_active)
         self.assertEqual(self.sim.read_main_ram_bytes(0xFF2C2E, 1)[0] & 0x0F, 2)
         self.assertEqual(self.panel_ram(0xFF2967)[0] & 15, 2)

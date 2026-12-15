@@ -24,7 +24,7 @@ Installed by itself (with no plugins), `key-bus` only applies the `[F]` hold/pre
 ## Stacking & compatibility
 
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch required — even for the live Shift preview).
-- **Required by:** [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`function-pages`](../function-pages/README.md) (including Profiles).
+- **Required by:** [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`function-pages`](../function-pages/README.md) (including Profiles), [`quick-tune`](../quick-tune/README.md).
 - **Conflicts:** None.
 - **Stacks cleanly with:** [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 

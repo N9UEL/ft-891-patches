@@ -1,5 +1,5 @@
 name = "FT-891 F-LIST Function Pages"
-version = "0.3.0"
+version = "0.4.0"
 note = "Optional MAIN-only MODS grid at F-LIST wrap with selectable tool subpages. Hidden without subscribers. Requires key-bus 1.1."
 requires = ["key-bus", "lifecycle-bus"]
 
@@ -27,7 +27,7 @@ release = "01-10"
 address = 0x49020
 sources = ["entry.s"]
 over = "erased"
-size = 943
+size = 967
 
 [[target.main.hook]]
 address = 0x004ee4

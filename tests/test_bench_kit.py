@@ -219,7 +219,7 @@ class BenchKitTests(unittest.TestCase):
                 ("data-wide-default",),
                 ("key-bus", "menu-favorites", "idle-multi", "softkey-pages"),
                 ("key-bus", "lifecycle-bus", "function-pages", "profiles"),
-                ("key-bus", "quick-tune"),
+                ("key-bus", "lifecycle-bus", "function-pages", "quick-tune"),
                 ("key-bus", "atas-tune"),
                 ("dual-tx-meter",),
             ],

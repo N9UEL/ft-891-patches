@@ -28,6 +28,8 @@ next_tool:
 	.equ VIEW, 4
 	.equ DISMISS, 6
 	.equ BACK, 0x424b
+	.equ CLOSE, 0x5258    ; RX: close the grid before running the action
+	.equ RUN_RX, 7
 	.equ DRAW_PAGE, 2
 	.equ TURN, 3
 	.equ TAP, 4
@@ -193,8 +195,16 @@ _fp_key:
 	bne .Lhandled:16
 	bsr selected_tool:16
 	beq .Lhandled:16
-	mov.b #1, r0l            ; SELECT
+	mov.b #1, r0l            ; SELECT can clobber ER0-3
+	mov.l er2, @-er7
 	jsr @er2
+	mov.l @er7+, er2
+	cmp.w #CLOSE, r0
+	bne .Lcheck_preview
+	bsr .Lclose:16           ; root, not a preview: ER2 stays valid
+	mov.b #RUN_RX, r0l
+	bra .Lsend:16
+.Lcheck_preview:
 	cmp.w #PREVIEW, r0
 	bne .Lpicker
 	mov.b #VIEW, r1l

@@ -12,7 +12,80 @@ MAIN_QT_ACTIVE = 0xFF9034
 
 
 class QuickTuneAcceptanceTests(RadioTestCase):
-    patches = ("key-bus", "quick-tune", "dual-tx-meter")
+    patches = (
+        "key-bus",
+        "lifecycle-bus",
+        "function-pages",
+        "dual-tx-meter",
+        "quick-tune",
+    )
+
+    def _watch_rx(self, ms):
+        for _ in range(ms):
+            self.advance(1)
+            self.assertEqual(self._main_u8(MAIN_QT_ACTIVE) & 3, 0)
+            self.assertEqual(self._main_u8(0xFF2019) & 2, 0)  # CW carrier source
+            self.assertEqual(self._main_u8(0xFF2018) & 0x4F, 0)  # MOX/REQ/VOX
+            self.assertEqual(self._main_u8(0xFF201C) & 0x80, 0)  # TXW
+            self.assertEqual(self._main_u8(0xFF23FC), 0)  # sequencer
+
+    def test_old_chord_behaves_like_stack_without_quick_tune(self):
+        def gesture():
+            self.press("F", settle_ms=0)
+            self._watch_rx(400)
+            self.press("AB", settle_ms=0)
+            self._watch_rx(150)
+            self.release("AB", settle_ms=0)
+            self._watch_rx(80)
+            self.release("F", settle_ms=0)
+            self._watch_rx(260)
+            return self.lcd(), self.sim.fram_bytes(), self.cat("FA;FB;")
+
+        observed = gesture()
+        self.sim.restore(self._session.boot_snapshot(self.patches[:-1])[0])
+        self.assertEqual(gesture(), observed)
+
+    def test_single_press_starts_before_release_and_does_not_retrigger(self):
+        self.cat("FA014200000;MD02;")
+        self.highlight_mod(b"QTUNE")
+        before = self.sim.fram_bytes()
+        self._watch_rx(500)  # highlighting alone is inert
+        self.press("MULTI", settle_ms=0)
+        for _ in range(150):
+            self.advance(1)
+            if self._main_u8(MAIN_QT_ACTIVE):
+                break
+        self.assert_ram(MAIN_QT_ACTIVE, b"\x03")
+        self.assert_ram(0xFF9050, b"\0")  # MODS has relinquished input
+        self.assert_on_operating_screen()
+        self.advance(1400)
+        self.assertTrue(self.dsp().tx_active)
+        self.assertLess(int.from_bytes(self.ram(0xFF9032, 2)), 900)
+        self.release("MULTI")
+        self.assertTrue(self.dsp().tx_active)
+        self.tap("MULTI")  # a new press aborts instead of toggling back on
+        self._watch_rx(300)
+        self.assertEqual(self.sim.fram_bytes(), before)
+
+    def test_abort_during_opening_press_does_not_restart(self):
+        self.cat("FA014200000;MD02;")
+        self.highlight_mod(b"QTUNE")
+        self.press("MULTI", settle_ms=300)
+        self.assertTrue(self.dsp().tx_active)
+        keyed = self.sim.snapshot()
+        for action in ("dial", "F", "AB"):
+            with self.subTest(action=action):
+                self.sim.restore(keyed)
+                if action == "dial":
+                    self.turn_vfo(1, settle_ms=350)
+                else:
+                    self.press(action, settle_ms=350)
+                    self.assert_ram(MAIN_QT_ACTIVE, b"\0")
+                    self.release(action)
+                self._watch_rx(1100)
+                self.release("MULTI")
+                self._watch_rx(250)
+                self.assert_on_operating_screen()
 
     def _main_u8(self, addr: int) -> int:
         return self.sim.read_main_ram_bytes(addr, 1)[0]
@@ -64,7 +137,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self._seed_calibration()
         reference = self._measure_stock_cw_targets(5)
         self.assertNotEqual(reference, self._measure_stock_cw_targets(50))
-        self.chord("F", "AB", settle_ms=350)
+        self.start_quick_tune()
         self.assert_ram(0xFF23FC, b"\x03")
         keyed = self.sim.snapshot()
         # read_main_ram excludes MMIO. Locate MAIN in the in-memory RadioSim
@@ -72,7 +145,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         base = keyed.index(self.ram(0xFF2000, 64)) - 0x2000
         phdr = base + 0xC000 + 0x1000 + (0xFFFBA4 - 0xFFF000)
         self.assertTrue(keyed[phdr] & 4)
-        for action in ("CLAR", "toggle", "PTT", "CW", "TX-REQ"):
+        for action in ("CLAR", "old chord", "PTT", "CW", "TX-REQ"):
             with self.subTest(action=action):
                 self.sim.restore(keyed)
                 if action == "PTT":
@@ -80,14 +153,14 @@ class QuickTuneAcceptanceTests(RadioTestCase):
                 elif action in ("CW", "TX-REQ"):
                     self.sim.set_cw_key(dot=action == "CW", tx_req=action == "TX-REQ")
                 else:
-                    self.sim.key_down("F" if action == "toggle" else "CLAR")
+                    self.sim.key_down("F" if action == "old chord" else "CLAR")
                 for ms in range(1000):
-                    if action == "toggle" and ms == 60:
+                    if action == "old chord" and ms == 60:
                         self.sim.key_down("AB")
                     if ms == 150:
                         self.sim.set_ptt()
                         self.sim.set_cw_key()
-                        if action == "toggle":
+                        if action == "old chord":
                             self.sim.key_up("AB")
                             self.sim.key_up("F")
                         elif action == "CLAR":
@@ -118,7 +191,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self.cat("FA014200000;MD02;FB014100000;ST1;")
         rx = self.ram(0xFF20CA, 90)
         self.assertNotEqual(rx, self.ram(0xFF2124, 90))
-        self.chord("F", "AB", settle_ms=350)
+        self.start_quick_tune()
         self.assertTrue(self.dsp().tx_active)
         self.assert_ram(0xFF20CA, rx)
         self.tap("CLAR")
@@ -150,14 +223,15 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self.assertEqual(self.cat("MD0;"), "MD02;")
         self.assertEqual(self.cat("PC;"), "PC050;")
         self.assertEqual(self.cat("MS;"), "MS0;")
+        # Stock F-LIST navigation saves the last real page. Snapshot after it.
+        popup = self.panel_ram(0xFF2965)[0]
+        self.highlight_mod(b"QTUNE")
         fram_before = self.fram(0, 0x8000)
 
         # Feed synthetic forward/reflected power so SWR & PO bars are non-zero
         self.set_meters(fwd_power=0x80, rev_power=0x18)
 
-        popup = self.panel_ram(0xFF2965)[0]
-        # Start Quick Tune via [F] + [A/B]
-        self.chord("F", "AB", settle_ms=350)
+        self.tap("MULTI", settle_ms=350)
 
         self.assertEqual(self._main_u8(MAIN_QT_ACTIVE), 3)
         self.assertTrue(self.dsp().tx_active)
@@ -198,14 +272,14 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self.cat("FA014200000;MD02;PC050;", wait_ms=200)
 
         # 1. VFO dial spin aborts immediately
-        self.chord("F", "AB", settle_ms=300)
+        self.start_quick_tune()
         self.assertTrue(self.dsp().tx_active)
         self.turn_vfo(1, step_ms=60, settle_ms=350)
         self.assertEqual(self._main_u8(MAIN_QT_ACTIVE), 0)
         self.assertFalse(self.dsp().tx_active)
 
         # 2. Mic PTT aborts Quick Tune cleanly
-        self.chord("F", "AB", settle_ms=300)
+        self.start_quick_tune()
         self.assertTrue(self.dsp().tx_active)
         self.ptt(True, settle_ms=150)
         self.assertEqual(self._main_u8(MAIN_QT_ACTIVE) & 1, 0)
@@ -213,7 +287,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self.assertFalse(self.dsp().tx_active)
 
         # 3. Hard 10-second auto-stop timer drops TX without any user input
-        self.chord("F", "AB", settle_ms=300)
+        self.start_quick_tune()
         self.assertTrue(self.dsp().tx_active)
         self.sim.step_ms(5000)
         self.assertEqual(self._main_u8(MAIN_QT_ACTIVE), 3)
@@ -227,7 +301,12 @@ class QuickTuneAcceptanceTests(RadioTestCase):
     def test_out_of_band_and_menu_screen_reject_tx(self) -> None:
         # 1. Out-of-band (15.000 MHz WWV) must reject cleanly with zero TX
         self.cat("FA015000000;MD02;", wait_ms=200)
-        self.chord("F", "AB", settle_ms=350)
+        self.highlight_mod(b"QTUNE")
+        self.press("MULTI", settle_ms=0)
+        self._watch_rx(200)
+        self.release("MULTI", settle_ms=0)
+        self._watch_rx(300)
+        self.assert_on_operating_screen()
         self.assertEqual(self._main_u8(MAIN_QT_ACTIVE), 0)
         self.assertFalse(self.dsp().tx_active)
         self.assertFalse(self.sim.status().tx_led)

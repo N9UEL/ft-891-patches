@@ -10,8 +10,9 @@ survives a visit, not a restart. No soft-key assignments.
 
 **The patch alone adds no visible page.** [Profiles](../profiles/README.md)
 registers PROFL, which opens its own four-slot selection screen. Tap F there
-to return to MODS without losing your place, or hold F to exit. SWEEP and
-QTUNE are test fixtures, including a separate [synthetic SWEEP session](../swr-replay/README.md).
+to return to MODS without losing your place, or hold F to exit. [Quick Tune](../quick-tune/README.md)
+registers QTUNE. **Pressing MULTI on QTUNE immediately requests a tuning
+carrier.** There is no confirmation screen. [Synthetic SWEEP](../swr-replay/README.md) remains a test fixture.
 The grid itself needs no PANEL changes. No hardware qualification.
 
 ## How it fits
@@ -41,14 +42,19 @@ Use ER0–3 and flags for scratch; preserve ER4–6 and SP. Return normally.
 - R0L = 0: draw exactly one attribute byte (length 1–5) and five padded
   characters at ER1. No side effects. Called on frame construction.
 - R0L = 1: SELECT on initial MULTI press. Return R0 = 0x5047 (PG) to open a
-  child grid, otherwise stay on MODS. The opening gesture cannot activate a
-  child. Profiles occupies slot 3 (0x4900c); other slots remain optional.
+  child grid, 0x5056 (PV) to open a preview or, since 0.4, 0x5258 (RX) to
+  close F-LIST and run an action on the same press. Otherwise stay on MODS.
+  The opening gesture cannot activate a child.
 - R0L = 2: render all 109 bytes at ER1, including the cursor, layout, title
   and unused cells. Stock PANEL inverts the selected cell in layout 9.
 - R0L = 3: turn one step in the child (R0H bit 2 set for reverse).
 - R0L = 4 or 5: fresh MULTI tap or hold. Function Pages closes the grid
   before dispatch. The tool must recheck its own operating conditions before
   acting. A chord or loss of focus cancels the pending press.
+- R0L = 7: RUN_RX. After SELECT returns RX, Function Pages closes the grid
+  and calls the same tool synchronously, before release. The tool must check
+  its own RX and safety conditions. Older providers never send RUN_RX.
+  Quick Tune occupies slot 1 (0x49004); Profiles uses slot 3 (0x4900c).
 
 The cursor on MODS stays fixed while its selected tool owns a child.
 Picker (PG) state is disposable. No dismissal event runs for pickers.

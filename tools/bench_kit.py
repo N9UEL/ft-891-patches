@@ -97,7 +97,9 @@ BENCH_STAGES: tuple[BenchStage, ...] = (
         ("key-bus", "lifecycle-bus", "function-pages", "profiles"),
     ),
     BenchStage(
-        "stage-2b-quick-tune", "Stage 2B — Quick Tune", ("key-bus", "quick-tune")
+        "stage-2b-quick-tune",
+        "Stage 2B — Quick Tune",
+        ("key-bus", "lifecycle-bus", "function-pages", "quick-tune"),
     ),
     BenchStage("stage-2b-atas-tune", "Stage 2B — ATAS", ("key-bus", "atas-tune")),
     BenchStage(

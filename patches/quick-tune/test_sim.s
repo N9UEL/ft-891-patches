@@ -3,8 +3,8 @@
 ; Exercises the actual assembled H8SX routines against stubbed stock symbols
 ; and verifies:
 ;   1. Cold-boot RAM magic guard zeroes uninitialized qt_active/qt_ticks.
-;   2. Out-of-band [F]+[A/B] rejects with error beep and zero TX.
-;   3. In-band [F]+[A/B] arms 1000 x 10 ms timer, snapshots panel_enc1_raw,
+;   2. Out-of-band selection rejects with error beep and zero TX.
+;   3. In-band selection arms 1000 x 10 ms timer, snapshots panel_enc1_raw,
 ;      and _qt_seq_poll asserts cw_spot_flags bit 1 without touching ATAS.
 ;   4. _qt_power_cap enforces min(5 W, active_power) while preserving er1.
 ;   5. _qt_meter_bar returns tx_meter_swr_bar/tx_meter_swr, and
@@ -52,8 +52,14 @@ panel_special_mode_flags:	.space 1
 atas_active_and_tx_flags:	.space 1
 	.global tx_rx_seq_state
 tx_rx_seq_state:		.space 1
-	.global debounced_key_matrix_1
-debounced_key_matrix_1:		.space 1
+	.global panel_link, panel_test_mode_flags, panel_tx_trigger_flags
+panel_link:			.space 1
+panel_test_mode_flags:		.space 1
+panel_tx_trigger_flags:		.space 1
+	.align 2
+	.global held_keys, debounced_key_matrix_1
+held_keys:			.space 1
+debounced_key_matrix_1:		.space 3
 	.global panel_enc1_raw
 panel_enc1_raw:			.space 1
 	.global tx_meter_swr_bar
@@ -150,9 +156,26 @@ panel_format_function_label:
 	add.l	#6, er2			; stock advances er2 by 6 bytes (slot 2 -> +118)
 	rts
 
+; SELECT requests a close. Function Pages then sends RUN_RX on the same press.
+	.macro select_tool
+	mov.b #1, r0l
+	mov.b r0l, @held_keys:24
+	jsr @_qt_tool:24
+	cmp.w #0x5258, r0
+	bne .Lbad_select:16
+	mov.b @qt_active:24, r0l
+	bne .Lbad_select:16
+	mov.b #7, r0l
+	jsr @_qt_tool:24
+	sub.b r1l, r1l
+	mov.b r1l, @held_keys:24
+	.endm
+
 ; --- Test entry point ---
 	.global _main
 _main:
+	mov.b #0x80, r0l
+	mov.b r0l, @panel_link:24
 	; 1. Cold-boot guard: pre-seed garbage magic & active=1, verify reset to idle
 	mov.w	#0xbeef, r0
 	mov.w	r0, @qt_ram_magic:24
@@ -166,11 +189,10 @@ _main:
 	cmp.w	#0x5154, r0
 	bne	.Lfail1:16
 
-	; 2. Out-of-band [F]+[A/B] rejects with error beep and zero TX
+	; 2. Out-of-band selection rejects with error beep and zero TX
 	sub.b	r0l, r0l
 	mov.b	r0l, @stub_band_ok:24
-	mov.b	#10, r0l
-	jsr	@_qt_f_chord:24
+	select_tool
 	cmp.b	#1, r0l
 	bne	.Lfail2:16
 	mov.b	@qt_active:24, r0l
@@ -180,13 +202,12 @@ _main:
 	cmp.b	#1, r0l
 	bne	.Lfail2:16
 
-	; 3. In-band [F]+[A/B] activates with 1000 ticks and enc1 snapshot
+	; 3. In-band selection activates with 1000 ticks and enc1 snapshot
 	mov.b	#1, r0l
 	mov.b	r0l, @stub_band_ok:24
 	mov.b	#0x37, r0l
 	mov.b	r0l, @panel_enc1_raw:24
-	mov.b	#10, r0l
-	jsr	@_qt_f_chord:24
+	select_tool
 	cmp.b	#1, r0l
 	bne	.Lfail3:16
 	mov.b	@rx_restores:24, r0l
@@ -263,6 +284,14 @@ _main:
 	and.b	#0x01, r0l
 	beq	.Lfail6:16
 
+	; A new request must not lift the lock or restart during teardown.
+	mov.b #1, r0l
+	mov.b r0l, @held_keys:24
+	mov.b #7, r0l
+	jsr @_qt_tool:24
+	mov.b @qt_active:24, r0l
+	cmp.b #2, r0l
+	bne .Lfail6:16
 	; Scheduler runs before the next sequencer poll. Keep capping even
 	; with an idle sequencer if the RF gate is still high.
 	mov.b	#100, r0l
@@ -279,6 +308,20 @@ _main:
 	mov.b	r0l, @io_phdr:24
 	jsr	@_qt_seq_poll:24
 
+	; A late hold cannot restart. A busy PANEL rejects before a band check.
+	mov.w #0x0200, r0
+	jsr @_qt_modal_key:24
+	mov.b #0x90, r0l
+	mov.b r0l, @panel_link:24
+	select_tool
+	mov.b @qt_active:24, r0l
+	bne .Lfail6:16
+	mov.b @rx_restores:24, r0l
+	cmp.b #2, r0l
+	bne .Lfail6:16
+	mov.b #0x80, r0l
+	mov.b r0l, @panel_link:24
+
 	; Idle power cap & meter pass through to stock
 	mov.b	#100, r0l
 	jsr	@_qt_power_cap:24
@@ -289,8 +332,7 @@ _main:
 	bne	.Lfail6:16
 
 	; 7. VFO dial abort + BAND/FAST matrix abort + 10-second timeout abort
-	mov.b	#10, r0l
-	jsr	@_qt_f_chord:24
+	select_tool
 	mov.b	#0x38, r0l
 	mov.b	r0l, @panel_enc1_raw:24
 	jsr	@_qt_seq_poll:24
@@ -299,8 +341,7 @@ _main:
 	bne	.Lfail7:16
 
 	; BAND/FAST bit in debounced_key_matrix_1 aborts immediately
-	mov.b	#10, r0l
-	jsr	@_qt_f_chord:24
+	select_tool
 	mov.b	#0x10, r0l
 	mov.b	r0l, @debounced_key_matrix_1:24
 	jsr	@_qt_seq_poll:24
@@ -311,8 +352,7 @@ _main:
 	mov.b	r0l, @debounced_key_matrix_1:24
 
 	; Re-arm and test timer expiry from 2 ticks
-	mov.b	#10, r0l
-	jsr	@_qt_f_chord:24
+	select_tool
 	mov.w	#2, r0
 	mov.w	r0, @qt_ticks:24
 	mov.b	#0x01, r0l		; 10 ms pulse
@@ -332,6 +372,8 @@ _main:
 	sub.b	r0l, r0l
 	rts
 
+.Lbad_select: mov.b #8, r0l
+	rts
 .Lfail1: mov.b #1, r0l
 	rts
 .Lfail2: mov.b #2, r0l

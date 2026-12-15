@@ -952,17 +952,32 @@ class RadioTestCase(unittest.TestCase):
             self.sim.key_up(key)
             self.sim.step_ms(80)
 
-    def open_profiles(self) -> None:
-        """Enter PROFL in stacks where it is the only MODS subscriber."""
+    def highlight_mod(self, label: bytes) -> None:
+        """Navigate by the highlighted PANEL cell, including a remembered cursor."""
         self.assert_on_operating_screen()
         # F-LIST reopens the last real page, which may vary after a restart.
         for _ in range(7):
             self.tap("F", settle_ms=180)
             if self.panel_ram(0xFF2A1C, 4) == b"MODS":
                 break
-        self.assertEqual(
-            self.panel_ram(0xFF2A19, 25), b"\0\x05\0" + b"MODS".ljust(16) + b"\x05PROFL"
-        )
+        self.assertEqual(self.panel_ram(0xFF2A1C, 4), b"MODS")
+        for _ in range(6):
+            cursor = self.panel_ram(0xFF2A19)[0]
+            slot = (0, 1, 2, 5, 6, 7)[cursor]
+            if self.panel_ram(0xFF2A19 + 20 + 6 * slot, 5) == label:
+                return
+            self.turn_multi(1)
+        self.fail(f"MODS entry {label!r} not found")
+
+    def start_quick_tune(self) -> None:
+        self.highlight_mod(b"QTUNE")
+        self.tap("MULTI", settle_ms=350)
+        self.assert_on_operating_screen()
+        self.assert_ram(0xFF9034, b"\x03")
+        self.assertTrue(self.dsp().tx_active)
+
+    def open_profiles(self) -> None:
+        self.highlight_mod(b"PROFL")
         self.tap("MULTI")
         self.assertEqual(self.panel_ram(0xFF2A1A, 10), b"\x09\0PROFILE ")
 

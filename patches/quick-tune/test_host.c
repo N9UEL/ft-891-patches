@@ -8,6 +8,7 @@
 static qt_state_t make_idle_state(void) {
     qt_state_t s;
     memset(&s, 0, sizeof(s));
+    s.panel_link = 0x80u;
     s.tx_band_allowed = 1u;
     s.panel_enc1_raw = 0x42u;
     s.tx_meter_swr_bar = 0x55u;
@@ -15,6 +16,35 @@ static qt_state_t make_idle_state(void) {
     s.panel_meter_mode_byte = 0x10u; /* TX + PO */
     s.payload_meter_mode_byte = 0x10u;
     return s;
+}
+
+static void select_tool(qt_state_t *s) {
+    s->held_keys = 1u;
+    qt_run_rx(s);
+    s->held_keys = 0u;
+}
+
+static void start(qt_state_t *s) {
+    select_tool(s);
+    assert(s->active == (QT_REQUEST | QT_POWER_LOCK));
+}
+
+static void test_single_press(void) {
+    qt_state_t s = make_idle_state();
+    qt_run_rx(&s); /* no key */
+    assert(!s.active);
+    s.held_keys = 3u; /* chord */
+    qt_run_rx(&s);
+    assert(!s.active);
+    s.panel_link = 0x90u;
+    select_tool(&s);
+    assert(!s.active);
+    s.panel_link = 0x80u;
+    start(&s);
+    assert(qt_on_modal_key(&s, 3u)); /* another key during the push */
+    assert(s.active == QT_POWER_LOCK);
+    select_tool(&s);
+    assert(s.active == QT_POWER_LOCK && !s.ticks);
 }
 
 static void test_cold_boot_and_start_stop(void) {
@@ -31,26 +61,21 @@ static void test_cold_boot_and_start_stop(void) {
     assert(s.ticks == 0u);
     assert((s.cw_spot_flags & 0x02u) == 0u);
 
-    /* Out-of-band [F]+[A/B] rejects with error beep and never activates. */
+    /* Out of band: beep, no request. */
     s.tx_band_allowed = 0u;
-    assert(qt_on_f_chord(&s) == 1u);
+    select_tool(&s);
     assert(s.active == 0u);
     assert(s.error_beeps == 1u);
 
-    /* In-band [F]+[A/B] activates with 1000 x 10 ms timer and VFO snapshot. */
     s.tx_band_allowed = 1u;
-    assert(qt_on_f_chord(&s) == 1u);
-    assert(s.active & QT_REQUEST);
+    start(&s);
     assert(s.ticks == QT_TIMEOUT_TICKS);
     assert(s.enc1_snap == 0x42u);
-
-    /* Next sequencer poll asserts cw_spot_flags bit 1 without touching ATAS. */
     qt_on_seq_poll(&s);
     assert((s.cw_spot_flags & 0x02u) != 0u);
     assert(s.atas_active_and_tx_flags == 0u);
 
-    /* Pressing [F]+[A/B] again toggles off cleanly. */
-    assert(qt_on_f_chord(&s) == 1u);
+    assert(qt_on_modal_key(&s, 0u));
     assert(s.active == QT_POWER_LOCK);
     assert(qt_power_cap(&s, 100u) == 5u);
     qt_on_seq_poll(&s);
@@ -72,7 +97,7 @@ static void test_power_cap_and_swr_meter(void) {
 
     /* Active: caps to 5 W (min(5, active_power)) and forces SWR bar + badge. */
     s.wait_display_flags = 0x00u;
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
     assert(qt_power_cap(&s, 100u) == 5u);
     assert(qt_power_cap(&s, 10u) == 5u);
     assert(qt_power_cap(&s, 5u) == 5u);
@@ -94,18 +119,29 @@ static void test_power_cap_and_swr_meter(void) {
 static void test_modal_key_and_all_aborts(void) {
     qt_state_t s = make_idle_state();
 
-    /* Non-zero phases during active tune consume without aborting; phase 0 aborts. */
-    assert(qt_on_f_chord(&s) == 1u);
-    assert(qt_on_modal_key(&s, 12u, 3u) == 1u);
+    /* Holding and releasing the original push leave the tune alone. */
+    start(&s);
+    assert(qt_on_modal_key(&s, 2u));
+    assert(qt_on_modal_key(&s, 1u));
     assert(s.active & QT_REQUEST);
-    assert(qt_on_modal_key(&s, 1u, 0u) == 1u);
+    assert(qt_on_modal_key(&s, 0u));
     assert(s.active == QT_POWER_LOCK);
     assert((s.key_event_flags & 0x01u) != 0u);
-    assert(qt_on_modal_key(&s, 1u, 0u) == 0u);
+    assert(!qt_on_modal_key(&s, 0u));
+
+    /* A second key can be visible in the matrix without a chord event. */
+    s = make_idle_state();
+    start(&s);
+    s.held_keys = 1u;
+    qt_on_seq_poll(&s);
+    assert(s.active & QT_REQUEST);
+    s.held_keys |= 2u;
+    qt_on_seq_poll(&s);
+    assert(!s.active);
 
     /* VFO dial movement aborts immediately. */
     s = make_idle_state();
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
     s.panel_enc1_raw = 0x43u;
     qt_on_seq_poll(&s);
     assert(s.active == 0u);
@@ -113,7 +149,7 @@ static void test_modal_key_and_all_aborts(void) {
 
     /* [BAND]/[FAST] in debounced_key_matrix_1 abort immediately even with bandupdown. */
     s = make_idle_state();
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
     s.debounced_key_matrix_1 = 0x10u; /* FAST */
     qt_on_seq_poll(&s);
     assert(s.active == 0u);
@@ -121,14 +157,14 @@ static void test_modal_key_and_all_aborts(void) {
 
     /* Mic PTT aborts immediately. */
     s = make_idle_state();
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
     s.mox_flags = 0x80u;
     qt_on_seq_poll(&s);
     assert(s.active == 0u);
 
     /* Real external DATA PTT aborts quick-tune while leaving real DATA PTT keyed. */
     s = make_idle_state();
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
     s.ext_data_ptt_active = 1u;
     qt_on_seq_poll(&s);
     assert(s.active == 0u);
@@ -136,20 +172,20 @@ static void test_modal_key_and_all_aborts(void) {
 
     /* Hi-SWR flag (bit 4) and SWR/PLL alarm (bit 6) abort immediately. */
     s = make_idle_state();
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
     s.swr_display_flags = 0x10u;
     qt_on_seq_poll(&s);
     assert(s.active == 0u);
 
     s = make_idle_state();
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
     s.swr_display_flags = 0x40u;
     qt_on_seq_poll(&s);
     assert(s.active == 0u);
 
     /* Sequencer lockout (state 10) aborts cleanly. */
     s = make_idle_state();
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
     s.tx_rx_seq_state = 10u;
     qt_on_seq_poll(&s);
     assert(s.active == QT_POWER_LOCK);
@@ -157,7 +193,7 @@ static void test_modal_key_and_all_aborts(void) {
 
 static void test_ten_second_auto_stop(void) {
     qt_state_t s = make_idle_state();
-    assert(qt_on_f_chord(&s) == 1u);
+    start(&s);
 
     /* Non-10ms ticks must not decrement the timer. */
     s.dial_motion_flags = 0x08u;
@@ -184,29 +220,33 @@ static void test_ten_second_auto_stop(void) {
 static void test_non_operating_screen_guards(void) {
     qt_state_t s = make_idle_state();
     s.radio_mode_flags = 0x08u; /* Menu open */
-    assert(qt_on_f_chord(&s) == 0u);
-    assert(s.active == 0u);
+    select_tool(&s);
+    assert(!s.active);
 
     s = make_idle_state();
     s.panel_popup_screen_flags = 0x80u; /* F-LIST open */
-    assert(qt_on_f_chord(&s) == 0u);
+    select_tool(&s);
+    assert(!s.active);
 
     s = make_idle_state();
     s.atas_active_and_tx_flags = 0x20u; /* ATAS active */
-    assert(qt_on_f_chord(&s) == 0u);
+    select_tool(&s);
+    assert(!s.active);
 
     s = make_idle_state();
     s.wait_tuner_flags = 0x80u; /* FC-50 tuning */
-    assert(qt_on_f_chord(&s) == 0u);
+    select_tool(&s);
+    assert(!s.active);
 
     s = make_idle_state();
     s.scan_status_flags = 0x80u; /* Scan active */
-    assert(qt_on_f_chord(&s) == 0u);
+    select_tool(&s);
+    assert(!s.active);
 }
 
 static void test_power_lock_survives_concurrent_tx_and_teardown(void) {
     qt_state_t s = make_idle_state();
-    assert(qt_on_f_chord(&s));
+    start(&s);
     s.mox_flags = 0x20u;
     s.tx_rx_seq_state = 3u;
     qt_on_seq_poll(&s);
@@ -229,12 +269,13 @@ static void test_power_lock_survives_concurrent_tx_and_teardown(void) {
 }
 
 int main(void) {
+    test_single_press();
     test_power_lock_survives_concurrent_tx_and_teardown();
     test_cold_boot_and_start_stop();
     test_power_cap_and_swr_meter();
     test_modal_key_and_all_aborts();
     test_ten_second_auto_stop();
     test_non_operating_screen_guards();
-    printf("quick-tune host C tests: 6/6 passed\n");
+    printf("quick-tune host C tests: 7/7 passed\n");
     return 0;
 }

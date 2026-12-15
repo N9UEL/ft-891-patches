@@ -1,4 +1,4 @@
-"""Inert MODS clients installed only in a dual-MCU simulation."""
+"""MODS navigation with real tools and simulation-only fixtures."""
 
 import tempfile
 from dataclasses import replace
@@ -66,7 +66,7 @@ class TwoTools(RadioTestCase):
 
     @classmethod
     def stack_snapshot(cls, session):
-        return with_tools(session, cls.patches, [(1, "_sweep"), (5, "_qtune")])
+        return with_tools(session, cls.patches, [(0, "_sweep")])
 
     def open_page(self):
         self.assert_ram(STATE, bytes([0, 0, 2]))
@@ -79,6 +79,7 @@ class TwoTools(RadioTestCase):
         )
 
     def test_full_stack_turn_select_and_wrap(self):
+        self.cat("FA014200000;MD02;")
         self.open_page()
         before = self.sim.fram_bytes()
         writes = self.sim.status().fram_write_count
@@ -86,15 +87,22 @@ class TwoTools(RadioTestCase):
         self.turn_multi(-1)
         self.assertEqual(self.panel_ram(GRID), b"\x01")
         self.assertNotEqual(self.lcd(), first)
-        self.press("MULTI")
-        self.assert_ram(PROBE, b"\x02\x01")
-        self.advance(1400)
-        self.release("MULTI")
-        self.assert_ram(PROBE, b"\x02\x01")
+        self.tap("MULTI")
+        self.assert_ram(0xFF9034, b"\x03")
+        self.assertTrue(self.dsp().tx_active)
+        self.tap("F")
+        self.assert_ram(0xFF9034, b"\0")
+        self.assert_on_operating_screen()
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.tap("F")  # last real page
+        self.tap("F")
+        self.assert_ram(STATE, bytes([1, 1, 2]))
+        writes = self.sim.status().fram_write_count
         self.turn_multi(1)
         self.assertEqual(self.lcd(), first)
-        self.tap("MULTI")
-        self.assert_ram(PROBE, b"\x01\x02")
+        self.long_hold("MULTI")
+        self.assert_ram(PROBE, bytes([1, 1]))
         self.assert_ram(PAGE, b"\x02")
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.assertEqual(self.sim.fram_bytes(), before)
@@ -177,7 +185,7 @@ class ProfileSubpage(RadioTestCase):
 
     @classmethod
     def stack_snapshot(cls, session):
-        return with_tools(session, cls.patches, [(1, "_sweep"), (5, "_qtune")])
+        return with_tools(session, cls.patches, [(5, "_sweep")])
 
     def test_back_returns_to_profl_between_two_other_tools(self):
         for _ in range(4):
@@ -195,7 +203,7 @@ class ProfileSubpage(RadioTestCase):
         self.assert_ram(STATE, bytes([1, 1, 3]))
         self.turn_multi(1)
         self.tap("MULTI")
-        self.assert_ram(PROBE, bytes([2, 1]))
+        self.assert_ram(PROBE, bytes([1, 1]))
         self.assert_ram(0xFF909A, b"\x01")  # scratch still FREE
         self.assertEqual(self.sim.fram_bytes(), before)
         self.tap("F")

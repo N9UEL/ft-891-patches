@@ -7,10 +7,18 @@
 fp_tools: .long -1, tool, 0, 0x40001, 0x60000, tool
 key_bus_api: .long 0
 held_keys: .long 0
+
 tool:
 	cmp.b #0, r0l
 	beq .Ldraw
 	mov.b r0l, @picked:24
+	sub.l er2, er2             ; callback scratch, not a preserved pointer
+	cmp.b #7, r0l
+	bne .Lresult
+	btst #7, @popup:24
+	beq .Lresult
+	bclr #0, @picked:24        ; RUN_RX arrived before close
+.Lresult:
 	mov.w @request:24, r0
 	rts
 .Ldraw:
@@ -126,6 +134,25 @@ _main:
 	check key_flags, 1
 	check fp_active, 0
 	check popup, 0
+	; SELECT returning RX closes both grid states, not the key gesture.
+	mov.b #0x80, r0l
+	mov.b r0l, @popup:24
+	sub.w r0, r0
+	mov.b r0l, @key_flags:24
+	jsr @_fp_cycle
+	mov.w #0x5258, r0
+	mov.w r0, @request:24
+	mov.b #1, r0l
+	mov.b r0l, @held_keys:24
+	sub.w r0, r0
+	jsr @_fp_key
+	cmp.b #1, r0l
+	bne .Lfail
+	check picked, 7
+	check fp_active, 0
+	check key_flags, 1
+	check popup, 0
+	check stock_page, 2
 	sub.l er0, er0
 	rts
 .Lfail:

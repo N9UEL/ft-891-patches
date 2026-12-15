@@ -1,15 +1,24 @@
 # Bench verification card: `quick-tune`
 
-## Radio test · 2026-12-13
+## Version 2.0 · simulator only
 
-Tested on a physical FT-891 ([bench-2026-12-13.md](../../docs/bench-2026-12-13.md)). Quick Tune functioned as expected and never exceeded 5 W on an external wattmeter.
+The [December 13 wattmeter check](../../docs/bench-2026-12-13.md) was for
+**1.0**, not this version. The steps below are unverified hardware checks
+for a future, separately authorized trial. Start with RadioSim:
+
+- [ ] Run `mise -E h8 run test-acceptance quick-tune function-pages recommended_pack`.
+- [ ] Verify the old F + A/B gesture behaves like the stack without Quick Tune.
+- [ ] Highlight MODS → QTUNE. Check for idle RX until the press. Press MULTI
+  once and verify that the request starts before release. A hold must not
+  restart the timer. A new MULTI press must abort.
+- [ ] While holding the opening press, move the VFO or press a second key.
+  Verify the abort and check that neither hold nor release restarts the tune.
 
 > **RF & hardware safety reminder:** Always test TX changes into a rated **50 Ω dummy load** or matched antenna. Keep a verified stock `AH065_M_V0110.SFL` image ready before flashing.
 
 ## Pre-flight
 
-- [x] Verified on hardware that `[F]` + `[A/B]` stays at or below 5 W on an external wattmeter and returns cleanly to RX.
-- [ ] Build stackable `key-bus.patch.json` and `quick-tune.patch.json` against verified stock `AH065_M_V0110.bin`.
+- [ ] Build Key Bus 1.1, Lifecycle Bus, Function Pages 0.4 and Quick Tune 2.0 together against verified stock MAIN. Check the provisional allocations first.
 - [ ] Connect a **50 Ω dummy load** and inline **external RF wattmeter**.
 - [ ] Flash MAIN via `891flash`, power-cycle the radio, and verify it boots cleanly into **RX** (no accidental TX on cold boot!).
 
@@ -17,7 +26,7 @@ Tested on a physical FT-891 ([bench-2026-12-13.md](../../docs/bench-2026-12-13.m
 
 ### 1. Cold-boot safety & 5 W CW carrier into 50 Ω dummy load
 - [ ] Use a permitted test frequency, mode **`USB`** and meter **`PO`**. Record `16-01` and `16-03`. Start at minimum power. Only repeat with higher saved settings after the initial cap and abort checks pass. Size the load and instruments for full output.
-- [ ] Press **`[F]` + `[A/B]`**:
+- [ ] Check the transmit frequency **before** selecting **MODS → QTUNE**. Press MULTI once. There is no confirmation:
   - Confirm red **TX LED** lights and radio transmits a clean CW carrier.
   - Confirm inline external wattmeter reads **~5 W** (NOT 100 W, NOT 10 W!).
   - Confirm DC voltage on SO-239 center pin is **0.0 V DC** (no ATAS +12 V bias!).
@@ -26,15 +35,15 @@ Tested on a physical FT-891 ([bench-2026-12-13.md](../../docs/bench-2026-12-13.m
 - [ ] Confirm the radio is still in USB, `16-01` and `16-03` match the recorded values and `MTR` still shows PO. Avoid `[FAST]` and `[BAND]` here: `bandupdown` can act on release.
 
 ### 2. Multi-mode coverage (`DATA-U`, `CW`, `FM`)
-- [ ] Repeat `[F]` + `[A/B]` in **`DATA-U`**, **`CW`** and **`FM`** on permitted frequencies into the load: confirm clean ~5 W carrier and zero mode/power/meter mutation on exit.
+- [ ] Repeat the single QTUNE press in **`DATA-U`**, **`CW`** and **`FM`** on permitted frequencies into the load: confirm clean ~5 W carrier and zero mode/power/meter mutation on exit.
 
 ### 3. Safety aborts & hard 10-second timeout
-- [ ] **10-second auto-stop:** Trigger `[F]` + `[A/B]` into dummy load and do not touch any controls. Confirm TX automatically terminates at **~10.0 seconds** and returns cleanly to RX.
-- [ ] **VFO dial spin abort:** Trigger `[F]` + `[A/B]`, then nudge the main **VFO dial** one detent. Confirm TX drops immediately.
-- [ ] **Any-key abort (no side effect):** Trigger `[F]` + `[A/B]`, then tap **`[F]`**. Confirm TX drops immediately and **`F-LIST` does NOT open**.
-- [ ] **Mic PTT abort:** Trigger `[F]` + `[A/B]`, then briefly press and release **Mic PTT**. Confirm Quick Tune disengages cleanly. Confirm power stays capped until RX, even if PTT holds TX.
+- [ ] **10-second auto-stop:** Start QTUNE into the dummy load and do not touch any controls. Confirm TX automatically terminates at **~10.0 seconds** and returns cleanly to RX.
+- [ ] **VFO dial spin abort:** Start QTUNE, then nudge the main **VFO dial** one detent. Confirm TX drops immediately.
+- [ ] **Any-key abort (no side effect):** Start QTUNE, then tap **`[F]`**. Confirm TX drops immediately and **`F-LIST` does NOT open**.
+- [ ] **Mic PTT abort:** Start QTUNE, then briefly press and release **Mic PTT**. Confirm Quick Tune disengages cleanly. Confirm power stays capped until RX, even if PTT holds TX.
 - [ ] **Out-of-band lockout (simulator only):** Confirm the error beep and no TX request in the [acceptance suite](test_acceptance.py). Do not attempt an out-of-band transmission on hardware.
-- [ ] **Non-operating screen guard:** Open the **Menu** (long-hold `[F]`) or **`F-LIST`** and press `[F]` + `[A/B]`. Confirm TX does NOT activate.
+- [ ] **Non-operating screen guard:** Open the **Menu** (long-hold `[F]`) or **`F-LIST`** and press `[F]` + `[A/B]`. Confirm the old shortcut cannot activate TX.
 
 ### 4. High-SWR abort (simulator or controlled load only)
 - [ ] Confirm the stock alarm cancels the tune request at SWR ≥ 5.0:1 for six consecutive 10 ms ticks. Stock skips SWR calculation below `adc_fwd_power_raw = 10`. Do not test into an open port.

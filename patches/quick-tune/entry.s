@@ -1,12 +1,5 @@
-; FT-891 MAIN 01-10: One-Button 5 W CW Quick Tune Carrier (patches/quick-tune).
-;
-; UX (requires patches/key-bus):
-;   - [F] + [A/B] (f_chord[10] at 0x40228): toggles a clean 5 W CW tune
-;     carrier from any operating mode (SSB / CW / DATA / AM / FM) on the
-;     normal RX operating screen, displaying live SWR (and auto-pairing
-;     SWR + PO when stacked with dual-tx-meter). Using [A/B] rather than
-;     [FAST] keeps full compatibility with upstream ft891_bandupdown (which
-;     intercepts [BAND] and [FAST] at 0xCE82 ahead of key-bus).
+; FT-891 MAIN 01-10: Quick Tune. One MULTI press on MODS > QTUNE
+; closes F-LIST and runs the guarded start in tool.s.
 ;   - Hard 10.00-second auto-stop timer (1000 x 10 ms pulses).
 ;   - Instant abort on any front-panel key press (modal_key[1] at 0x402a4),
 ;     VFO dial spin (panel_enc1_raw delta), mic/rear PTT / MOX / CW key /
@@ -16,21 +9,20 @@
 ;     with stock error beep and zero TX.
 ;   - Zero FRAM mutation (operating mode, TX power, and TX meter selection
 ;     remain untouched).
-;   - Hardware safety: NEVER touches atas_active_and_tx_flags,
-;     atas_manual_ctrl_flags, or rf_dac_ch10 (+12 V ATAS coax bias stays 0 V).
+;   - Does not write ATAS control flags or the motor DAC. The simulator
+;     cannot verify the voltage on the physical antenna connector.
 ;
 ; Scratch RAM (0xFF9030..0xFF9035, 6 B):
 ;   0xFF9030..0xFF9031  qt_ram_magic  (uint16_t: 0x5154 'QT' cold-boot guard)
 ;   0xFF9032..0xFF9033  qt_ticks      (uint16_t: remaining 10 ms ticks, 0..1000)
-;   0xFF9034            qt_active     (bit 0 = request carrier, bit 1 = lock power)
+;   0xFF9034            qt_active     (0 idle, 2 lock, 3 lock + request)
 ;   0xFF9035            qt_enc1_snap  (uint8_t: panel_enc1_raw at start)
 
 	.h8300sx
 	.section .text
 	.align 2
 
-	.global _qt_f_chord
-	.global _qt_modal_key
+	.global qt_ensure_init, _qt_modal_key
 	.global _qt_seq_poll
 	.global _qt_power_cap
 	.global _qt_meter_bar
@@ -56,138 +48,25 @@ qt_ensure_init:
 	rts
 
 ; ---------------------------------------------------------------------------
-; key-bus f_chord[10] (0x40228): _qt_f_chord ([F] + [A/B])
-;   Input:  r0l = second key code (10 = [A/B]).
-;   Output: r0l = 1 (consumed) or 0 (fall through to stock).
-; ---------------------------------------------------------------------------
-_qt_f_chord:
-	jsr	@qt_ensure_init:24
-
-	; Do not re-arm during teardown. A key can revoke only the request.
-	mov.b	@qt_active:24, r0l
-	cmp.b	#0, r0l
-	beq	.Lfc_check_start:8
-	jsr	@qt_stop:24
-	mov.b	#1, r0l
-	rts
-
-.Lfc_check_start:
-	; Require idle RX sequencer state (0) and normal operating screen.
-	mov.b	@tx_rx_seq_state:24, r0l
-	cmp.b	#0, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@panel_special_mode_flags:24, r0l
-	and.b	#0x80, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@radio_mode_flags:24, r0l
-	and.b	#0x89, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@cw_edit_and_list_flags:24, r0l
-	and.b	#0x80, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@panel_list_screen_flags:24, r0l
-	and.b	#0x90, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@panel_popup_screen_flags:24, r0l
-	and.b	#0xf0, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@wait_display_flags:24, r0l
-	and.b	#0x80, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@atas_active_and_tx_flags:24, r0l
-	and.b	#0x70, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@wait_tuner_flags:24, r0l
-	and.b	#0x80, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@scan_status_flags:24, r0l
-	and.b	#0x80, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@quick_dial_rounding_flags:24, r0l
-	and.b	#0x80, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@vfo_temp_and_tx_flags:24, r0l
-	and.b	#0x01, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@mox_flags:24, r0l
-	and.b	#0xf8, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@cw_spot_flags:24, r0l
-	and.b	#0x02, r0l
-	bne	.Lfc_pass:16
-
-	mov.b	@cat_control_flags:24, r0l
-	and.b	#0x80, r0l
-	bne	.Lfc_pass:16
-
-	; Enforce stock TX band limits before starting carrier.
-	jsr	@tx_band_check_update:24
-	bcc	.Lfc_oob:8
-	jsr	@vfo_load_rx:24		; band check selects TX in SPLIT
-
-	; Snapshot main VFO dial encoder, arm 10.00 s timer, and activate.
-	mov.b	@panel_enc1_raw:24, r0l
-	mov.b	r0l, @qt_enc1_snap:24
-	mov.w	#1000, r0
-	mov.w	r0, @qt_ticks:24
-	mov.b	#3, r0l			; carrier request + power lock
-	mov.b	r0l, @qt_active:24
-	mov.b	#1, r0l
-	rts
-
-.Lfc_oob:
-	jsr	@vfo_load_rx:24
-	jsr	@beep_error_tone:24
-	mov.b	#1, r0l
-	rts
-
-.Lfc_pass:
-	sub.b	r0l, r0l
-	rts
-
-; ---------------------------------------------------------------------------
-; key-bus modal_key[1] (0x402a4): _qt_modal_key
-;   Input:  r0l = key code (0..31), r0h = phase (0=press, 1=short_rel,
-;           2=long_hold, 3=multi_press).
-;   Output: r0l = 1 (consumed) if carrier requested, else 0.
-; ---------------------------------------------------------------------------
+; Modal slot 1: abort on a fresh key or a second key during the opening
+; push. Holding or releasing the opening MULTI must not toggle the tune.
 _qt_modal_key:
-	mov.b	r0h, r1h		; preserve phase across qt_ensure_init
-	jsr	@qt_ensure_init:24
-
-	mov.b	@qt_active:24, r0l
-	btst	#0, r0l
-	beq	.Lmk_pass:8
-
-	; Abort immediately on any fresh key press (phase 0), and suppress
-	; its subsequent short-release so the abort tap has no side effect.
-	cmp.b	#0, r1h
-	bne	.Lmk_consume:8
-
-	jsr	@qt_stop:24
-	mov.b	@key_event_flags:24, r0l
-	or.b	#0x01, r0l
-	mov.b	r0l, @key_event_flags:24
-
-.Lmk_consume:
-	mov.b	#1, r0l
+	mov.b r0h, r1h
+	jsr @qt_ensure_init:24
+	btst #0, @qt_active:24
+	beq .Lpass
+	cmp.b #0, r1h
+	beq .Lstop
+	cmp.b #3, r1h
+	bne .Lconsume
+.Lstop:
+	jsr @qt_stop:24
+	bset #0, @key_event_flags:24
+.Lconsume:
+	mov.b #1, r0l
 	rts
-
-.Lmk_pass:
-	sub.b	r0l, r0l
+.Lpass:
+	sub.b r0l, r0l
 	rts
 
 ; ---------------------------------------------------------------------------
@@ -224,6 +103,15 @@ _qt_seq_poll:
 	and.b	#0x80, r0l
 	bne	.Lsp_abort:16
 
+	; Stock can suppress chord callbacks while MULTI owns the opening
+	; gesture. Catch a second key here, but leave standalone presses to
+	; the modal handler so it can consume them before stock acts.
+	mov.l	@held_keys:24, er0
+	btst	#0, @held_keys:24
+	beq	.Lsp_band:8
+	cmp.l	#0x01000000, er0
+	bne	.Lsp_abort:16
+.Lsp_band:
 	; Abort if [BAND] or [FAST] pressed (covers ft891_bandupdown which
 	; intercepts keys 11/12 at 0xCE82 ahead of key-bus modal_key).
 	mov.b	@debounced_key_matrix_1:24, r0l

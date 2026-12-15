@@ -1,7 +1,7 @@
-name = "FT-891 One-Button 5 W CW Quick Tune Carrier"
-version = "1.0.0"
-note = "Adds a one-button [F]+[A/B] toggle emitting a clean 5 W CW tune carrier from any operating mode (SSB/CW/DATA/AM/FM) with live SWR display (auto-paired SWR+PO with dual-tx-meter), a hard 10-second auto-stop timer, and instant abort on any front-panel key (including BAND/FAST with ft891_bandupdown), VFO dial spin, PTT/MOX/CW/CAT TX, Hi-SWR alarm, or out-of-band frequency. Never modifies FRAM, operating mode, power, or meter settings, and never touches ATAS bias flags or rf_dac_ch10 (0 V DC on SO-239 coax). Requires key-bus; uses 6 B RAM (0xFF9030..0xFF9035) and 0 B FRAM."
-requires = ["key-bus"]
+name = "FT-891 Quick Tune Carrier"
+version = "2.0.0"
+note = "Press MULTI once on MODS > QTUNE to request a CW tuning carrier immediately. Up to 5 W for 10 s with SWR display and any-key abort. Replaces F + A/B. Requires Function Pages 0.4 and Key Bus 1.1. Simulator only."
+requires = ["key-bus", "function-pages"]
 
 [testing]
 status = "bench"
@@ -23,12 +23,18 @@ release = "01-10"
 address = 0x42500
 sources = ["entry.s"]
 over = "erased"
-size = 764
+size = 528
 
-# key-bus f_chord[10] ([F] + [A/B]; avoids ft891_bandupdown's [BAND]/[FAST] hook at 0xCE82)
+[[target.main.place]]
+address = 0x4a000
+sources = ["tool.s"]
+over = "erased"
+size = 380
+
+# MODS slot 1
 [[target.main.ptr]]
-address = 0x40228
-symbol = "_qt_f_chord"
+address = 0x49004
+symbol = "_qt_tool"
 over = "erased"
 
 # key-bus modal_key[1] (instant abort on any front-panel key press)
@@ -88,6 +94,10 @@ atas_active_and_tx_flags = 0xff2054
 io_phdr = 0xfffba4
 vfo_load_rx = 0x003a52
 tx_rx_seq_state = 0xff23fc
+panel_link = 0xff202f
+panel_tx_trigger_flags = 0xff2030
+panel_test_mode_flags = 0xff2033
+held_keys = 0xff2410
 debounced_key_matrix_1 = 0xff2411
 panel_enc1_raw = 0xff241f
 tx_meter_swr_bar = 0xff2448
