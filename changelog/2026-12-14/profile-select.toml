@@ -1,6 +1,5 @@
 audience = "operator"
 section = "Changed"
 summary = "In the simulator, open Profiles 0.3 from MODS → PROFL instead of F + QMB. See all four slots together, turn MULTI to choose, then tap to load or hold to save. Existing version 2 profiles still work. Profiles now requires Function Pages."
-# The web builder still ships Profiles 0.2 with F + QMB.
-mods = []
+mods = ["profiles"]
 links = ["https://github.com/rwjblue/ft-891-patches/pull/118"]

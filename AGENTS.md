@@ -17,6 +17,15 @@ commit-message-default: auto
 - Coordinate flash caves, scratch RAM, and external FRAM allocations against [`fventuri/891flash`](https://github.com/fventuri/891flash) (`docs/cave_main.tsv`, `docs/cave_panel.tsv`, `docs/ram_main.tsv`, `docs/fram.tsv`) before picking addresses so patches stack cleanly.
 - Use [rwjblue/ft-891-firmware-study](https://github.com/rwjblue/ft-891-firmware-study) for firmware maps, H8SX simulation, and `build-patch` (`docs/patch-workflow.md`). Never flash a radio from this repo; apply and flash via `891flash`.
 
+## Getting a mod onto the website
+
+A merge here does not update ft891.n1rwj.com. Follow the study's
+[patch-to-site checklist](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md)
+when creating a mod, changing its controls or dependencies, or publishing a
+bundle. Include the catalog ID in the operator note when the matching web
+update will ship. Keep simulator fixtures separate from installable patches.
+Verify the deployed bundle, guides and decoder before calling it published.
+
 ## Changelog
 
 - Follow [Contributing](CONTRIBUTING.md#changelog). Edit only `changelog/YYYY-MM-DD/descriptive-slug.toml`. Fold same-day fixes into one note per feature and audience, keeping relevant links. Both Markdown logs are generated.

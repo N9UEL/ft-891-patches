@@ -2,3 +2,4 @@ audience = "operator"
 section = "Changed"
 summary = "Quick Tune 2 replaces F + A/B with MODS → QTUNE. Press MULTI once to request a carrier immediately, without confirmation. Press it again to stop. Requires Function Pages 0.4, Key Bus 1.1 and Lifecycle Bus. Simulator tested only."
 mods = ["quick-tune"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/120"]

@@ -29,10 +29,11 @@ From the checkout root, run `mise -E h8 run verify-all swr-replay`.
 
 - `mise -E h8 exec -- python -m tools.sweep_fixture` emits the linked
   simulator module for the study site. It needs no stock image and emits
-  no patch JSON. The browser supplies Key Bus 1.1 once and selects a trace
-  in the 41-byte sample table. Check SWEEP alone, then select Profiles
-  too. The simulator uses the separate PROFL regions instead of the old
-  F + QMB implementation. Verify both tools appear and F returns to MODS.
+  no patch JSON. The browser supplies Key Bus, Lifecycle Bus and Function
+  Pages once from its normal bundle. Test SWEEP alone and with the catalog
+  versions of Profiles and Quick Tune. Verify all selected entries appear
+  once and F returns from the preview to MODS. Never include the synthetic
+  replay in a radio image or build code.
 
 The fault is a software cancellation request. The link test withholds
 acknowledgements, not power or the forward display path. Neither models a
