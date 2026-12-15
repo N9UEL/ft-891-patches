@@ -1,4 +1,5 @@
 audience = "operator"
 section = "Changed"
-summary = "Quick Tune 2.1 requires TX Bus. Build both together from stock firmware, not over an earlier Quick Tune. The MODS control and cancellation behavior are unchanged. Tested in the simulator only."
+summary = "Quick Tune 2.2 shows seconds remaining beside live SWR and briefly explains why its request stopped, without covering stock warnings. The first MULTI press, 5 W request cap and 10 s limit are unchanged. Build with TX Bus 0.3 and Display Bus 0.1 from stock MAIN, not over an earlier install. Tested in the simulator only."
 mods = ["quick-tune"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/129"]

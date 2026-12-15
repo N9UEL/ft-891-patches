@@ -73,7 +73,7 @@ stub_ext_ptt:			.space 1
 stub_err_beeps:			.space 1
 stub_stock_meter_calls:		.space 1
 	.align 2
-fake_payload:			.space 128
+fake_payload:			.space 182
 
 	.section .text
 	.align 2

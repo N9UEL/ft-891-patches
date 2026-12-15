@@ -25,12 +25,13 @@ and `menu-favorites` power rows) and [2026-12-12](../docs/bench-2026-12-12.md)
 (MAIN-only `0CC-000QW3` and paired `0CC-000QC7`). Each patch's `bench-card.md`
 is a thorough QA checklist for deeper verification and upstreaming.
 
-## Shared MAIN services (simulator only)
+## Shared MAIN services
 
 - [Lifecycle bus](lifecycle-bus/README.md) calls registered clients after
   the normal scheduler. It does not replace time-sensitive feature hooks.
-- [Display bus](display-bus/README.md) shares the final operating frame among
-  display clients. It adds no display or control on its own.
+- [Display bus](display-bus/README.md) is included in MAIN firmware builds
+  for Menu Favorites and Quick Tune. It shares the final operating frame and
+  adds no display or control on its own. Tested only in simulation.
 - [TX bus](tx-bus/README.md) manages requests, timeouts and the power lock for
   Quick Tune and SWR Sweep. Installing the service alone adds no TX control.
 - [Scratch bus](scratch-bus/README.md) uses lifecycle slot zero to supervise
@@ -123,14 +124,14 @@ conflict is declared, not that every combination has been tested.
 | [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.1.0` | Simulator tested | MAIN: 2028 | 10 | 4 | key-bus, display-bus | — |
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 258 | 0 | 0 | — | — |
 | [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 1540 | 7 | 848 | function-pages | — |
-| [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.1.0` | Simulator tested | MAIN: 220 | 0 | 0 | key-bus, function-pages, tx-bus | — |
+| [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.2.0` | Simulator tested | MAIN: 454 | 0 | 0 | key-bus, function-pages, tx-bus, display-bus | — |
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
 | [`swr-meter`](swr-meter/patch.toml) · [test](swr-meter/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 104 | 0 | 0 | — | — |
 | [`swr-plot`](swr-plot/patch.toml) · [test](swr-plot/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 750 | 4 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay | — |
 | [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.3.0` | Simulator tested | PANEL: 1794 | 0 | 0 | — | — |
 | [`swr-sweep`](swr-sweep/patch.toml) · [test](swr-sweep/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 2845 | 52 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay, tx-bus | — |
-| [`tx-bus`](tx-bus/patch.toml) · [test](tx-bus/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 864 | 6 | 0 | — | — |
+| [`tx-bus`](tx-bus/patch.toml) · [test](tx-bus/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 1020 | 6 | 0 | — | — |
 
 ### MAIN bus consumers
 

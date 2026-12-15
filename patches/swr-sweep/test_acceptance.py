@@ -539,7 +539,14 @@ class DetectorClip(ScanStack):
 
 
 class MixedScan(ScanStack):
-    patches = (*BASE, "quick-tune", "profiles", "dual-tx-meter", "atas-tune")
+    patches = (
+        *BASE,
+        "display-bus",
+        "quick-tune",
+        "profiles",
+        "dual-tx-meter",
+        "atas-tune",
+    )
 
     def test_40m_scan(self):
         self.sweep(7_150_000, 1)
@@ -563,7 +570,6 @@ class StackedScan(ScanStack):
     upstream_patches = UPSTREAM_RECOMMENDED
     patches = (
         *MixedScan.patches,
-        "display-bus",
         "menu-favorites",
         "idle-multi",
         "band-filters",

@@ -1,7 +1,7 @@
 name = "FT-891 MAIN Display Bus"
 version = "0.1.0"
 bus_abi = 1
-note = "Ordered MAIN-only callbacks on completed operating-screen frames. No standalone display changes. Simulator only."
+note = "Included in MAIN firmware builds for dependent mods. Ordered callbacks on completed operating-screen frames; no standalone display changes. Tested only in simulation; not hardware validated."
 
 [testing]
 status = "cpu"

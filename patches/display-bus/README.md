@@ -1,8 +1,10 @@
 # Display Bus (`display-bus`)
 
-**0.1 · simulator only.** This MAIN `01-10` provider has no control of its
-own. It lets mods share the outgoing operating screen without each replacing
-the same stock call. It needs no PANEL patch, new wire fields, RAM or FRAM.
+**0.1 · Included in MAIN firmware builds for dependent mods. Tested only in
+simulation; not hardware validated.** This MAIN `01-10` provider has no
+control of its own. It lets mods share the outgoing operating screen without
+each replacing the same stock call. It needs no PANEL patch, new wire fields,
+RAM or FRAM.
 
 ## ABI 1: completed operating frame
 
@@ -24,7 +26,7 @@ after the center toast.
 | Slot address | Contract |
 | --- | --- |
 | `0x44300` | Menu Favorites live RX editor. Center toast (payload `124..151` and byte `7` bit `0`). |
-| `0x44304` | Fallback top-center notice, available only when no existing stock or earlier overlay is active. Payload `152..161` and byte `7` bit `1`. |
+| `0x44304` | Quick Tune fallback top-center notice, available only when no existing stock or earlier overlay is active. Payload `152..161` and byte `7` bit `1`. |
 
 A client declares `requires = ["display-bus", ...]` and an erased 4-byte
 pointer at its assigned slot. Erased, odd, or out-of-arena pointers are

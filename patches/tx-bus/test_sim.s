@@ -6,6 +6,24 @@ _main:
 	mov.b #1, r0l
 	mov.b r0l, @held_keys:24
 	mov.b r0l, @stub_band_ok:24
+	; Feedback is read-only, even before initialization. The normal poll
+	; discards a tagged countdown and reason on cold boot.
+	mov.w #0x8096, r0
+	mov.w r0, @txb_ticks:24
+	mov.b #-1, r0l
+	mov.b r0l, @txb_enc1_snap:24
+	mov.w #0x0103, r0
+	jsr @tx_call:24
+	cmp.w #0, r0
+	bne .Lbad:16
+	mov.w @txb_ticks:24, r0
+	cmp.w #0x8096, r0
+	bne .Lbad:16
+	jsr @_txb_seq_poll:24
+	mov.w @txb_ticks:24, r0
+	bne .Lbad:16
+	mov.b @txb_enc1_snap:24, r0l
+	bne .Lbad:16
 	; Unknown owner or operation cannot start or even run the band check.
 	mov.w #0x0301, r0
 	jsr @tx_call:24
@@ -23,18 +41,33 @@ _main:
 	jsr @tx_call:24
 	cmp.b #3, r0l
 	bne .Lbad:16
+	mov.w #0x0103, r0
+	jsr @tx_call:24
+	cmp.w #1000, r0
+	bne .Lbad:16
+	mov.w #0x0203, r0
+	jsr @tx_call:24
+	cmp.w #0, r0
+	bne .Lbad:16
 	; An external request cancels only our own request. Preserve stock
 	; DATA PTT even as the sequencer retains the power lock.
 	mov.b #1, r0l
 	mov.b r0l, @stub_ext_ptt:24
 	mov.b r0l, @tx_rx_seq_state:24
+	mov.w #1, r0
+	mov.w r0, @txb_ticks:24    ; a competing trigger wins over imminent expiry
+	mov.b r0l, @dial_motion_flags:24
 	jsr @_txb_seq_poll:24
 	btst #1, @cw_spot_flags:24
 	beq .Lbad
 	mov.w #0x0100, r0
 	jsr @tx_call:24
 	cmp.b #2, r0l
-	bne .Lbad
+	bne .Lbad:16
+	mov.w #0x0103, r0
+	jsr @tx_call:24
+	cmp.w #-3, r0
+	bne .Lbad:16
 	mov.w #0x0101, r0
 	jsr @tx_call:24
 	cmp.b #0, r0l
@@ -63,9 +96,43 @@ _main:
 	mov.w @txb_ticks:24, r0
 	cmp.w #25, r0
 	bne .Lbad
+	mov.w #0x0103, r0
+	jsr @tx_call:24
+	cmp.w #0, r0
+	bne .Lbad
+	mov.w #0x0203, r0
+	jsr @tx_call:24
+	cmp.w #0, r0
+	bne .Lbad
 	mov.w #0x0202, r0
 	jsr @tx_call:24
 	cmp.b #2, r0l
+	bne .Lbad
+	jsr @_txb_seq_poll:24
+	mov.w #0x0103, r0
+	jsr @tx_call:24
+	cmp.w #0, r0
+	bne .Lbad
+
+	mov.b #1, r0l
+	mov.b r0l, @held_keys:24
+	mov.w #0x0101, r0
+	jsr @tx_call:24
+	mov.w #0x0102, r0
+	jsr @tx_call:24
+	mov.b #149, r2l
+.Lage:
+	jsr @_txb_seq_poll:24
+	dec.b r2l
+	bne .Lage
+	mov.w #0x0103, r0
+	jsr @tx_call:24
+	cmp.w #-2, r0
+	bne .Lbad
+	jsr @_txb_seq_poll:24
+	mov.w #0x0103, r0
+	jsr @tx_call:24
+	cmp.w #0, r0
 	bne .Lbad
 	sub.l er0, er0
 	rts

@@ -19,6 +19,27 @@
 	mov.b r1l, @held_keys:24
 	.endm
 
+	.macro countdown ticks, suffix
+	mov.w #\ticks, r0
+	mov.w r0, @txb_ticks:24
+	mov.b #0, r0l
+	mov.b r0l, @fake_payload+7:24
+	mov.l #fake_payload-1, er1
+	jsr @_qt_operating_text:24
+	mov.b @fake_payload+7:24, r0l
+	cmp.b #2, r0l
+	bne .Lfail8:16
+	mov.l @fake_payload+152:24, er0
+	cmp.l #0x2054554e, er0 ; " TUN"
+	bne .Lfail8:16
+	mov.w @fake_payload+156:24, r0
+	cmp.w #0x4520, r0     ; "E "
+	bne .Lfail8:16
+	mov.l @fake_payload+158:24, er0
+	cmp.l #\suffix, er0
+	bne .Lfail8:16
+	.endm
+
 ; --- Test entry point ---
 	.global _main
 _main:
@@ -199,8 +220,16 @@ _main:
 	sub.b	r0l, r0l
 	mov.b	r0l, @debounced_key_matrix_1:24
 
-	; Re-arm and test timer expiry from 2 ticks
+	; Render boundary values from the live provider, even on irregular calls.
 	select_tool
+	countdown 1000, 0x31307320 ; "10s "
+	countdown 901,  0x31307320 ; "10s "
+	countdown 900,  0x39732020 ; "9s  "
+	countdown 101,  0x32732020 ; "2s  "
+	countdown 100,  0x31732020 ; "1s  "
+	countdown 1,    0x31732020 ; "1s  "
+
+	; At two ticks, the first 10 ms pulse still keys, the second stops.
 	mov.w	#2, r0
 	mov.w	r0, @txb_ticks:24
 	mov.b	#0x01, r0l		; 10 ms pulse
@@ -217,10 +246,31 @@ _main:
 	and.b	#0x02, r0l
 	bne	.Lfail7:16
 
+	; A completed request writes its top-center slot, but yields to an
+	; existing warning and preserves the Display Bus callee-saved registers.
+	sub.b r0l, r0l
+	mov.b r0l, @fake_payload+7:24
+	mov.l #fake_payload-1, er1
+	mov.l #0x12345678, er4
+	jsr @_qt_operating_text:24
+	cmp.l #0x12345678, er4
+	bne .Lfail8:16
+	cmp.l #fake_payload-1, er1
+	bne .Lfail8:16
+	mov.l @fake_payload+152:24, er0
+	cmp.l #0x2054494d, er0 ; " TIM"
+	bne .Lfail8:16
+	mov.l #0x20204869, er0 ; start of stock HI-SWR text
+	mov.l er0, @fake_payload+152:24
+	jsr @_qt_operating_text:24
+	mov.l @fake_payload+152:24, er0
+	cmp.l #0x20204869, er0
+	bne .Lfail8:16
+
 	sub.b	r0l, r0l
 	rts
 
-.Lbad_select: mov.b #8, r0l
+.Lbad_select: mov.b #9, r0l
 	rts
 .Lfail1: mov.b #1, r0l
 	rts
@@ -235,4 +285,6 @@ _main:
 .Lfail6: mov.b #6, r0l
 	rts
 .Lfail7: mov.b #7, r0l
+	rts
+.Lfail8: mov.b #8, r0l
 	rts

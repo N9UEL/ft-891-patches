@@ -1,20 +1,29 @@
 ; MAIN 01-10, foreground only. R0 = owner:operation. Quick Tune (1)
 ; and SWR Sweep (2) share one request. Bit 2 retains sweep ownership
 ; until the stock sequencer finishes teardown.
-; Status and cancel clobber R0 and CCR only. Start has stock band-check
+; Status, cancel and Quick Tune feedback clobber R0 and CCR only. Start has stock band-check
 ; clobbers. Never defer a denied request or cancel a stock TX source.
 	.h8300sx
 	.text
 	.align 2
 	.global tx_call, _txb_seq_poll, _txb_power_cap
+	.equ QT_TIMEOUT, -1
+	.equ QT_CANCEL, -2
+	.equ QT_INTERRUPT, -3
+	.equ QT_STOPPED, -4
+	.equ QT_REPORT_TAG, 0x8000
+	.equ QT_REPORT_TICKS, 150
+
 tx_call:
 	cmp.b #1, r0h
 	beq .Lknown
 	cmp.b #2, r0h
 	bne .Ldeny
 .Lknown:
+	cmp.b #3, r0l
+	beq .Lqt_query
 	mov.w r0, @-er7
-	bsr txb_ensure_init:8
+	bsr txb_ensure_init:16
 	mov.w @er7+, r0
 	cmp.b #1, r0l
 	beq .Lstart:16
@@ -33,6 +42,7 @@ tx_call:
 	bne .Ldeny
 	btst #0, @txb_active:24
 	beq .Ldeny
+	mov.b #QT_CANCEL, r0l
 	bsr txb_stop:16
 	mov.b #2, r0l
 	rts
@@ -42,6 +52,26 @@ tx_call:
 	rts
 .Ldeny:
 	sub.w r0, r0
+	rts
+
+; Read only. Positive word = live ticks, negative = recent stop, zero = neither.
+.Lqt_query:
+	cmp.b #1, r0h
+	bne .Ldeny
+	mov.w @txb_ram_magic:24, r0
+	cmp.w #0x5154, r0
+	bne .Ldeny
+	btst #2, @txb_active:24
+	bne .Ldeny
+	btst #0, @txb_active:24
+	bne .Lqt_live
+	mov.w @txb_ticks:24, r0
+	bpl .Ldeny
+	mov.b @txb_enc1_snap:24, r0l
+	exts.w r0
+	rts
+.Lqt_live:
+	mov.w @txb_ticks:24, r0
 	rts
 
 ; Cold boot guard. Keep the original six bytes and flag layout.
@@ -74,7 +104,27 @@ _txb_seq_poll:
 
 	jsr	@txb_ensure_init:24
 	mov.b	@txb_active:24, r0l
+	btst	#0, r0l
+	bne	.Lsp_active
+	; The idle/draining Quick Tune notice is tagged; a dropped request
+	; (without txb_stop) or a Sweep timer can never be mistaken for one.
+	btst	#2, r0l
+	bne	.Lsp_unlock:16
+	btst	#0, @dial_motion_flags:24
+	beq	.Lsp_idle
+	mov.w	@txb_ticks:24, r1
+	bpl	.Lsp_idle
+	dec.w	#1, r1
+	cmp.w	#QT_REPORT_TAG, r1
+	bne	.Lsp_report
+	sub.w	r1, r1
+.Lsp_report:
+	mov.w	r1, @txb_ticks:24
+.Lsp_idle:
+	cmp.b	#0, r0l
 	beq	.Lsp_done:16
+	bra	.Lsp_unlock:16
+.Lsp_active:
 	cmp.b	#7, r0l
 	bne	.Lsp_quick
 	; Scan starts only after release. No key is part of its request.
@@ -91,16 +141,16 @@ _txb_seq_poll:
 	; Abort if physical DATA PTT / external tune key asserted.
 	mov.b	@cw_spot_flags:24, r0l
 	and.b	#0x02, r0l
-	bne	.Lsp_abort:16
+	bne	.Lsp_interrupt:16
 
 	; Abort if Mic PTT, MOX, CW key, CAT TX, or rear TX-REQ asserted.
 	mov.b	@mox_flags:24, r0l
 	and.b	#0xf8, r0l
-	bne	.Lsp_abort:16
+	bne	.Lsp_interrupt:16
 
 	mov.b	@cat_control_flags:24, r0l
 	and.b	#0x80, r0l
-	bne	.Lsp_abort:16
+	bne	.Lsp_interrupt:16
 
 	; Stock can suppress chord callbacks while MULTI owns the opening
 	; gesture. Catch a second key here, but leave standalone presses to
@@ -109,19 +159,19 @@ _txb_seq_poll:
 	btst	#0, @held_keys:24
 	beq	.Lsp_band:8
 	cmp.l	#0x01000000, er0
-	bne	.Lsp_abort:16
+	bne	.Lsp_cancel:16
 .Lsp_band:
 	; Abort if [BAND] or [FAST] pressed (covers ft891_bandupdown which
 	; intercepts keys 11/12 at 0xCE82 ahead of key-bus modal_key).
 	mov.b	@debounced_key_matrix_1:24, r0l
 	and.b	#0x18, r0l
-	bne	.Lsp_abort:16
+	bne	.Lsp_cancel:16
 
 	; Abort if main VFO dial moved since Quick Tune started.
 	mov.b	@panel_enc1_raw:24, r0l
 	mov.b	@txb_enc1_snap:24, r1l
 	cmp.b	r1l, r0l
-	bne	.Lsp_abort:16
+	bne	.Lsp_cancel:16
 
 	; Abort on Hi-SWR (bit 4) or hardware SWR/PLL alarm (bit 6).
 	mov.b	@swr_display_flags:24, r0l
@@ -153,11 +203,11 @@ _txb_seq_poll:
 
 	mov.w	@txb_ticks:24, r0
 	cmp.w	#0, r0
-	beq	.Lsp_abort:8
+	beq	.Lsp_timeout
 	dec.w	#1, r0
 	mov.w	r0, @txb_ticks:24
 	cmp.w	#0, r0
-	beq	.Lsp_abort:8
+	beq	.Lsp_timeout
 
 .Lsp_key:
 	mov.b	@cw_spot_flags:24, r0l
@@ -166,6 +216,17 @@ _txb_seq_poll:
 	bra	.Lsp_done:8
 
 .Lsp_abort:
+	mov.b	#QT_STOPPED, r0l
+	bra	.Lsp_stop
+.Lsp_cancel:
+	mov.b	#QT_CANCEL, r0l
+	bra	.Lsp_stop
+.Lsp_interrupt:
+	mov.b	#QT_INTERRUPT, r0l
+	bra	.Lsp_stop
+.Lsp_timeout:
+	mov.b	#QT_TIMEOUT, r0l
+.Lsp_stop:
 	jsr	@txb_stop:24
 .Lsp_unlock:
 	; Task 2 may update the DAC before the sequencer runs again. Only
@@ -187,7 +248,14 @@ _txb_seq_poll:
 	rts
 
 txb_stop:
+	btst	#2, @txb_active:24
+	bne	.Lstop_sweep
+	mov.b	r0l, @txb_enc1_snap:24
+	mov.w	#QT_REPORT_TAG+QT_REPORT_TICKS, r0
+	bra	.Lstop_publish
+.Lstop_sweep:
 	sub.w	r0, r0
+.Lstop_publish:
 	mov.w	r0, @txb_ticks:24
 	mov.b	@txb_active:24, r0l
 	and.b	#6, r0l			; keep owner and power lock

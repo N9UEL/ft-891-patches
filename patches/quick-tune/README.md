@@ -1,8 +1,9 @@
 # Quick Tune (`quick-tune`)
 
-**Quick Tune 2.1 is simulator-only.** It replaces the **F + A/B** shortcut
-with **MODS → QTUNE**. The [2026-12-13 radio check](../../docs/bench-2026-12-13.md)
-covered 1.0 only. It does not qualify this version or the new UI.
+**Quick Tune 2.2 is simulator-only.** It adds timing and stop feedback to
+**MODS → QTUNE** (which replaced **F + A/B**). The [2026-12-13 radio
+check](../../docs/bench-2026-12-13.md) covered 1.0 only. It does not qualify
+this version or the new display.
 
 ## Requesting a carrier
 
@@ -17,8 +18,11 @@ Press MULTI once. The grid closes and Quick Tune checks for idle RX and an
 allowed transmit frequency. A rejected request is not queued for later.
 
 Quick Tune requests a CW carrier at the lower of 5 W and the active power
-setting, shows SWR and leaves the operating mode alone. Holding or releasing
-the opening press does not restart the timer. Press MULTI again to stop.
+setting and leaves the operating mode alone. `TUNE 7s`, for example, shows
+whole seconds remaining, rounded up from the existing carrier timeout. The
+banner temporarily covers part of the main frequency readout, not the SWR bar.
+Holding or releasing the opening press does not restart the timer. Press
+MULTI again to stop. A low SWR reading does not stop the request early.
 
 ## How to cancel a tune
 
@@ -31,6 +35,14 @@ pulses of 10 ms each. These inputs also cancel it:
 - High-SWR flag (≥ 5.0:1 for six consecutive 10 ms ticks; requires `adc_fwd_power_raw >= 10`) or hardware SWR/PLL alarm
 - ATAS-120A, FC-50, or Service Alignment activation, or sequencer lockout
 
+When the screen is free, `TIMEOUT` means the request expired, `CANCEL` means
+it was stopped by a control, and `INTERRUPT` means another TX source took
+priority. `STOPPED` is the fallback for other stops, such as a protective
+interlock. Stock overlays (including `Hi-SWR` and `WAIT`) take priority. These
+messages last at most about 1.5 seconds and describe **only the Quick Tune
+request**. They do not tell you the radio is receiving, that the load is
+matched, or how much power is coming out.
+
 ## What the patch checks
 
 - **Band check:** Calls stock `tx_band_check_update()` before keying. The simulated out-of-band case rejects the request. This is not a check of your operating privileges.
@@ -40,7 +52,7 @@ pulses of 10 ms each. These inputs also cancel it:
 
 ## Stacking & compatibility
 
-- **Requires:** MAIN 01-10, [Function Pages](../function-pages/README.md) 0.4, [Key Bus](../key-bus/README.md) 1.1, [TX Bus](../tx-bus/README.md) 0.1 and [Lifecycle Bus](../lifecycle-bus/README.md). No PANEL patch, scratch lease or saved settings. Build together from stock, never over an earlier Quick Tune.
+- **Requires:** MAIN 01-10, [Function Pages](../function-pages/README.md) 0.4, [Key Bus](../key-bus/README.md) 1.1, [TX Bus](../tx-bus/README.md) 0.3, [Display Bus](../display-bus/README.md) 0.1 and [Lifecycle Bus](../lifecycle-bus/README.md). The countdown and stop feedback use the stock PANEL. No PANEL patch, scratch lease or saved settings of its own. Build together from stock, never over an earlier Quick Tune.
 - With [`dual-tx-meter`](../dual-tx-meter/README.md), Quick Tune sets `panel_meter_mode_byte` (`0xFF2C2E`) to SWR before the meter routine runs at `0x022F94`. The top meter shows SWR and Page 4 shows PO. Check actual power with an external meter.
 - `bandupdown` 1.1 intercepts FAST and short BAND releases at `0xCE82` but lets the stock dispatcher time a BAND hold. Quick Tune checks both keys in the debounced matrix. Test the exact combination separately.
 
@@ -48,11 +60,11 @@ pulses of 10 ms each. These inputs also cancel it:
 
 | Resource | Address / Size | Purpose |
 | --- | --- | --- |
-| MAIN code and labels | 220 B at `0x4A000` | [Modal key and meter hooks](entry.s); [MODS selection](tool.s). |
+| MAIN code and labels | 454 B at `0x4A000` | [Modal key and meter hooks](entry.s), [MODS selection](tool.s), [operating text](display.s). |
 | Function Pages | `0x49004` (tool 1) | SELECT closes F-LIST before RUN_RX checks whether to start. |
 | Key Bus | `0x402A4` (modal 1) | Cancel on a new press or chord. No shortcut registration. |
-| MAIN stock hooks | `0x02B3FA`, `0x022F5A` | SWR bar and badge while the request is active |
-| MAIN scratch RAM | 0 B | [TX Bus](../tx-bus/README.md) owns the six bytes, sequencer and power hooks. |
+| MAIN stock hooks | `0x02B3FA`, `0x022F5A` | SWR bar and badge. Display Bus slot 1 (`0x44304`) adds the top-center banner after stock and Favorites overlays. |
+| MAIN scratch RAM | 0 B | [TX Bus](../tx-bus/README.md) owns the request and notice state, sequencer and power hooks. |
 | External SPI FRAM | `0 B` | — |
 
 ## Build & verify

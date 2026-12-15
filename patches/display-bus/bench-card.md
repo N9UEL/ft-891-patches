@@ -1,4 +1,4 @@
-# Display Bus 0.1 · simulator only
+# Display Bus 0.1 · simulator-tested MAIN provider
 
 - Run `mise -E h8 run verify-all display-bus menu-favorites` for placement,
   pointer range/alignment, callback order, and single stock-call checks.

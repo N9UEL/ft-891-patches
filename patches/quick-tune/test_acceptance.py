@@ -9,6 +9,17 @@ MAIN_TX_POWER_ALC_TARGET = 0xFF2403
 MAIN_RF_DAC_CH10_CACHE = 0xFF245F
 MAIN_PANEL_METER_MODE_BYTE = 0xFF2C2E
 MAIN_QT_ACTIVE = 0xFF9034
+MAIN_QT_TICKS = 0xFF9032
+QT_REPORT_TAG = 0x80
+PANEL_OVERLAY_FLAGS = 0xFF2962
+PANEL_METER_MODE = 0xFF2967
+PANEL_TOP_CENTER = 0xFF29F3
+
+
+def top_center(case: RadioTestCase) -> str | None:
+    if case.panel_ram(PANEL_OVERLAY_FLAGS)[0] & 2:
+        return case.panel_ram(PANEL_TOP_CENTER, 10).decode("ascii").strip()
+    return None
 
 
 class QuickTuneAcceptanceTests(RadioTestCase):
@@ -18,6 +29,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         "function-pages",
         "dual-tx-meter",
         "tx-bus",
+        "display-bus",
         "quick-tune",
     )
 
@@ -61,10 +73,11 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self.assert_on_operating_screen()
         self.advance(1400)
         self.assertTrue(self.dsp().tx_active)
-        self.assertLess(int.from_bytes(self.ram(0xFF9032, 2)), 900)
+        self.assertLess(int.from_bytes(self.ram(MAIN_QT_TICKS, 2)), 900)
         self.release("MULTI")
         self.assertTrue(self.dsp().tx_active)
         self.tap("MULTI")  # a new press aborts instead of toggling back on
+        self.assertEqual(top_center(self), "CANCEL")
         self._watch_rx(300)
         self.assertEqual(self.sim.fram_bytes(), before)
 
@@ -228,6 +241,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         popup = self.panel_ram(0xFF2965)[0]
         self.highlight_mod(b"QTUNE")
         fram_before = self.fram(0, 0x8000)
+        writes_before = self.sim.status().fram_write_count
 
         # Feed synthetic forward/reflected power so SWR & PO bars are non-zero
         self.set_meters(fwd_power=0x80, rev_power=0x18)
@@ -254,6 +268,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self.assertEqual(self.panel_ram(0xFF2967)[0] & 15, 2)
         self.assertEqual(self.panel_ram(0xFF2965)[0], popup)
         self.assert_dual_tx_meter("PO", min_bar=1)
+        self.assertEqual(top_center(self), "TUNE 10s")
 
         # Tap any front-panel key ([F]) -> instant abort with NO F-LIST popup!
         self.tap("F", settle_ms=350)
@@ -267,6 +282,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self.assertEqual(self.cat("PC;"), "PC050;")
         self.assertEqual(self.cat("MS;"), "MS0;")
         self.assertEqual(self.fram(0, 0x8000), fram_before)
+        self.assertEqual(self.sim.status().fram_write_count, writes_before)
         self.assert_wdt_healthy(max_main_gap_ms=150, max_panel_gap_ms=25)
 
     def test_aborts_on_vfo_dial_spin_ptt_and_ten_second_timeout(self) -> None:
@@ -278,26 +294,64 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         self.turn_vfo(1, step_ms=60, settle_ms=350)
         self.assertEqual(self._main_u8(MAIN_QT_ACTIVE), 0)
         self.assertFalse(self.dsp().tx_active)
+        self.assertEqual(top_center(self), "CANCEL")
 
         # 2. Mic PTT aborts Quick Tune cleanly
         self.start_quick_tune()
         self.assertTrue(self.dsp().tx_active)
-        self.ptt(True, settle_ms=150)
-        self.assertEqual(self._main_u8(MAIN_QT_ACTIVE) & 1, 0)
+        self.ptt(True, settle_ms=250)
+        self.assert_ram(MAIN_QT_ACTIVE, b"\x02")
+        self.assertTrue(self.sim.status().tx_led)
+        self.assertTrue(self.dsp().tx_active)
+        self.assertEqual(top_center(self), "INTERRUPT")
         self.ptt(False, settle_ms=350)
         self.assertFalse(self.dsp().tx_active)
 
         # 3. Hard 10-second auto-stop timer drops TX without any user input
         self.start_quick_tune()
         self.assertTrue(self.dsp().tx_active)
-        self.sim.step_ms(5000)
+        self.advance(5000)
         self.assertEqual(self._main_u8(MAIN_QT_ACTIVE), 3)
         self.assertTrue(self.dsp().tx_active)
-        self.sim.step_ms(5500)
+        self.assertEqual(top_center(self), "TUNE 5s")
+        self.advance(4000)
+        self.assertEqual(top_center(self), "TUNE 1s")
+        self.assertTrue(self.dsp().tx_active)
+        self.advance(850)
         self.assertEqual(self._main_u8(MAIN_QT_ACTIVE), 0)
+        self.assertEqual(top_center(self), "TIMEOUT")
         self.assertFalse(self.dsp().tx_active)
         self.assertFalse(self.sim.status().tx_led)
+        self.advance(1500)
+        self.assertIsNone(top_center(self))
         self.assert_wdt_healthy(max_main_gap_ms=150, max_panel_gap_ms=25)
+
+    def test_high_swr_abort_and_stock_warning_priority(self):
+        self.cat("FA014200000;MD02;")
+        self.set_meters(fwd_power=100, rev_power=10)
+        self.start_quick_tune()
+        self.set_meters(fwd_power=100, rev_power=90, settle_ms=150)
+        self.assert_ram(MAIN_QT_ACTIVE, b"\0")
+        self.assertEqual(top_center(self), "STOPPED")
+        self.assertFalse(self.dsp().tx_active)
+
+        # With no remaining RF, the genuine Hi-SWR flag can clear before the
+        # 50 ms screen task can sample it. Hold just that stock latch in the
+        # simulator while the stop notice is pending and let stock draw it.
+        saved = self.sim.snapshot()
+        flags = 0xFF2013
+        offset = saved.index(self.ram(0xFF2000, 64)) + flags - 0xFF2000
+        for _ in range(180):
+            snapshot = bytearray(self.sim.snapshot())
+            snapshot[offset] |= 0x10
+            self.sim.restore(bytes(snapshot))
+            self.advance(1)
+            if top_center(self) == "Hi-SWR":
+                break
+        self.assertEqual(top_center(self), "Hi-SWR")
+        self.assertTrue(self.ram(MAIN_QT_TICKS)[0] & QT_REPORT_TAG)
+        self.advance(1600)
+        self.assertIsNone(top_center(self))
 
     def test_out_of_band_and_menu_screen_reject_tx(self) -> None:
         # 1. Out-of-band (15.000 MHz WWV) must reject cleanly with zero TX
@@ -323,3 +377,105 @@ class QuickTuneAcceptanceTests(RadioTestCase):
             self.tap("F", settle_ms=200)
         self.assert_on_operating_screen()
         self.assert_wdt_healthy(max_main_gap_ms=150, max_panel_gap_ms=25)
+
+
+class QuickTuneStockPanelTests(RadioTestCase):
+    patches = (
+        "key-bus",
+        "lifecycle-bus",
+        "function-pages",
+        "tx-bus",
+        "display-bus",
+        "quick-tune",
+    )
+
+    def test_countdown_keeps_swr_visible_through_low_reading_then_restores_display(
+        self,
+    ):
+        self.cat("FA014200000;MD02;MS0;")
+        idle_lcd = self.lcd()
+        self.set_meters(fwd_power=100, rev_power=18)
+        self.highlight_mod(b"QTUNE")
+        self.assert_ram(MAIN_QT_TICKS, b"\0\0")
+        writes = self.sim.status().fram_write_count
+        self.tap("MULTI", settle_ms=350)
+        self.assertEqual(top_center(self), "TUNE 10s")
+        self.assertEqual(self.panel_ram(PANEL_METER_MODE)[0] & 0x1F, 0x12)
+        self.set_meters(fwd_power=100, rev_power=0, settle_ms=200)
+        self.assert_ram(MAIN_QT_ACTIVE, b"\x03")
+        self.set_meters(fwd_power=100, rev_power=18, settle_ms=2850)
+        self.assertEqual(top_center(self), "TUNE 7s")
+        self.assertEqual(self.panel_ram(PANEL_METER_MODE)[0] & 0x1F, 0x12)
+        self.tap("CLAR", settle_ms=350)
+        self.assertEqual(top_center(self), "CANCEL")
+        self.advance(1600)
+        self.assertIsNone(top_center(self))
+        self.assertEqual(self.lcd(), idle_lcd)
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+
+    def test_power_cycle_clears_recent_stop_without_restart(self):
+        self.cat("FA014200000;MD02;")
+        self.start_quick_tune()
+        self.tap("CLAR", settle_ms=350)
+        self.assertEqual(top_center(self), "CANCEL")
+        self.power_cycle()
+        self.assert_ram(MAIN_QT_TICKS, b"\0\0")
+        self.assert_ram(MAIN_QT_ACTIVE, b"\0")
+        self.assertFalse(self.dsp().tx_active)
+        self.assertIsNone(top_center(self))
+
+
+class QuickTuneSweepStackTests(RadioTestCase):
+    patches = (
+        *QuickTuneStockPanelTests.patches,
+        "menu-favorites",
+        "profiles",
+        "dual-tx-meter",
+        "scratch-bus",
+        "swr-meter",
+        "swr-replay",
+        "swr-sweep",
+    )
+
+    def test_tune_feedback_coexists_with_profiles_and_does_not_leak_into_sweep(self):
+        fram = bytearray(self.sim.fram_bytes())
+        fram[0xE3] = 128  # synthetic SWR scale, not a calibration recommendation
+        self.sim.load_fram(bytes(fram))
+        self.power_cycle()
+        self.open_profiles()
+        self.long_hold("MULTI")
+        self.assert_sub_line("SAVED  P1:SSB", board="panel")
+        # Order and verify the setup after saving the profile.
+        self.cat("FA014200000;", wait_ms=200)
+        self.cat("MD02;MS0;")
+        self.assertEqual(self.cat("FA;"), "FA014200000;")
+        self.set_meters(fwd_power=100, rev_power=18)
+        self.start_quick_tune()
+        self.assertEqual(top_center(self), "TUNE 10s")
+        self.assert_dual_tx_meter("PO", min_bar=1)
+        self.tap("CLAR", settle_ms=180)
+        self.assertEqual(top_center(self), "CANCEL")
+        self.chord("F", "B", settle_ms=150)
+        self.assert_toast("HF SSB PWR", board="panel")
+        self.assertTrue(self.ram(MAIN_QT_TICKS)[0] & QT_REPORT_TAG)
+        self.assertIsNone(
+            top_center(self)
+        )  # Favorites takes priority over a pending notice
+        self.tap("F")  # dismiss Favorites without editing a setting
+        self.assertEqual(self.cat("FA;"), "FA014200000;")
+        self.highlight_mod(b"SWEEP")
+        self.press("MULTI", settle_ms=110)
+        self.release("MULTI", settle_ms=1)
+        self.wait_until(lambda: self.ram(MAIN_QT_ACTIVE) == b"\x07", poll_ms=2)
+        self.assertFalse(self.ram(MAIN_QT_TICKS)[0] & QT_REPORT_TAG)
+        self.wait_until(lambda: self.ram(0xFF9092) == b"\x08", timeout_ms=12000)
+        self.advance(250)
+        self.assertEqual(self.panel_ram(0xFF2A1B, 5), b"SPLT1")  # Sweep review
+        self.assert_ram(MAIN_QT_ACTIVE, b"\0")
+        self.assert_ram(MAIN_QT_TICKS, b"\0\0")
+        self.assertFalse(self.dsp().tx_active)
+        self.tap("F")  # review -> MODS
+        self.assertEqual(self.panel_ram(0xFF2A1C, 4), b"MODS")
+        self.long_hold("F")
+        self.assert_on_operating_screen()
+        self.assertIsNone(top_center(self))

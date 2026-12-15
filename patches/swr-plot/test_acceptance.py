@@ -101,7 +101,15 @@ class ManualPlot(PlotStack):
 
 
 class QuickTunePlot(PlotStack):
-    patches = (*BASE, "tx-bus", "quick-tune", "dual-tx-meter", "profiles", "atas-tune")
+    patches = (
+        *BASE,
+        "tx-bus",
+        "display-bus",
+        "quick-tune",
+        "dual-tx-meter",
+        "profiles",
+        "atas-tune",
+    )
 
     def test_independent_quick_tune_and_review(self):
         self.prepare()

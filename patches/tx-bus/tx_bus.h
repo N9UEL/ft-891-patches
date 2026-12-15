@@ -1,4 +1,5 @@
-/* Reference for the MAIN foreground TX request and power-lock hooks. */
+/* Reference for TX control only. The H8 tests exercise the inactive
+ * feedback overlay in these otherwise idle timer/snapshot fields. */
 #ifndef FT891_TX_BUS_H
 #define FT891_TX_BUS_H
 
