@@ -1,4 +1,4 @@
 audience = "developer"
 section = "Added"
-summary = "Replay synthetic SWR traces on MAIN and PANEL in RadioSim. Turn MULTI to inspect the readings and check that an interrupted session discards the trace. There’s no radio entry point or transmission."
-links = ["https://github.com/rwjblue/ft-891-patches/pull/110", "https://github.com/rwjblue/ft-891-patches/pull/114", "https://github.com/rwjblue/ft-891-patches/pull/115", "https://github.com/rwjblue/ft-891-patches/pull/116"]
+summary = "Replay synthetic SWR traces on MAIN and PANEL through the shared MODS grid in RadioSim. Turn MULTI to inspect readings. Dismissal releases the workspace and interruptions discard the trace. There’s no radio entry point or transmission."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/110", "https://github.com/rwjblue/ft-891-patches/pull/114", "https://github.com/rwjblue/ft-891-patches/pull/115", "https://github.com/rwjblue/ft-891-patches/pull/116", "https://github.com/rwjblue/ft-891-patches/pull/119"]

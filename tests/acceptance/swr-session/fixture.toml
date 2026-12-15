@@ -1,5 +1,5 @@
 name = "SWR replay session (RadioSim fixture)"
-version = "0.1.0"
+version = "0.2.0"
 note = "In-memory test subscriber only. No radio or detector inputs."
 requires = ["swr-replay", "key-bus", "function-pages", "lifecycle-bus", "scratch-bus"]
 
@@ -24,7 +24,7 @@ release = "01-10"
 address = 0x49a00
 sources = ["session.s"]
 over = "erased"
-size = 561
+size = 573
 
 [[target.main.ptr]]
 address = 0x4820c
@@ -36,20 +36,7 @@ address = 0x49000
 symbol = "_sweep"
 over = "erased"
 
-[[target.main.ptr]]
-address = 0x402c4
-symbol = "_session_turn"
-over = "erased"
-
-[[target.main.hook]]
-address = 0x2231c
-insn = "jsr"
-symbol = "_session_compare"
-expect = "5e02a7fa"
-
 [target.main.symbols]
-compare = 0x2a7fa
-grid = 0xff2601
 overlays = 0xff2552
 lease = 0xff9058
 divider = 0xff905c

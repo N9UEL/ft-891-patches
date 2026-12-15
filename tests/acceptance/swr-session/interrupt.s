@@ -1,9 +1,11 @@
-; Only for the fault and overlay scenarios. At the first grid comparison
+; Only for the fault and overlay scenarios. On the first DRAW_PAGE
 ; after six points, present one interruption to the unmodified subscriber.
 	.h8300sx
 	.text
 	.global _interrupt
 _interrupt:
+	cmp.b #2, r0l
+	bne .Ltool
 	stm.l er0-er3, @-er7
 	mov.l @lease:24, er0
 	beq .Ldone
@@ -33,7 +35,8 @@ _interrupt:
 	bne .Lcopy
 .Ldone:
 	ldm.l @er7+, er0-er3
-	jmp @_session_compare:24
+.Ltool:
+	jmp @_sweep:24
 	.section .rodata
 warning:
 	.ascii "SIM WARNING   REPLAY STOPPED"

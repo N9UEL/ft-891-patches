@@ -112,11 +112,7 @@ class SessionStack(RadioTestCase):
                     ptrs=(Ptr(0x48204, "_probe", "erased"),),
                 )
                 add(probe, root, "probe")
-        # Give the test subscriber first refusal on turns. Both handlers
-        # were linked into independently checked, otherwise erased slots.
-        image = images["main"]
-        image[0x402C0:0x402C8] = image[0x402C4:0x402C8] + image[0x402C0:0x402C4]
-        return session.snapshot_images(bytes(image), bytes(images["panel"]))[0]
+        return session.snapshot_images(bytes(images["main"]), bytes(images["panel"]))[0]
 
     def open_page(self):
         for _ in range(4):
@@ -230,11 +226,11 @@ class InjectedEvent(RunningSession):
     @classmethod
     def targets(cls, spec):
         main, panel = super().targets(spec)
-        (compare,) = main.hooks
+        event, tool = main.ptrs
         return replace(
             main,
             places=(*main.places, Place(0x49D00, ("interrupt.s",), (), "erased", None)),
-            hooks=(replace(compare, symbol="_interrupt"),),
+            ptrs=(event, replace(tool, symbol="_interrupt")),
             symbols={**main.symbols, "scenario": cls.scenario},
         ), panel
 
@@ -274,6 +270,28 @@ class WarningOverlay(InjectedEvent):
         self.advance(800)
         self.assert_idle()
         self.assertEqual(page, self.lcd())
+        self.assertEqual(before, self.operating_state())
+
+
+class WithProfiles(RunningSession):
+    patches = (*RunningSession.patches, "profiles")
+
+    def test_back_releases_preview_and_routes_turns_to_the_picker(self):
+        self.open_page()
+        self.assertEqual(self.panel_ram(GRID + 25, 6), b"\x05PROFL")
+        before = self.operating_state()
+        self.tap("MULTI")
+        self.assert_running()
+        self.tap("F")
+        self.assert_idle()
+        self.assertEqual(self.panel_ram(GRID), b"\0")
+        self.turn_multi(1)
+        self.tap("MULTI")
+        self.turn_multi(1)
+        self.assertEqual(self.panel_ram(GRID + 3, 16), b"PROFILE 2: EMPTY")
+        self.tap("F")
+        self.assertEqual(self.panel_ram(GRID), b"\x01")
+        self.assert_idle()
         self.assertEqual(before, self.operating_state())
 
 
@@ -376,12 +394,22 @@ class ReplaySession(RunningSession):
         self.assert_ram(PHASE + 1, b"\xff")
         self.assertEqual(self.panel_ram(GRID + 3, 4), b"MODS")
 
+    def test_long_f_dismisses_without_resume(self):
+        self.open_page()
+        self.tap("MULTI")
+        self.assert_running()
+        self.long_hold("F")
+        self.assert_on_operating_screen()
+        self.assert_idle()
+
     def test_leave_grid_and_restart(self):
         self.open_page()
         self.tap("MULTI")
         self.assert_running()
         self.tap("F")
         self.assert_idle()
+        self.assertEqual(self.panel_ram(GRID + 3, 4), b"MODS")
+        self.tap("F")
         self.assertEqual(self.panel_ram(GRID + 3, 10), b"FUNCTION-1")
         for _ in range(3):
             self.tap("F")

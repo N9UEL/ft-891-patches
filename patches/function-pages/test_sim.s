@@ -11,12 +11,14 @@ tool:
 	cmp.b #0, r0l
 	beq .Ldraw
 	mov.b r0l, @picked:24
-	mov.w #0x5047, r0
+	mov.w @request:24, r0
 	rts
 .Ldraw:
 	mov.b #5, r0l
 	mov.b r0l, @er1
 	rts
+	.align 2
+request: .word 0x5047
 fp_active: .byte 0
 fp_cursor: .byte 0
 fp_count: .byte 0
@@ -94,12 +96,28 @@ _main:
 	jsr @_fp_key
 	check fp_active, 2
 	check picked, 1
-	; Short F backs up one level without losing the tool cursor.
+	; Short F backs up one level (picker) without losing the tool cursor.
 	mov.w #0x0101, r0
 	jsr @_fp_key
 	check fp_active, 1
 	check fp_cursor, 1
 	check popup, 0x80
+	; Preview turns go to the child; F synchronously notifies it exactly
+	; on exit, without waiting for a lifecycle tick or a display frame.
+	mov.w #0x5056, r0
+	mov.w r0, @request:24
+	sub.w r0, r0
+	jsr @_fp_key
+	check fp_active, 4
+	sub.l er0, er0
+	mov.l er0, @held_keys:24
+	jsr @_fp_turn
+	check picked, 3
+	check fp_cursor, 1
+	mov.w #0x0101, r0
+	jsr @_fp_key
+	check picked, 6
+	check fp_active, 1
 	sub.b r0l, r0l
 	mov.b r0l, @key_flags:24
 	mov.b #2, r0l

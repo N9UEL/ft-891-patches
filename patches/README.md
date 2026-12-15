@@ -104,7 +104,7 @@ conflict is declared, not that every combination has been tested.
 | [`build-version`](build-version/patch.toml) · [test](build-version/bench-card.md) | `1.0.0` | Radio tested | MAIN: 376 | 0 | 0 | — | — |
 | [`data-wide-default`](data-wide-default/patch.toml) · [test](data-wide-default/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 0 | 0 | 0 | — | — |
 | [`dual-tx-meter`](dual-tx-meter/patch.toml) · [test](dual-tx-meter/bench-card.md) | `1.0.0` | Radio tested | MAIN: 148, PANEL: 200 | 0 | 0 | — | — |
-| [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 845 | 4 | 0 | key-bus, lifecycle-bus | — |
+| [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 943 | 4 | 0 | key-bus, lifecycle-bus | — |
 | [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | `0.2.0` | Known issue | MAIN: 1628 | 7 | 3 | key-bus | — |
 | [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | `1.1.0` | Simulator tested | MAIN: 1140 | 1 | 0 | — | — |
 | [`lifecycle-bus`](lifecycle-bus/patch.toml) · [test](lifecycle-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 158 | 2 | 0 | — | — |

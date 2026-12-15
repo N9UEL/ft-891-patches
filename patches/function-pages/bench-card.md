@@ -7,6 +7,8 @@ Simulator only. Do not install the synthetic subscribers on a radio.
   `mise -E h8 run test-acceptance function-pages key-bus`. Check empty,
   sparse and full grids; compare cursor positions and FRAM writes. The
   fixtures are linked only into the in-memory image.
+- Include the `test_swr_session` acceptance filter to exercise the SWEEP
+  preview alongside PROFL. Back must release scratch before the next tool.
 - Verify the [Profiles handoff](../profiles/bench-card.md), cancellation and busy states.
   Cover simultaneous key edges, timeout in a held gesture, loss of RX and
   all stock popups. Recheck against community builds and physical allocation

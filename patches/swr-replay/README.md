@@ -16,14 +16,14 @@ transmit range. The values say nothing about resonance or antenna efficiency.
 
 Select SWEEP in [MODS](../function-pages/README.md) to lease 44 bytes
 and replay one point every eight lifecycle ticks. Turn MULTI to inspect a
-completed trace. Turning early cancels. Press MULTI again to return to MODS,
-or hold F to close. The record expires 800 ticks after start, even when
+completed trace. Turning early cancels. Press MULTI again or tap F to return
+to MODS, or hold F to close. The record expires 800 ticks after start, even when
 complete. A busy workspace refuses the request.
 
-The [test harness](../../tests/acceptance/test_swr_session.py) puts the
-replay turn handler ahead of the grid handler in memory. The
-[MAIN fixture](../../tests/acceptance/swr-session/session.s) tags the MODS
-header SIM1 just before stock comparison and copies the record to offsets
+The [MAIN fixture](../../tests/acceptance/swr-session/session.s) registers
+one read-only child in Function Pages. The provider routes turns and
+notifies SWEEP on dismissal. No private key hooks or slot reordering.
+On DRAW_PAGE the fixture sets the header to SIM1 and copies the record to offsets
 65–108 of the 109-byte function grid. Layout 10 uses only three cells. The
 [PANEL fixture](../../tests/acceptance/swr-session/display.s) replaces just
 that layout call for tagged grids, before stock flush. MAIN leaves the
@@ -61,8 +61,8 @@ the middle label. Ratios come from the record, not rounded pixel heights.
   and scales. No hook, MAIN code, allocated scratch RAM or FRAM. The deepest
   call uses 40 stack bytes plus the caller's 4-byte return address, excluding
   interrupts. The caller provides the 44-byte record and display buffer.
-- The simulator reuses the function frame, not stock scope data. Neither
-  test hook is in the patch manifest.
+- The simulator reuses the function frame, not stock scope data. The PANEL
+  test hook is not in the patch manifest.
 - There is no RF timing or power setting here. A numerical SWR meter update
   does not prove a fresh, settled measurement at a particular frequency.
   See the [meter study](https://github.com/rwjblue/ft-891-firmware-study/blob/8af62dd2208a4d6f9a85734a7be5b0ed7373dd40/docs/studies/tx-meters.md).

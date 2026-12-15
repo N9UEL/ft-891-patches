@@ -21,8 +21,13 @@ next_tool:
 	rts
 
 ; fp_active: 0 stock, 1 MODS, 2 child grid, 3 child with a fresh MULTI
-; press. Only a tool returning 'PG' on SELECT opts into child events.
+; press, 4 preview. A preview owns its lifetime and never receives a
+; load/save gesture. Only previews opt into the DISMISS callback.
 	.equ CHILD, 0x5047
+	.equ PREVIEW, 0x5056
+	.equ VIEW, 4
+	.equ DISMISS, 6
+	.equ BACK, 0x424b
 	.equ DRAW_PAGE, 2
 	.equ TURN, 3
 	.equ TAP, 4
@@ -59,6 +64,8 @@ _fp_event:
 	mov.b @fp_active:24, r1l
 	cmp.b #1, r1l
 	beq .Ldone
+	cmp.b #VIEW, r1l
+	beq .Ldone                 ; bounded by the preview's own lease
 	; Expire between frames, not midway through a stock grid build.
 	mov.b @fp_timer:24, r1l
 	bne .Ldone
@@ -70,6 +77,7 @@ _fp_event:
 .Lclose:
 	bclr #7, @popup:24
 .Lforget:
+	bsr dismiss_view:16
 	sub.b r0l, r0l
 	mov.b r0l, @fp_active:24
 .Ldone:
@@ -117,6 +125,9 @@ _fp_cycle:
 	mov.b r1l, @fp_active:24
 	rts
 .Lstock:
+	mov.w r0, @-er7
+	bsr dismiss_view:16
+	mov.w @er7+, r0
 	sub.b r1l, r1l
 	mov.b r1l, @fp_active:24
 	mov.b r0l, @stock_page:24
@@ -134,6 +145,19 @@ selected_tool:
 .Lmissing:
 	rts
 
+dismiss_view:
+	mov.b @fp_active:24, r1l
+	cmp.b #VIEW, r1l
+	bne .Lnot_view
+	mov.b #1, r1l
+	mov.b r1l, @fp_active:24
+	bsr selected_tool:16
+	beq .Lnot_view
+	mov.b #DISMISS, r0l
+	jmp @er2
+.Lnot_view:
+	rts
+
 _fp_key:
 	mov.b @fp_active:24, r1l
 	beq .Lpass:16
@@ -147,6 +171,8 @@ _fp_key:
 	mov.b @fp_active:24, r1l
 	cmp.b #1, r1l
 	beq .Lpass:16
+.Lback_to_mods:
+	bsr dismiss_view:16
 	mov.b #1, r1l
 	mov.b r1l, @fp_active:24
 	bra .Ldrop:16
@@ -155,10 +181,10 @@ _fp_key:
 	beq .Lforget:16          ; forward long F to close F-LIST
 	cmp.b #0, r0h
 	beq .Lhandled:16
-	bra .Ldisarm
+	bra .Ldisarm:16
 .Lbutton:
 	cmp.b #0, r0l
-	bne .Ldisarm
+	bne .Ldisarm:16
 	mov.b @fp_active:24, r1l
 	cmp.b #1, r1l
 	bne .Lchild
@@ -169,6 +195,11 @@ _fp_key:
 	beq .Lhandled:16
 	mov.b #1, r0l            ; SELECT
 	jsr @er2
+	cmp.w #PREVIEW, r0
+	bne .Lpicker
+	mov.b #VIEW, r1l
+	bra .Larm
+.Lpicker:
 	cmp.w #CHILD, r0
 	bne .Lhandled:16
 	mov.b #2, r1l
@@ -179,6 +210,8 @@ _fp_key:
 	mov.l @held_keys:24, er2
 	cmp.l #0x01000000, er2   ; MULTI alone
 	bne .Ldisarm
+	cmp.b #VIEW, r1l
+	beq .Lback_to_mods:16
 	mov.b #3, r1l
 .Larm:
 	mov.b r1l, @fp_active:24
@@ -265,6 +298,8 @@ _fp_frame:
 	beq .Lreturn:16
 	cmp.b #1, r0l
 	beq .Lmods
+	cmp.b #VIEW, r0l
+	beq .Lrender_child
 	mov.b @fp_timer:24, r0l
 	beq .Lrender_child
 	dec.b r0l
@@ -274,7 +309,13 @@ _fp_frame:
 	beq .Lcancel:16
 	mov.l #grid, er1
 	mov.b #DRAW_PAGE, r0l
-	jmp @er2
+	jsr @er2
+	cmp.w #BACK, r0
+	bne .Lreturn:16
+	mov.b @fp_active:24, r1l
+	cmp.b #VIEW, r1l
+	bne .Lreturn:16
+	bsr dismiss_view:16
 .Lmods:
 	stm.l er4-er6, @-er7
 	mov.l #grid, er5

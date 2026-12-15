@@ -28,7 +28,8 @@ The grid itself needs no PANEL changes. No hardware qualification.
   init. A press owns the gesture through release, even after dismissal.
 - [Lifecycle](../lifecycle-bus/README.md) slot 2 counts tools on INIT and
   drops ownership on cancellation or loss of the RX grid. No timer hook,
-  FRAM, or scratch lease. Only a child grid has a timeout (120 display frames).
+  FRAM, or scratch lease. Picker grids expire after 120 display frames. A preview
+  supplies its own bounded lifetime.
 
 ## Experimental tool interface
 
@@ -49,9 +50,22 @@ Use ER0–3 and flags for scratch; preserve ER4–6 and SP. Return normally.
   before dispatch. The tool must recheck its own operating conditions before
   acting. A chord or loss of focus cancels the pending press.
 
-The cursor on MODS stays fixed while its selected tool owns a child. No
-callback runs on dismissal: keep browsing state private and disposable.
+The cursor on MODS stays fixed while its selected tool owns a child.
+Picker (PG) state is disposable. No dismissal event runs for pickers.
 There is no implicit workspace lease or permission to request TX.
+
+### Read-only previews (Function Pages 0.3)
+
+Return R0 = 0x5056 (PV) on SELECT to open a preview. It receives DRAW_PAGE
+and TURN like a picker but never TAP or HOLD. A fresh MULTI press or short F
+returns to MODS; long F closes F-LIST. Return R0 = 0 on DRAW_PAGE after
+filling the grid, or 0x424B (BK) to fall back to MODS in that same frame.
+
+On exit, including loss of focus or lifecycle cancellation, the provider
+clears preview ownership and calls the selected tool once with R0L = 6
+(DISMISS). Release active resources synchronously. If slot zero has already
+revoked a lease, finish teardown during lifecycle CLEANUP instead. Reset
+uses INIT, not DISMISS. See the [SWEEP fixture](../../tests/acceptance/swr-session/session.s).
 
 The local allocations in [patch.toml](patch.toml) are provisional. Check
 upstream ledgers again before distributing this or the expanded key bus.

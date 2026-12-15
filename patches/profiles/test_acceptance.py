@@ -124,14 +124,18 @@ class ProfilesAcceptanceTests(RadioTestCase):
         self.overwrite(0, slot)
 
     def test_save_load_persistence_and_protected_menus(self):
-        # Pace writes across mode changes, as in the recommended pack test.
+        # Back-to-back CAT replies can collide even on the original picker.
+        # Pace the reads as well as the writes across mode changes.
+        def settings():
+            return "".join(self.cat(q) for q in ("MD0;", "PC;", "KS;", "MS;"))
+
         for command in ("MD02;", "PC037;", "KS025;", "MS3;"):
             self.assertEqual(self.cat(command, wait_ms=150), "", command)
         self.save()
         self.power_cycle()
         for command in ("MD01;", "PC050;", "KS031;", "MS0;"):
             self.assertEqual(self.cat(command, wait_ms=150), "", command)
-        self.assertEqual(self.cat("MD0;PC;KS;MS;"), "MD01;PC050;KS031;MS0;")
+        self.assertEqual(settings(), "MD01;PC050;KS031;MS0;")
         live = self.ram(0xFF8D66, 200)
         # Make every saved protected byte differ, without changing live calibration.
         saved = bytearray(self.fram(SLOT + 10, 200))
@@ -145,7 +149,7 @@ class ProfilesAcceptanceTests(RadioTestCase):
             if reboot:
                 self.power_cycle()
             with self.subTest(reboot=reboot):
-                self.assertEqual(self.cat("MD0;PC;KS;MS;"), "MD02;PC037;KS025;MS3;")
+                self.assertEqual(settings(), "MD02;PC037;KS025;MS3;")
                 for i in PROTECTED:
                     self.assertEqual(self.ram(0xFF8D66 + i)[0], live[i])
                     self.assertEqual(self.fram(0x01E6 + i)[0], live[i])

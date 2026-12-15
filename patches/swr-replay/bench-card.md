@@ -27,6 +27,10 @@ From the checkout root, run `mise -E h8 run verify-all swr-replay`.
   normal replay sample the TX request bits, sequencer, both VFOs, offset
   and active frequency every simulated millisecond through dismissal.
 
+- `mise -E h8 exec -- python -m tools.sweep_fixture` emits the linked
+  simulator module for the study site. It needs no stock image and emits
+  no patch JSON. The browser selects a trace in the 41-byte sample table.
+
 The fault is a software cancellation request. The link test withholds
 acknowledgements, not power or the forward display path. Neither models a
 hardware fault detector or guarantees what a disconnected LCD would show.
