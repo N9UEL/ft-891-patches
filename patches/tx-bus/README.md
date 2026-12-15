@@ -36,4 +36,6 @@ Keep the current state until the next sequencer poll evaluates teardown.
   snapshot). No PANEL, FRAM or scratch lease. Never stack with old versions.
 
 See [the stop experiments](../../docs/main-buses.md#swr-sweep-stop-experiment)
-and [verification](bench-card.md). SWEEP has no TX Bus start command.
+and [verification](bench-card.md). The distributed provider has no SWEEP start command. Only the
+[RadioSim experiment](../../docs/main-buses.md#automatic-swr-scan-in-radiosim)
+assembles a second owner.

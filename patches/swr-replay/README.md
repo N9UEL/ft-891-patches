@@ -4,8 +4,11 @@ Shared by [Manual SWR Plot](../swr-plot/README.md) and the synthetic
 [SWEEP preview](https://github.com/rwjblue/ft-891-patches/issues/101).
 The renderer contains no samples. Layout 10 delegates to stock unless
 MAIN sends a tagged grid. PLT1 takes the lower edge in whole kHz from
-bytes 63–64 and labels recorded points MAN and LOW. Only the simulator
-fixture sends SIM1, with its fixed example below.
+bytes 63–64. Manual points show MAN and LOW. The [automatic RadioSim
+experiment](../../docs/main-buses.md#automatic-swr-scan-in-radiosim) sets byte 2
+to 0x53 for frozen AUT, 0x54 for RUN, 0x55 for RPT or 0x56 for the
+rest between passes. RUN and RPT suppress LOW while the marker moves.
+Only the replay sends SIM1, with its fixed example below.
 
 ![Synthetic 200 kHz sweep: indicated minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz](../../docs/mockups/swr-replay.png)
 
@@ -59,7 +62,7 @@ the middle label. Ratios come from the record, not rounded pixel heights.
 
 ## Budget and limits
 
-- PANEL 01-01: 1,680 bytes at [0x10200, 0x10890), including glyphs and
+- PANEL 01-01: 1,794 bytes at [0x10200, 0x10902), including glyphs and
   scales. One layout hook at 0x28F0. No MAIN code, private RAM or FRAM.
   The caller supplies the complete grid and display buffer.
 - There is no RF timing or power setting here. A numerical SWR meter update

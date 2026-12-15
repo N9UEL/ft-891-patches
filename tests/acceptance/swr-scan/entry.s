@@ -1,0 +1,802 @@
+; MAIN 01-10. All times count foreground pulses, never assume RX on timeout.
+; Scratch 0..43 trace, 44 lower kHz, 46 candidate, 47 consecutive count,
+; 48 original Hz, 52 expected VFO Hz, 56 mode, 57 MODS cursor, 58 deadline.
+; 60 repeat passes left, 61 loop flag. Frozen review never owns a lease.
+	.h8300sx
+	.text
+	.global _scan_tool, _scan_key, _scan_turn, _scan_event
+	.equ RELEASE, 1
+	.equ SETTLE, 2
+	.equ KEYING, 3
+	.equ SAMPLE, 4
+	.equ DRAIN, 5
+	.equ QUIET, 6
+	.equ RESTORE, 7
+	.equ RESULT, 8
+	.equ STOP, 9
+	.equ REST, 10
+
+_scan_tool:
+	cmp.b #0, r0l
+	bne .Lselect
+	mov.l #.Lname, er2
+	mov.b #6, r0l
+	bra .Lcopy:16
+.Lselect:
+	cmp.b #1, r0l
+	bne .Lother
+	mov.w #0x5258, r0           ; close MODS and check RX on the same press
+	rts
+.Lother:
+	cmp.b #7, r0l               ; RUN_RX
+	beq .Larm:16
+	cmp.b #6, r0l
+	beq .Ldismiss:16
+	cmp.b #3, r0l
+	beq .Lcursor:16
+	cmp.b #2, r0l
+	bne .Lpass:16
+	bra .Lplot
+.Lcopy:
+	mov.b @er2+, r0h
+	mov.b r0h, @er1
+	adds #1, er1
+	dec.b r0l
+	bne .Lcopy
+	sub.w r0, r0
+	rts
+.Lplot:
+	mov.l er1, er2
+	mov.l #.Lheader, er3
+	mov.b #63, r0l
+.Lprefix:
+	mov.b @er3+, r0h
+	mov.b r0h, @er2
+	adds #1, er2
+	dec.b r0l
+	bne .Lprefix
+	mov.b @phase:24, r0l
+	cmp.b #RESULT, r0l
+	beq .Lfrozen:16
+	mov.l er2, @-er7
+	mov.l @lease:24, er0
+	jsr @inspect:24
+	mov.l @er7+, er2
+	cmp.l #2, er0
+	bne .Lback:16
+	mov.b #0x54, r0l            ; RUN
+	mov.b @(61,er1), r0h
+	beq .Ltag
+	inc.b r0l                    ; RPT
+	mov.b @phase:24, r0h
+	cmp.b #REST, r0h
+	bne .Ltag
+	inc.b r0l                    ; between passes, show completed LOW
+.Ltag:
+	mov.b r0l, @(-61,er2)
+	mov.w @(44,er1), r0
+	mov.w r0, @er2
+	adds #2, er2
+	mov.b #10, r0l
+.Lsend:
+	mov.l @er1+, er3
+	mov.l er3, @er2
+	adds #4, er2
+	dec.b r0l
+	bne .Lsend
+	mov.b @er1+, r0l
+	mov.b r0l, @er2
+	mov.b @er1, r0l             ; next point, not a cursor measurement
+	cmp.b #40, r0l
+	bls .Ltail
+	mov.b #40, r0l
+	bra .Ltail
+.Lfrozen:
+	mov.w @frozen_c+10:24, r0
+	mov.w r0, @er2
+	adds #2, er2
+	mov.l #frozen_a, er1
+	bsr .Lcopy16:16
+	mov.l #frozen_b, er1
+	bsr .Lcopy16:16
+	mov.l #frozen_c, er1
+	mov.b #2, r0l
+	bsr .Lwords:16
+	mov.b @er1+, r0l
+	mov.b r0l, @er2
+	mov.b @er1, r0l
+.Ltail:
+	mov.b #41, r0h
+	mov.b r0h, @(1,er2)
+	mov.b r0l, @(2,er2)
+	sub.b r0h, r0h
+	mov.b r0h, @(3,er2)
+	sub.w r0, r0
+	rts
+.Lcopy16:
+	mov.b #4, r0l
+.Lwords:
+	mov.l @er1+, er3
+	mov.l er3, @er2
+	adds #4, er2
+	dec.b r0l
+	bne .Lwords
+	rts
+.Lback:
+	mov.w #0x424b, r0
+	rts
+.Ldismiss:
+	mov.b @phase:24, r0l
+	cmp.b #RESULT, r0l
+	beq .Lreset:16
+	bra .Lpass
+.Lcursor:
+	mov.b @phase:24, r1l
+	cmp.b #RESULT, r1l
+	bne .Lpass
+	mov.b @frozen_c+9:24, r0l
+	btst #2, r0h
+	bne .Lleft
+	cmp.b #40, r0l
+	bhs .Lpass
+	inc.b r0l
+	bra .Lsave
+.Lleft:
+	cmp.b #0, r0l
+	beq .Lpass
+	dec.b r0l
+.Lsave:
+	mov.b r0l, @frozen_c+9:24
+.Lpass:
+	sub.w r0, r0
+	rts
+
+; A key or MULTI turn latches an abort even if it ends before the next tick.
+_scan_key:
+	mov.b @phase:24, r1l
+	beq .Lpass
+	cmp.b #RESULT, r1l
+	bne .Lrunning
+	cmp.w #0, r0               ; MULTI down from frozen view
+	bne .Lpass
+	bset #0, @key_flags:24
+	bclr #7, @popup:24
+	sub.b r0l, r0l
+	mov.b r0l, @fp_active:24
+	bsr .Lreset:16
+	bsr .Larm:16
+	bra .Leat
+.Lrunning:
+	cmp.b #0, r0h
+	beq .Lkey_stop
+	cmp.b #3, r0h
+	bne .Leat
+.Lkey_stop:
+	bset #0, @key_flags:24
+	cmp.w #0, r0
+	bne .Llatch
+	cmp.b #STOP, r1l
+	beq .Leat
+	bset #1, @abort_scan:24    ; deliberate pause, unlike a fault
+	bra .Llatch
+_scan_turn:
+	mov.b @phase:24, r1l
+	beq .Lpass
+	cmp.b #RESULT, r1l
+	beq .Lpass:16
+.Llatch:
+	bset #0, @abort_scan:24
+.Leat:
+	mov.b #1, r0l
+	rts
+
+.Larm:
+	mov.l @tx_abi:24, er0
+	cmp.l #0x54015301, er0
+	bne .Ldeny:16
+	mov.b @phase:24, r0l
+	bne .Ldeny:16
+	mov.l @held:24, er0
+	cmp.l #0x01000000, er0
+	bne .Ldeny:16
+	bsr .Lcommon:16
+	beq .Ldeny:16
+	bsr .Lrx:16
+	beq .Ldeny:16
+	mov.b @motion:24, r0l
+	and.b #0xf0, r0l           ; no deferred dial save
+	bne .Ldeny:16
+	mov.b @mode:24, r0l
+	cmp.b #1, r0l               ; LSB or USB
+	bhi .Ldeny:16
+	mov.l @vfo:24, er0
+	mov.l @rx_hz:24, er1
+	cmp.l er1, er0
+	bne .Ldeny:16
+	mov.l @tx_hz:24, er1
+	cmp.l er1, er0
+	bne .Ldeny:16
+	cmp.l #14350000, er0        ; don't overflow the 16-bit kHz quotient
+	bhi .Ldeny:16
+	; Simulator windows only. Whole scan stays within a single band, with
+	; margin on both edges. The stock TX band check still runs per point.
+	add.l #500, er0
+	mov.w #1000, r2
+	divxu.w r2, er0
+	cmp.w #7101, r0
+	blo .Ldeny:16
+	cmp.w #7199, r0
+	bls .Lrange
+	cmp.w #14101, r0
+	blo .Ldeny:16
+	cmp.w #14249, r0
+	bhi .Ldeny:16
+.Lrange:
+	sub.w #100, r0
+	mov.w r0, @-er7
+	mov.l #5, er0
+	mov.l #64, er1
+	mov.l #4000, er2            ; backstop across all passes, never renewed
+	jsr @acquire:24
+	mov.l er0, @lease:24
+	jsr @inspect:24
+	mov.w @er7+, r2
+	cmp.l #2, er0
+	bne .Ldeny
+	mov.w r2, @(44,er1)
+	mov.l @vfo:24, er0
+	mov.l er0, @(48,er1)
+	mov.l er0, @(52,er1)
+	mov.b @mode:24, r0l
+	mov.b r0l, @(56,er1)
+	mov.b @fp_cursor:24, r0l
+	mov.b r0l, @(57,er1)
+	mov.w #1000, r0             ; nominal ten seconds, not a hardware cutoff
+	mov.w r0, @(58,er1)
+	mov.b @encoder:24, r0l
+	mov.b r0l, @dial:24
+	mov.b #200, r0l             ; release within two seconds or cancel
+	mov.b r0l, @ticks:24
+	mov.b #RELEASE, r0l
+	mov.b r0l, @phase:24
+	rts
+.Ldeny:
+	jmp @beep_error:24
+
+; VFO A only, simplex, no overlays, competing controls or warnings.
+.Lcommon:
+	; Both simulated windows use the groups 1..3 correction byte.
+	mov.b @power_group:24, r0l
+	beq .Lunsafe:16
+	cmp.b #2, r0l
+	bhi .Lunsafe:16
+	mov.b @scale_mid:24, r0l
+	beq .Lunsafe:16
+	cmp.b #255, r0l
+	beq .Lunsafe:16
+	mov.b @memory:24, r0l
+	cmp.b #0x80, r0l
+	bne .Lunsafe:16
+	mov.b @split:24, r0l
+	and.b #0x90, r0l
+	bne .Lunsafe:16
+	btst #7, @clar:24
+	bne .Lunsafe:16
+	btst #7, @link_flags:24
+	beq .Lunsafe:16
+	btst #4, @link_flags:24
+	beq .Llink_ok
+	; A single late display ACK can overlap a point. Don't extend it or
+	; start another. The idle RX check waits out the full retransmission.
+	mov.b @phase:24, r0l
+	cmp.b #SETTLE, r0l
+	blo .Lunsafe:16
+	cmp.b #REST, r0l
+	bhi .Lunsafe:16
+	mov.b @retries:24, r0l
+	cmp.b #3, r0l
+	blo .Lunsafe:16
+.Llink_ok:
+	btst #3, @panel_test:24
+	bne .Lunsafe:16
+	btst #7, @trigger:24
+	bne .Lunsafe:16
+	mov.b @mode_flags:24, r0l
+	and.b #0x89, r0l
+	bne .Lunsafe:16
+	mov.b @swr_flags:24, r0l
+	and.b #0x58, r0l
+	bne .Lunsafe:16
+	mov.b @atas:24, r0l
+	and.b #0x70, r0l
+	bne .Lunsafe:16
+	btst #7, @tuner:24
+	bne .Lunsafe:16
+	mov.b @scope_state:24, r0l
+	bne .Lunsafe:16
+	btst #7, @scan_flags:24
+	bne .Lunsafe:16
+	btst #7, @quick:24
+	bne .Lunsafe:16
+	btst #6, @temp:24
+	bne .Lunsafe:16
+	btst #7, @cw_edit:24
+	bne .Lunsafe:16
+	mov.b @special:24, r0l
+	and.b #0x82, r0l
+	bne .Lunsafe:16
+	mov.b @lists:24, r0l
+	and.b #0x90, r0l
+	bne .Lunsafe:16
+	mov.b @popup:24, r0l
+	and.b #0xf8, r0l
+	bne .Lunsafe:16
+	mov.b @mox:24, r0l
+	and.b #0xf8, r0l
+	bne .Lunsafe:16
+	btst #7, @cat_flags:24
+	bne .Lunsafe:16
+	mov.b #1, r0l
+	rts
+.Lrx:
+	mov.b @tx_busy:24, r0l
+	bne .Lunsafe
+	mov.b @seq:24, r0l
+	bne .Lunsafe
+	btst #2, @phdr:24
+	bne .Lunsafe
+	btst #7, @wait_flags:24
+	bne .Lunsafe
+	btst #1, @spot:24
+	bne .Lunsafe
+	mov.b @mox:24, r0l
+	and.b #0xf8, r0l
+	bne .Lunsafe
+	btst #7, @cat_flags:24
+	bne .Lunsafe
+	mov.b #1, r0l
+	rts
+.Lunsafe:
+	sub.b r0l, r0l
+	rts
+
+_scan_event:
+	cmp.b #0, r0l
+	beq .Lreset:16
+	mov.b @phase:24, r1l
+	beq .Learly
+	cmp.b #RESULT, r1l         ; Function Pages owns dismissal in review
+	beq .Learly
+	cmp.b #2, r0l
+	bne .Lrun
+	bset #0, @abort_scan:24
+.Learly:
+	rts
+.Lrun:
+	mov.l er4, @-er7
+	mov.l @lease:24, er0
+	jsr @inspect:24
+	mov.l er1, er4
+	cmp.l #3, er0
+	beq .Labort:16
+	cmp.l #2, er0
+	beq .Lactive
+	; Lost ownership: withdraw without touching foreign scratch or VFO.
+	mov.w #0x0202, r0
+	jsr @tx_call:24
+	bsr .Lreset:16
+	bra .Ldone:16
+.Lactive:
+	mov.w @(58,er4), r0
+	dec.w #1, r0
+	mov.w r0, @(58,er4)
+	beq .Labort:16
+	mov.b @abort_scan:24, r0l
+	bne .Labort:16
+	bsr .Lcommon:16
+	beq .Labort:16
+	mov.b @encoder:24, r0l
+	mov.b @dial:24, r1l
+	cmp.b r0l, r1l
+	bne .Labort:16
+	mov.b @mode:24, r0l
+	mov.b @(56,er4), r1l
+	cmp.b r0l, r1l
+	bne .Labort:16
+	mov.l @vfo:24, er0
+	mov.l @(52,er4), er1
+	cmp.l er0, er1
+	bne .Labort:16
+	mov.b @phase:24, r0l
+	cmp.b #RELEASE, r0l
+	beq .Lrelease:16
+	mov.l @held:24, er1
+	bne .Labort:16
+	cmp.b #DRAIN, r0l
+	beq .Ldrain:16
+	cmp.b #KEYING, r0l
+	beq .Lkeying:16
+	cmp.b #SAMPLE, r0l
+	beq .Lsample:16
+	bsr .Lrx:16
+	beq .Labort:16
+	; Retry clears for retransmission. Wait for ACK, not just that bit.
+	mov.b @retries:24, r0l
+	cmp.b #2, r0l
+	blo .Labort:16
+	mov.b @link_flags:24, r0l
+	and.b #0x58, r0l
+	bne .Ldone:16
+	bsr .Lcount:16
+	bne .Ldone:16
+	; A delay never authorizes a point by itself. Verify synth completion
+	; and both effective frequencies before asking the stock sequencer.
+	mov.b @synth:24, r0l
+	and.b #0xa0, r0l
+	bne .Labort:16
+	mov.l @(52,er4), er1
+	mov.l @rx_hz:24, er0
+	cmp.l er1, er0
+	bne .Labort:16
+	mov.l @tx_hz:24, er0
+	cmp.l er1, er0
+	bne .Labort:16
+	mov.b @phase:24, r0l
+	cmp.b #RESTORE, r0l
+	beq .Lfinish_pass:16
+	cmp.b #REST, r0l
+	beq .Lrepeat:16
+	cmp.b #SETTLE, r0l
+	beq .Lstart:16
+	cmp.b #QUIET, r0l
+	bne .Labort:16
+	mov.b @(41,er4), r0l
+	cmp.b #41, r0l
+	beq .Lrestore:16
+	mov.l @(52,er4), er0
+	add.l #5000, er0
+	bra .Lpoint
+.Lrelease:
+	bsr .Lrx:16
+	beq .Labort:16
+	bsr .Lcount:16
+	beq .Labort:16
+	mov.l @held:24, er0
+	beq .Lreleased
+	cmp.l #0x01000000, er0
+	bne .Labort:16
+	bra .Ldone:16
+.Lreleased:
+	mov.b @ticks:24, r0l
+	cmp.b #100, r0l
+	bhi .Lfirst
+	mov.b #2, r0l               ; hold: two more passes after the first
+	mov.b r0l, @(60,er4)
+	mov.b r0l, @(61,er4)
+	bra .Lfirst
+.Lrepeat:
+	sub.b r0l, r0l              ; retain the previous curve behind the marker
+	mov.b r0l, @(41,er4)
+.Lfirst:
+	mov.w #1000, r0
+	mov.w r0, @(58,er4)
+	mov.w @(44,er4), r0
+	mov.w #1000, r1
+	mulxu.w r1, er0
+.Lpoint:
+	mov.b #SETTLE, r1l
+	bra .Ltune
+.Lrestore:
+	mov.l @(48,er4), er0
+	mov.b #RESTORE, r1l
+.Ltune:
+	mov.b r1l, @phase:24
+	mov.l er0, @(52,er4)
+	; Change only the RAM frequency field. No direct synthesizer writes,
+	; CAT commands, band changes or persistent VFO-dirty requests.
+	mov.l er0, @vfo:24
+	jsr @mark_dirty:24
+	mov.b #3, r0l
+	bra .Ltimer:16
+.Lstart:
+	mov.w #0x0201, r0
+	jsr @tx_call:24
+	mov.w #0x0200, r0
+	jsr @tx_call:24
+	cmp.b #3, r0l
+	bne .Labort:16
+	mov.b #KEYING, r0l
+	mov.b r0l, @phase:24
+	mov.b #12, r0l             ; abort on missing gate, never retry
+	bra .Ltimer:16
+.Lkeying:
+	bsr .Lowned:16
+	beq .Labort:16
+	bsr .Lgate:16
+	bne .Lfirst_tick
+	bsr .Lcount:16
+	beq .Labort:16
+	bra .Ldone:16
+.Lfirst_tick:
+	mov.b #SAMPLE, r0l
+	mov.b r0l, @phase:24
+	sub.w r0, r0
+	mov.w r0, @(46,er4)
+	mov.b #7, r0l              ; nominal 70 ms after observing the gate
+	bra .Ltimer:16
+.Lsample:
+	bsr .Lowned:16
+	beq .Labort:16
+	bsr .Lgate:16
+	beq .Labort:16
+	bsr .Lcount:16
+	cmp.b #3, r0l              ; skip first three full ticks
+	bhi .Ldone:16
+	bsr .Lreading:16
+	mov.b @abort_scan:24, r0l
+	bne .Labort:16
+	mov.b @ticks:24, r0l
+	bne .Ldone:16
+	mov.w #0x0202, r0
+	jsr @tx_call:24
+	mov.b #DRAIN, r0l
+	mov.b r0l, @phase:24
+	mov.b #50, r0l
+	bra .Ltimer:16
+.Ldrain:
+	; Once our request is gone a new carrier bit belongs to DATA PTT.
+	btst #1, @spot:24
+	bne .Labort:16
+	bsr .Lrx:16
+	bne .Lcomplete
+	bsr .Lcount:16
+	beq .Labort:16
+	bra .Ldone:16
+.Lcomplete:
+	sub.l er0, er0
+	mov.b @(41,er4), r0l
+	cmp.b #41, r0l
+	bhs .Labort:16
+	mov.l er4, er2
+	add.l er0, er2
+	sub.b r1l, r1l
+	mov.b r1l, @er2              ; a gap replaces any old reading
+	mov.b @(47,er4), r1l
+	cmp.b #3, r1l
+	blo .Lgap
+	mov.b @(46,er4), r1l
+	mov.b r1l, @er2
+.Lgap:
+	inc.b r0l
+	mov.b r0l, @(41,er4)
+	mov.b #QUIET, r0l
+	mov.b r0l, @phase:24
+	mov.b #3, r0l              ; additional RX buffer before changing VFO
+.Ltimer:
+	mov.b r0l, @ticks:24
+	bra .Ldone:16
+.Lcount:
+	mov.b @ticks:24, r0l
+	dec.b r0l
+	mov.b r0l, @ticks:24
+	rts
+.Lowned:
+	mov.w #0x0200, r0
+	jsr @tx_call:24
+	cmp.b #3, r0l
+	bne .Lunsafe:16
+	mov.l @tx_hz:24, er0
+	mov.l @(52,er4), er1
+	cmp.l er1, er0
+	bne .Lunsafe:16
+	mov.b #1, r0l
+	rts
+.Lgate:
+	mov.b @seq:24, r0l
+	cmp.b #3, r0l
+	bne .Lunsafe:16
+	btst #7, @wait_flags:24
+	beq .Lunsafe:16
+	btst #2, @phdr:24
+	rts
+
+; Require three agreeing final readings. Do not interpolate detector gaps.
+.Lreading:
+	mov.b @scale_mid:24, r2l
+	mov.b @reflected:24, r1l
+	beq .Linvalid
+	mov.b @forward:24, r0l
+	mov.b #1, r2h
+	jsr @swr_sample:24
+	cmp.b #255, r0h
+	beq .Linvalid
+	cmp.b #30, r0h              ; conservative simulated trip, including overrange
+	blo .Lcandidate
+	bset #0, @abort_scan:24
+	rts
+.Lcandidate:
+	mov.b @(46,er4), r1l
+	cmp.b r0h, r1l
+	beq .Lsame
+	mov.b r0h, @(46,er4)
+	mov.b #1, r0l
+	bra .Lrecord
+.Lsame:
+	mov.b @(47,er4), r0l
+	inc.b r0l
+.Lrecord:
+	mov.b r0l, @(47,er4)
+	rts
+.Linvalid:
+	sub.w r0, r0
+	mov.w r0, @(46,er4)
+	rts
+
+; Every pass returns home in RX, including the rest between repeats.
+.Lfinish_pass:
+	mov.b @(60,er4), r0l
+	beq .Lshow
+	dec.b r0l
+	mov.b r0l, @(60,er4)
+	mov.b #REST, r0l
+	mov.b r0l, @phase:24
+	mov.w #400, r0
+	mov.w r0, @(58,er4)
+	mov.b #150, r0l
+	bra .Ltimer:16
+.Lshow:
+	mov.b @fp_active:24, r0l
+	bne .Ldrop:16
+	mov.b @(57,er4), r0l
+	mov.b @fp_cursor:24, r1l
+	cmp.b r0l, r1l
+	bne .Ldrop:16
+	mov.l er4, er1
+	mov.l #frozen_a, er2
+	bsr .Lcopy16:16
+	mov.l #frozen_b, er2
+	bsr .Lcopy16:16
+	mov.l #frozen_c, er2
+	mov.b #2, r0l
+	bsr .Lwords:16
+	mov.b @er1, r0l
+	mov.b r0l, @er2
+	mov.b #20, r0l
+	mov.b r0l, @frozen_c+9:24
+	mov.w @(44,er4), r0
+	mov.w r0, @frozen_c+10:24
+	bsr .Ldiscard:16             ; no scratch lease or deadline in review
+	mov.b #RESULT, r0l
+	mov.b r0l, @phase:24
+	mov.b #4, r0l
+	mov.b r0l, @fp_active:24
+	bset #7, @popup:24
+	bra .Ldone:16
+.Labort:
+	mov.b @phase:24, r0l
+.Lstop:
+	cmp.b #STOP, r0l
+	beq .Lwithdraw
+	mov.b #4, r0l
+	mov.b r0l, @ticks:24
+	mov.b #STOP, r0l
+	mov.b r0l, @phase:24
+	bset #0, @abort_scan:24
+.Lwithdraw:
+	mov.w #0x0202, r0
+	jsr @tx_call:24
+	bsr .Lrx:16
+	bne .Lrecover
+	mov.b #4, r0l             ; held PTT owns TX, never restore under it
+	mov.b r0l, @ticks:24
+	bra .Ldone:16
+.Lrecover:
+	bsr .Lcount:16
+	bne .Ldone:16
+	mov.l @vfo:24, er0
+	mov.l @(52,er4), er1
+	cmp.l er1, er0
+	bne .Ldrop:16             ; operator changed the frequency: don't undo it
+	mov.l @(48,er4), er1
+	cmp.l er1, er0
+	beq .Lverify
+	mov.l er1, @(52,er4)
+	mov.l er1, @vfo:24
+	jsr @mark_dirty:24
+	bra .Lwait_rx
+.Lverify:
+	mov.l @rx_hz:24, er0
+	cmp.l er1, er0
+	bne .Lwait_rx
+	mov.l @tx_hz:24, er0
+	cmp.l er1, er0
+	bne .Lwait_rx
+	btst #1, @abort_scan:24
+	beq .Ldrop
+	; Never present the unrefreshed tail as part of a paused pass.
+	mov.l @lease:24, er0
+	jsr @inspect:24
+	cmp.l #2, er0
+	bne .Ldrop
+	bsr .Lcommon:16
+	beq .Ldrop
+	sub.l er0, er0
+	mov.b @(41,er4), r0l
+	mov.l er4, er1
+	add.l er0, er1
+	sub.b r2l, r2l              ; clear via R2, preserving ER1
+.Lblank:
+	cmp.b #41, r0l
+	bhs .Lshow:16
+	mov.b r2l, @er1
+	adds #1, er1
+	inc.b r0l
+	bra .Lblank
+.Lwait_rx:
+	mov.b #4, r0l
+	mov.b r0l, @ticks:24
+	bra .Ldone
+.Ldrop:
+	bsr .Ldiscard:16
+.Ldone:
+	mov.l @er7+, er4
+	rts
+.Ldiscard:
+	mov.l @lease:24, er0
+	beq .Lreset
+	sub.b r1l, r1l
+	jsr @finish:24
+	mov.l @lease:24, er0
+	jsr @inspect:24
+	cmp.l #3, er0
+	bne .Lreset
+	sub.l er0, er0
+	mov.b #16, r2l
+.Lwipe:
+	mov.l er0, @er1
+	adds #4, er1
+	dec.b r2l
+	bne .Lwipe
+	mov.l @lease:24, er0
+	jsr @confirm:24
+.Lreset:
+	sub.l er0, er0
+	mov.l er0, @lease:24
+	mov.l er0, @phase:24
+	rts
+
+; Route only the display builder through the selected tool. Normal operating
+; state, sequencer checks and warning popups remain stock between frames.
+	.global _scan_frame
+_scan_frame:
+	mov.b @phase:24, r0l
+	cmp.b #SETTLE, r0l
+	blo .Lstock
+	cmp.b #RESULT, r0l
+	blo .Llive
+	cmp.b #REST, r0l
+	bne .Lstock
+.Llive:
+	mov.b @fp_active:24, r0l
+	bne .Lstock
+	bsr .Lcommon:16
+	beq .Lstock
+	mov.b #4, r0l
+	mov.b r0l, @fp_active:24
+	bset #7, @popup:24
+	jsr @build_frame:24
+	bclr #7, @popup:24
+	sub.b r0l, r0l
+	mov.b r0l, @fp_active:24
+	rts
+.Lstock:
+	jmp @build_frame:24
+
+	.section .rodata
+.Lname:
+	.byte 5
+	.ascii "SWEEP"
+.Lheader:
+	.byte 0,10,0x53
+	.ascii "PLT1"
+	.space 56

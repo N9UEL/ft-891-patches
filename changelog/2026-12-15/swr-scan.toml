@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Exercise automatic SWR Sweep in RadioSim. Click MULTI for one 41-point pass or hold for three left-to-right passes. Pause to inspect the graph without a timeout. MAIN restores the starting frequency between passes. The scan and its TX Bus extension stay out of radio builds."

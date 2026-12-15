@@ -136,6 +136,70 @@ SWEEP to change frequency, test a latched inhibit against both stock gate
 paths, including an interrupt between a decision and a write. Require release
 and a fresh start. Leave unrelated PTT and stock ATAS sequencing alone.
 
+## Automatic SWR scan in RadioSim
+
+[Automatic SWEEP](../tests/acceptance/swr-scan/entry.s) is an in-memory experiment
+for [#101](https://github.com/rwjblue/ft-891-patches/issues/101), **not a
+radio build**. Unlike the browser's SWEEP replay, MAIN actually steps the
+simulated VFO and requests each point. Unlike Manual SWR Plot, it doesn't
+wait for an operator to key or turn the dial. The test supplies synthetic
+calibration and detector inputs, not the answers or the next frequency.
+
+- **Start:** on MODS → SWEEP, click MULTI for one pass (RUN). Hold for
+  about a second and release for repeat (RPT). No second click. The
+  opening press never keys. Reject a hold of two seconds or more, busy
+  scratch, erased scale, SPLIT or an unsupported setup. The two simulated windows use VFO A simplex SSB with
+  the center rounded to the nearest kHz, 7.101–7.199 or 14.101–14.249 MHz.
+  These are test cases, **not** permission to transmit. The same stock
+  band check runs for every point. No changes to transmit coverage.
+- **Acquire:** 41 slots from −100 to +100 kHz, 5 kHz apart. Between points
+  withdraw the request, wait for the sequencer, gate, TX indication and power
+  lock to clear, then check the effective RX and TX frequencies. Never advance
+  on a PANEL retry. A busy display can miss an ACK even in simulation.
+  A single late ACK doesn't extend a point. Wait for stock retransmission
+  in RX before proceeding. Stop on a repeated miss, loss of ready, a
+  competing control or a warning. Don't resume after an interruption.
+- **Measure:** after observing the modeled gate, skip three pulses and
+  require three equal final indications from the [raw-pair helper](../patches/swr-meter/README.md).
+  Weak forward or zero reflected input leaves a gap. A computed indication
+  of 3.0 or above, including overrange, stops the experiment. This is a
+  test threshold, not a protection rating. Identical readings do not prove
+  fresh conversions, settling, calibration or absence of foldback.
+- **Repeat:** refresh left to right, retaining the previous trace ahead of
+  the marker. A gap replaces an old reading too. Hide LOW while refreshing.
+  Return to the exact starting Hz and show LOW between passes. This trial
+  limits a hold to three passes, with at least 150 nominal RX pulses between
+  them. It is not an unattended transmit mode.
+- **Pause and inspect:** click MULTI during acquisition to stop and restore
+  RX. Drop the unrefreshed tail. The frozen AUT graph has no timeout. Turn
+  MULTI to inspect, click for a new pass or hold for repeat. Tap F to exit.
+  An interruption such as PTT isn't a pause: discard the partial record,
+  wait out the competing source before restoring and don't undo an external
+  frequency change. Tuner path stays unknown.
+- **Check restoration:**
+  The DSP caches its last TX mode in RX. Check the next ordinary PTT as
+  well as both VFOs, RX settings, power, accessory state and FRAM writes.
+
+Run `mise -E h8 run test-acceptance test_swr_scan` with the
+[local prerequisites](../CONTRIBUTING.md). The [test](../tests/acceptance/test_swr_scan.py)
+links a private [TX Bus variant](../tests/acceptance/swr-scan/point.s) with
+owner 2, a 25-pulse request timeout and a separate ABI marker. Only the
+fixture extends the original reservation by 100 bytes, ending at 0x42860.
+The normal provider has no scan entry. Lifecycle slot 6 supervises a
+64-byte lease (owner 5). Each pass has a 1,000-pulse budget and the whole
+run has one 4,000-pulse lease. Neither is a hard deadline. Review copies
+44 bytes to private RAM and releases the lease. Function Pages can still
+dismiss the graph on loss of RX focus. During acquisition the fixture
+wraps the frame builder at 0x021FFC to present the graph only for the
+duration of that call, not as a persistent menu during TX.
+
+**Still blocked for hardware.** Sampling the gate every 5 simulated ms
+can't bound RF duration or peak power. A stalled foreground can outlast the
+nominal point, and held PTT can keep transmitting on a temporary frequency.
+The [stop experiment](#swr-sweep-stop-experiment) still applies. This does
+not qualify an inhibit, physical disconnect, detector behavior, operating
+privileges, accessories or RF exposure. Don't install the fixture.
+
 ## Migration gates
 
 1. Compare soft-key hint 220→219, display window, assignment, second tap,

@@ -53,6 +53,25 @@ _swr_render:
 	bne .Lclear
 	mov.w @er7, r0
 	beq .Lsim_header
+	; PLT1: grid+2 selects the source label
+	mov.b @grid+2:24, r0l
+	cmp.b #0x54, r0l
+	beq .Lrunning
+	cmp.b #0x55, r0l
+	beq .Lloop
+	cmp.b #0x56, r0l
+	beq .Lloop
+	cmp.b #0x53, r0l
+	bne .Lman_header
+	label 2, .Lauto
+	bra .Lheader
+.Lrunning:
+	label 2, .Lrun
+	bra .Lheader
+.Lloop:
+	label 2, .Lrpt
+	bra .Lheader
+.Lman_header:
 	label 2, .Lmanual
 	bra .Lheader
 .Lsim_header:
@@ -122,6 +141,16 @@ _swr_render:
 	bls .Lstatus
 	mov.b #5, r3h
 .Lstatus:
+	; A moving sweep mixes new points with the previous pass. Don't
+	; advertise a minimum until MAIN reports a complete pass.
+	mov.w @er7, r2
+	beq .Lnormal_status
+	mov.b @grid+2:24, r2l
+	cmp.b #0x54, r2l
+	beq .Laxes
+	cmp.b #0x55, r2l
+	beq .Laxes
+.Lnormal_status:
 	cmp.b #41, r4l
 	bne .Lpartial
 	cmp.b #0xff, r3l
@@ -261,6 +290,14 @@ _swr_render:
 .Lmarkers:
 	cmp.b #41, r4l
 	bne .Ldone:16
+	mov.w @er7, r0
+	beq .Llow_marker
+	mov.b @grid+2:24, r0l
+	cmp.b #0x54, r0l
+	beq .Lmarker
+	cmp.b #0x55, r0l
+	beq .Lmarker
+.Llow_marker:
 	mov.b r3l, r0l
 	bsr .Lcoord:16
 	mov.b #36, r0h
@@ -276,6 +313,7 @@ _swr_render:
 	mov.b r3l, r0l
 	mov.l #822, er1
 	bsr .Lreading:16
+.Lmarker:
 	mov.b @(42,er5), r4l
 	cmp.b #40, r4l
 	bhi .Ldone:16
@@ -469,6 +507,8 @@ _swr_render:
 	rts
 
 	.section .rodata
+.Lauto: .asciz "AUT"
+.Lrpt: .asciz "RPT"
 .Lmanual: .asciz "MAN"
 .Llow: .asciz "LOW"
 .Lsim:	.asciz "SIM"

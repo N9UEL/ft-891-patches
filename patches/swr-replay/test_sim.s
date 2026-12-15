@@ -79,6 +79,25 @@ _main:
 	check 5, 28, 6
 	check 5, 106, 79            ; 50.050
 	check 5, 112, 62
+	mov.b #0x53, r0l
+	mov.b r0l, @grid+2:24
+	jsr @_swr_layout:24
+	check 0, 2, 129              ; inverted A in AUT
+	check 5, 0, 127              ; still LOW
+	mov.b #0x54, r0l
+	mov.b r0l, @grid+2:24
+	jsr @_swr_layout:24
+	check 0, 8, 192              ; inverted U in RUN
+	check 5, 0, 0                ; no provisional LOW
+	mov.b #0x55, r0l
+	mov.b r0l, @grid+2:24
+	jsr @_swr_layout:24
+	check 0, 8, 128              ; inverted P in RPT
+	check 5, 0, 0
+	mov.b #0x56, r0l
+	mov.b r0l, @grid+2:24
+	jsr @_swr_layout:24
+	check 5, 0, 127              ; LOW between passes
 	cmp.l er6, er7
 	bne .Lfail:16
 
