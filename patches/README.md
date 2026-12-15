@@ -73,6 +73,8 @@ in the client manifest, not as overlapping physical RAM allocations. The
 
 ## Transmit and antenna experiments
 
+- [SWR meter](swr-meter/README.md) checks synthetic detector pairs in the
+  CPU simulator. It has no radio entry point and doesn't request TX.
 - [Quick Tune](quick-tune/README.md) replaces **F + A/B** with **MODS → QTUNE**.
   Pressing MULTI once requests a timed CW carrier immediately. There is no
   confirmation screen. Press MULTI again to cancel.
@@ -115,6 +117,7 @@ conflict is declared, not that every combination has been tested.
 | [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.0.0` | Simulator tested | MAIN: 908 | 6 | 0 | key-bus, function-pages | — |
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
+| [`swr-meter`](swr-meter/patch.toml) · [test](swr-meter/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 104 | 0 | 0 | — | — |
 | [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.1.0` | Simulator tested | PANEL: 1468 | 0 | 0 | — | — |
 
 ### MAIN bus consumers

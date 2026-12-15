@@ -6,6 +6,7 @@
 #define FT891_ATAS_TUNE_H
 
 #include <stdint.h>
+#include "../swr-meter/swr_meter.h"
 
 #define AT_FRAM_MAGIC 0xA7u
 #define AT_PRESET_COUNT 5u
@@ -35,25 +36,7 @@ static const uint8_t AT_TARGET_SWR10[AT_PRESET_COUNT] = {
 
 static inline uint8_t at_calc_swr10(uint8_t fwd, uint8_t rev)
 {
-    uint32_t num;
-    uint32_t den;
-    uint32_t q;
-    if (fwd < 10u) {
-        return UINT8_MAX;
-    }
-    if (rev >= fwd) {
-        return 99u;
-    }
-    num = 10u * ((uint32_t)fwd + (uint32_t)rev);
-    den = (uint32_t)fwd - (uint32_t)rev;
-    q = num / den;
-    if (q < 10u) {
-        return 10u;
-    }
-    if (q > 99u) {
-        return 99u;
-    }
-    return (uint8_t)q;
+    return swr_corrected(fwd, rev).floor;
 }
 
 struct at_sim_state {
@@ -124,14 +107,8 @@ static inline void at_abort_err(struct at_sim_state *s)
 /* Round up only for fine tuning. Coarse capture retains its strict < 2.8 test. */
 static inline uint8_t at_settled_sample(const struct at_sim_state *s)
 {
-    uint8_t swr = at_calc_swr10(s->fwd_raw, s->rev_cal);
-    if (s->target_idx >= AT_PRESET_COUNT) {
-        return UINT8_MAX;
-    }
-    if (swr < 99u && (10u * (s->fwd_raw + s->rev_cal)) % (s->fwd_raw - s->rev_cal)) {
-        ++swr;
-    }
-    return swr;
+    if (s->target_idx >= AT_PRESET_COUNT) return UINT8_MAX;
+    return swr_corrected(s->fwd_raw, s->rev_cal).ceiling;
 }
 
 static inline void at_finish(struct at_sim_state *s)

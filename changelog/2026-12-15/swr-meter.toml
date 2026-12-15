@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check synthetic SWR detector pairs in the MAIN CPU simulator. The ATAS and sweep replay host models now share the ratio calculation without changing either radio image."

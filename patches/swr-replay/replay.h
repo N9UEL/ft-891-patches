@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "../swr-meter/swr_meter.h"
 
 enum { POINTS = 41, NO_CURSOR = 255 };
 enum path { UNKNOWN, BYPASS, IN_LINE };
@@ -33,6 +34,15 @@ static inline bool append(struct replay *r, unsigned tenths, enum quality qualit
     bool valid = quality == VALID && tenths >= 10 && tenths <= 99;
     r->tenths[r->count++] = valid ? tenths : 0;
     return true;
+}
+
+/* Synthetic input only. Out-of-range samples leave gaps. This helper does
+   not determine whether a transmission may continue. */
+static inline bool append_pair(struct replay *r, uint8_t forward, uint8_t reflected,
+                               uint8_t scale, enum quality quality)
+{
+    struct swr_tenths sample = swr_sample(forward, reflected, scale, quality == VALID);
+    return append(r, sample.ceiling, quality);
 }
 
 static inline bool inspect(struct replay *r, unsigned index)

@@ -1,0 +1,20 @@
+name = "FT-891 SWR sample math (MAIN simulator only)"
+version = "0.1.0"
+note = "Unhooked arithmetic for detector pairs. No acquisition, TX, tuning, settings changes or FRAM."
+
+[testing]
+status = "cpu"
+note = "Direct calls with synthetic inputs only. No stock entry point."
+
+[allocations]
+main_ram = []
+fram = []
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x48600
+sources = ["meter.s"]
+over = "erased"
+size = 104

@@ -27,6 +27,14 @@ int main(void)
     }
     assert(!inspect(&r, 0));
 
+    begin(&r, UNKNOWN);
+    assert(append_pair(&r, 100, 0, 128, VALID) && r.tenths[0] == 10);
+    assert(append_pair(&r, 9, 8, 128, VALID) && !r.tenths[1]);
+    assert(append_pair(&r, 100, 129, 255, VALID) && !r.tenths[2]);
+    assert(append_pair(&r, 100, 130, 253, VALID) && !r.tenths[3]);
+    assert(append_pair(&r, 100, 0, 128, STALE) && !r.tenths[4]);
+    assert(append_pair(&r, 128, 26, 128, VALID) && r.tenths[5] == 16);
+
     begin(&r, IN_LINE);
     assert(append(&r, 9, VALID) && append(&r, 100, VALID));
     assert(append(&r, 266, VALID)); /* must not narrow to 1.0 */
