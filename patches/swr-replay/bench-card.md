@@ -16,6 +16,9 @@ From the checkout root, run `mise -E h8 run verify-all swr-replay`.
   boot, F-LIST navigation and restart against stock. At each checkpoint
   they check the LCD, FRAM contents and write count, TX LED and DSP TX state.
   This verifies isolation, not invocation: stock has no hook to the renderer.
+- Add the filter `test_swr_session` to run the interactive in-memory fixture.
+  Check the progressing and completed PANEL record, LCD marker bytes,
+  cursor motion, cancellation, dismissal, scope entry and lease cleanup.
 
 Not covered: a radio-side session, warning overlays, live acquisition,
 measurements, or physical LCD timing.

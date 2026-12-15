@@ -1,11 +1,9 @@
 # SWR replay · wide trace
 
 **Simulator prototype for [#101](https://github.com/rwjblue/ft-891-patches/issues/101).**
-There is no stock caller, trigger, key assignment or install procedure.
-The simulator calls a PANEL drawing routine directly. It does not tune,
-transmit, read detectors, drive accessories, flush the LCD or save settings.
-[The F-LIST page proposal](https://github.com/rwjblue/ft-891-patches/issues/106)
-is separate.
+The catalog patch is still an unhooked PANEL routine. Only the dual-MCU
+test image connects it to MAIN and the simulated LCD. No live readings,
+tuning, transmission, accessory control, saved settings or install procedure.
 
 ![Synthetic 200 kHz sweep: indicated minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz](../../docs/mockups/swr-replay.png)
 
@@ -14,13 +12,22 @@ and legend are not part of the 160 × 48 screen. The sample grid is fixed:
 41 points from 14.050 to 14.250 MHz, 5 kHz apart. This is **not** a proposed
 transmit range. The values say nothing about resonance or antenna efficiency.
 
-The [RadioSim test subscriber](../../tests/acceptance/swr-session/session.s)
-exercises the MAIN half separately. Select SWEEP in MODS to lease 44 bytes
-and replay one fixed point every eight lifecycle ticks. MULTI again or
-leaving the grid discards the record; results expire after 800 ticks from
-start, even if complete. A busy workspace refuses the request. This test
-runs only in memory (acceptance filter `test_swr_session`); it doesn’t
-connect the record to PANEL yet.
+## Interactive RadioSim test
+
+Select SWEEP in [MODS](../function-pages/README.md) to lease 44 bytes
+and replay one point every eight lifecycle ticks. Turn MULTI to inspect a
+completed trace. Turning early cancels. Press MULTI again to return to MODS,
+or hold F to close. The record expires 800 ticks after start, even when
+complete. A busy workspace refuses the request.
+
+The [test harness](../../tests/acceptance/test_swr_session.py) puts the
+replay turn handler ahead of the grid handler in memory. The
+[MAIN fixture](../../tests/acceptance/swr-session/session.s) tags the MODS
+header SIM1 just before stock comparison and copies the record to offsets
+65–108 of the 109-byte function grid. Layout 10 uses only three cells. The
+[PANEL fixture](../../tests/acceptance/swr-session/display.s) replaces just
+that layout call for tagged grids, before stock flush. MAIN leaves the
+normal MODS grid intact if an overlay needs the screen.
 
 ## Direct-call contract
 
@@ -51,9 +58,8 @@ the middle label. Ratios come from the record, not rounded pixel heights.
   and scales. No hook, MAIN code, allocated scratch RAM or FRAM. The deepest
   call uses 40 stack bytes plus the caller's 4-byte return address, excluding
   interrupts. The caller provides the 44-byte record and display buffer.
-- This is not yet a MAIN-to-PANEL protocol. A future caller would have to
-  own input, restore the normal display, give warnings priority and discard
-  unfinished results on interruptions. No stock scope data is repurposed.
+- The simulator reuses the function frame, not stock scope data. Neither
+  test hook is in the patch manifest.
 - There is no RF timing or power setting here. A numerical SWR meter update
   does not prove a fresh, settled measurement at a particular frequency.
   See the [meter study](https://github.com/rwjblue/ft-891-firmware-study/blob/8af62dd2208a4d6f9a85734a7be5b0ed7373dd40/docs/studies/tx-meters.md).

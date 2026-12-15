@@ -1,4 +1,4 @@
-; Synthetic SWEEP tool for RadioSim only. No stock hooks or device I/O.
+; Synthetic SWEEP tool for RadioSim only. No device I/O.
 ; Function-pages owns the MULTI gesture, including repeats and key-up.
 	.h8300sx
 	.text
@@ -108,6 +108,81 @@ _session_event:
 	mov.l er0, @lease:24
 	mov.b r0l, @divider:24
 	rts
+
+	.global _session_turn, _session_compare
+; Called before the grid's turn handler in this test image only. A turn
+; during progress or while holding a key cancels instead of moving the VFO.
+_session_turn:
+	mov.w r0, @-er7
+	mov.l @lease:24, er0
+	beq .Lpass
+	jsr @inspect:24
+	cmp.l #2, er0
+	bne .Lpass
+	mov.w @er7+, r0
+	mov.l @held_keys:24, er2
+	bne .Labort
+	mov.b @(41,er1), r2l
+	cmp.b #41, r2l
+	bne .Labort
+	mov.b @(42,er1), r2l
+	btst #2, r0h
+	bne .Lback
+	cmp.b #40, r2l
+	bhs .Lhandled
+	inc.b r2l
+	bra .Lcursor
+.Lback:
+	cmp.b #0, r2l
+	beq .Lhandled
+	dec.b r2l
+.Lcursor:
+	mov.b r2l, @(42,er1)
+.Lhandled:
+	mov.b #1, r0l
+	rts
+.Labort:
+	bsr .Lstop:16
+	bra .Lhandled
+.Lpass:
+	mov.w @er7+, r0
+	sub.b r0l, r0l
+	rts
+
+; The grid builder has finished. Keep the common block and let the stock
+; comparison and SCI5 sender handle changes, framing and checksums.
+_session_compare:
+	stm.l er0-er3, @-er7
+	mov.l @lease:24, er0
+	beq .Lcompare
+	mov.l @grid+3:24, er0        ; MODS header, not another function page
+	cmp.l #0x4d4f4453, er0
+	bne .Lwithdraw
+	mov.b @overlays:24, r0l
+	and.b #0x67, r0l             ; ignore placement/width bits
+	bne .Lwithdraw
+	mov.l @lease:24, er0
+	jsr @inspect:24
+	cmp.l #2, er0
+	bne .Lcompare
+	mov.b #10, r0l               ; layout 10 uses only the first three cells
+	mov.b r0l, @grid+1:24
+	mov.l #0x53494d31, er0       ; SIM1
+	mov.l er0, @grid+3:24
+	mov.l #grid+65, er2          ; last 44 bytes of the 109-byte grid
+	mov.b #11, r0l
+.Lsend:
+	mov.l @er1+, er3
+	mov.l er3, @er2
+	adds #4, er2
+	dec.b r0l
+	bne .Lsend
+	bra .Lcompare
+.Lwithdraw:
+	bsr .Lstop:16
+.Lcompare:
+	ldm.l @er7+, er0-er3
+	jmp @compare:24
 
 	.section .rodata
 label:

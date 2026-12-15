@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Open a synthetic SWR trace from MODS in RadioSim and turn MULTI to inspect readings on the simulated LCD."
+mods = []
