@@ -57,6 +57,7 @@ class TwoTools(RadioTestCase):
     patches = (
         *BASE,
         "scratch-bus",
+        "tx-bus",
         "quick-tune",
         "atas-tune",
         "menu-favorites",

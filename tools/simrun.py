@@ -202,7 +202,9 @@ def run_patch_sim(patch_dir, bindir, sim, gcc_image=None):
         subprocess.run([as_bin, "-mach=h8300sx", "-o", start_o, START_S], check=True)
         objs.append(start_o)
         test_o = work / "test_sim.o"
-        subprocess.run([as_bin, "-mach=h8300sx", "-o", test_o, test_s], check=True)
+        subprocess.run(
+            [as_bin, "-mach=h8300sx", "-I", ROOT, "-o", test_o, test_s], check=True
+        )
         objs.append(test_o)
         for board, target in spec.targets.items():
             for i, place in enumerate(target.places):

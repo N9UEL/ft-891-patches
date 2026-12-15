@@ -1,0 +1,14 @@
+# TX Bus · simulator only
+
+No independent hardware trial. The Quick Tune 1.0 evidence does not cover
+these hooks. Don't flash the provider by itself or overlay it on an old build.
+
+- Run `mise -E h8 run verify-all tx-bus quick-tune`. Check unknown owners,
+  busy rejection, cancellation, timeout and the power lock through teardown.
+- With [local fixtures](../../CONTRIBUTING.md), run
+  `mise -E h8 run test-acceptance tx-bus quick-tune test_swr_stop test_recommended_pack`.
+  Compare idle RX and stock PTT without a client, then exercise the
+  [Quick Tune checks](../quick-tune/bench-card.md) with the client.
+- Held PTT may keep the radio in TX after cancellation. Check the power
+  lock survives. Never infer RX from an expired request. Don't ship the
+  interrupt test fixture or use this API to retune.

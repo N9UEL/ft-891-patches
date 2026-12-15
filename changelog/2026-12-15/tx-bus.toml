@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Move Quick Tune’s guarded request, timeout and power lock to TX Bus. Cancellation still withdraws only the mod request. Stock PTT and ATAS keep their own controls."

@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Changed"
+summary = "Quick Tune 2.1 requires TX Bus. Build both together from stock firmware, not over an earlier Quick Tune. The MODS control and cancellation behavior are unchanged. Tested in the simulator only."
+mods = ["quick-tune"]

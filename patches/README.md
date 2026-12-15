@@ -29,6 +29,8 @@ is a thorough QA checklist for deeper verification and upstreaming.
 
 - [Lifecycle bus](lifecycle-bus/README.md) calls registered clients after
   the normal scheduler. It does not replace time-sensitive feature hooks.
+- [TX bus](tx-bus/README.md) manages Quick Tune’s request, timeout and
+  power lock. Installing the service alone adds no TX control.
 - [Scratch bus](scratch-bus/README.md) uses lifecycle slot zero to supervise
   one 96-byte temporary workspace. It does not borrow stock scope data.
 - [Function pages](function-pages/README.md) adds a virtual MODS grid after
@@ -114,11 +116,12 @@ conflict is declared, not that every combination has been tested.
 | [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2036 | 10 | 4 | key-bus | — |
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 258 | 0 | 0 | — | — |
 | [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 1540 | 7 | 848 | function-pages | — |
-| [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.0.0` | Simulator tested | MAIN: 908 | 6 | 0 | key-bus, function-pages | — |
+| [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.1.0` | Simulator tested | MAIN: 220 | 0 | 0 | key-bus, function-pages, tx-bus | — |
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
 | [`swr-meter`](swr-meter/patch.toml) · [test](swr-meter/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 104 | 0 | 0 | — | — |
 | [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.1.0` | Simulator tested | PANEL: 1468 | 0 | 0 | — | — |
+| [`tx-bus`](tx-bus/patch.toml) · [test](tx-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 764 | 6 | 0 | — | — |
 
 ### MAIN bus consumers
 

@@ -1,6 +1,6 @@
-"""Full 15-mod Recommended Pack integration acceptance tests.
+"""Full 16-mod Recommended Pack integration acceptance tests.
 
-Stacks all 12 local rwjblue/ft-891-patches mods together with 3 upstream
+Stacks all 13 local rwjblue/ft-891-patches mods together with 3 upstream
 pinned rwjblue/891flash mods (voltmeter, bandupdown, quickdial_fine)
 and verifies they compose with zero byte collisions, pass strict WDT
 watchdog timing guards, and coexist cleanly on the same booted virtual FT-891.
@@ -23,6 +23,7 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         "lifecycle-bus",
         "function-pages",
         "profiles",
+        "tx-bus",
         "quick-tune",
         "atas-tune",
     )

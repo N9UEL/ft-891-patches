@@ -1,12 +1,12 @@
 # Bench verification card: `quick-tune`
 
-## Version 2.0 · simulator only
+## Version 2.1 · simulator only
 
 The [December 13 wattmeter check](../../docs/bench-2026-12-13.md) was for
 **1.0**, not this version. The steps below are unverified hardware checks
 for a future, separately authorized trial. Start with RadioSim:
 
-- [ ] Run `mise -E h8 run test-acceptance quick-tune function-pages recommended_pack`.
+- [ ] Run `mise -E h8 run test-acceptance tx-bus quick-tune function-pages recommended_pack`.
 - [ ] Verify the old F + A/B gesture behaves like the stack without Quick Tune.
 - [ ] Highlight MODS → QTUNE. Check for idle RX until the press. Press MULTI
   once and verify that the request starts before release. A hold must not
@@ -18,7 +18,7 @@ for a future, separately authorized trial. Start with RadioSim:
 
 ## Pre-flight
 
-- [ ] Build Key Bus 1.1, Lifecycle Bus, Function Pages 0.4 and Quick Tune 2.0 together against verified stock MAIN. Check the provisional allocations first.
+- [ ] Build Key Bus 1.1, Lifecycle Bus, Function Pages 0.4, TX Bus 0.1 and Quick Tune 2.1 together against verified stock MAIN. Check the provisional allocations first.
 - [ ] Connect a **50 Ω dummy load** and inline **external RF wattmeter**.
 - [ ] Flash MAIN via `891flash`, power-cycle the radio, and verify it boots cleanly into **RX** (no accidental TX on cold boot!).
 

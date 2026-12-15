@@ -17,6 +17,7 @@ class QuickTuneAcceptanceTests(RadioTestCase):
         "lifecycle-bus",
         "function-pages",
         "dual-tx-meter",
+        "tx-bus",
         "quick-tune",
     )
 

@@ -59,6 +59,7 @@ LOCAL_PATCH_ORDER: tuple[str, ...] = (
     "lifecycle-bus",
     "function-pages",
     "profiles",
+    "tx-bus",
     "quick-tune",
     "atas-tune",
     "dual-tx-meter",
@@ -99,7 +100,7 @@ BENCH_STAGES: tuple[BenchStage, ...] = (
     BenchStage(
         "stage-2b-quick-tune",
         "Stage 2B — Quick Tune",
-        ("key-bus", "lifecycle-bus", "function-pages", "quick-tune"),
+        ("key-bus", "lifecycle-bus", "function-pages", "tx-bus", "quick-tune"),
     ),
     BenchStage("stage-2b-atas-tune", "Stage 2B — ATAS", ("key-bus", "atas-tune")),
     BenchStage(
@@ -109,8 +110,8 @@ BENCH_STAGES: tuple[BenchStage, ...] = (
         panel_patches=("dual-tx-meter",),
     ),
     BenchStage(
-        "stage-2d-recommended-15mod",
-        "Stage 2D — Full 15-mod Recommended Pack (12 local + 3 upstream 891flash)",
+        "stage-2d-recommended-16mod",
+        "Stage 2D — Full 16-mod Recommended Pack (13 local + 3 upstream 891flash)",
         LOCAL_PATCH_ORDER,
         UPSTREAM_RECOMMENDED,
         panel_patches=("dual-tx-meter", "ft891_voltmeter"),
@@ -381,7 +382,7 @@ def _format_bench_commands(
     else:
         lines.extend(
             [
-                f"> **Note:** Stage 2D (15-mod Recommended Pack) was omitted. Re-run with `--flash-dir /path/to/891flash` at `rwjblue/891flash@{FLASH_REVISION}`.",
+                f"> **Note:** Stage 2D (16-mod Recommended Pack) was omitted. Re-run with `--flash-dir /path/to/891flash` at `rwjblue/891flash@{FLASH_REVISION}`.",
                 "",
             ]
         )

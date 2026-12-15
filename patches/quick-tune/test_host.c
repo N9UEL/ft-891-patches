@@ -5,8 +5,8 @@
 
 #include "quick_tune.h"
 
-static qt_state_t make_idle_state(void) {
-    qt_state_t s;
+static txb_state_t make_idle_state(void) {
+    txb_state_t s;
     memset(&s, 0, sizeof(s));
     s.panel_link = 0x80u;
     s.tx_band_allowed = 1u;
@@ -18,19 +18,19 @@ static qt_state_t make_idle_state(void) {
     return s;
 }
 
-static void select_tool(qt_state_t *s) {
+static void select_tool(txb_state_t *s) {
     s->held_keys = 1u;
     qt_run_rx(s);
     s->held_keys = 0u;
 }
 
-static void start(qt_state_t *s) {
+static void start(txb_state_t *s) {
     select_tool(s);
-    assert(s->active == (QT_REQUEST | QT_POWER_LOCK));
+    assert(s->active == (TXB_REQUEST | TXB_POWER_LOCK));
 }
 
 static void test_single_press(void) {
-    qt_state_t s = make_idle_state();
+    txb_state_t s = make_idle_state();
     qt_run_rx(&s); /* no key */
     assert(!s.active);
     s.held_keys = 3u; /* chord */
@@ -42,21 +42,21 @@ static void test_single_press(void) {
     s.panel_link = 0x80u;
     start(&s);
     assert(qt_on_modal_key(&s, 3u)); /* another key during the push */
-    assert(s.active == QT_POWER_LOCK);
+    assert(s.active == TXB_POWER_LOCK);
     select_tool(&s);
-    assert(s.active == QT_POWER_LOCK && !s.ticks);
+    assert(s.active == TXB_POWER_LOCK && !s.ticks);
 }
 
 static void test_cold_boot_and_start_stop(void) {
-    qt_state_t s = make_idle_state();
+    txb_state_t s = make_idle_state();
     /* Simulate uninitialized garbage RAM on cold boot. */
     s.ram_magic = 0xbeefu;
     s.active = 1u;
     s.ticks = 999u;
 
     /* First poll must initialize to idle and never key TX. */
-    qt_on_seq_poll(&s);
-    assert(s.ram_magic == QT_MAGIC);
+    txb_on_seq_poll(&s);
+    assert(s.ram_magic == TXB_MAGIC);
     assert(s.active == 0u);
     assert(s.ticks == 0u);
     assert((s.cw_spot_flags & 0x02u) == 0u);
@@ -69,26 +69,26 @@ static void test_cold_boot_and_start_stop(void) {
 
     s.tx_band_allowed = 1u;
     start(&s);
-    assert(s.ticks == QT_TIMEOUT_TICKS);
+    assert(s.ticks == TXB_TIMEOUT_TICKS);
     assert(s.enc1_snap == 0x42u);
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert((s.cw_spot_flags & 0x02u) != 0u);
     assert(s.atas_active_and_tx_flags == 0u);
 
     assert(qt_on_modal_key(&s, 0u));
-    assert(s.active == QT_POWER_LOCK);
-    assert(qt_power_cap(&s, 100u) == 5u);
-    qt_on_seq_poll(&s);
+    assert(s.active == TXB_POWER_LOCK);
+    assert(txb_power_cap(&s, 100u) == 5u);
+    txb_on_seq_poll(&s);
     assert((s.cw_spot_flags & 0x02u) == 0u);
 }
 
 static void test_power_cap_and_swr_meter(void) {
-    qt_state_t s = make_idle_state();
+    txb_state_t s = make_idle_state();
     uint8_t bar = 0u, cat = 0u;
 
     /* Idle: passes stock power and meter through untouched. */
-    assert(qt_power_cap(&s, 100u) == 100u);
-    assert(qt_power_cap(&s, 50u) == 50u);
+    assert(txb_power_cap(&s, 100u) == 100u);
+    assert(txb_power_cap(&s, 50u) == 50u);
     qt_meter_bar(&s, 0x99u, 0x88u, &bar, &cat);
     assert(bar == 0x99u && cat == 0x88u);
     s.wait_display_flags = 0x80u;
@@ -98,10 +98,10 @@ static void test_power_cap_and_swr_meter(void) {
     /* Active: caps to 5 W (min(5, active_power)) and forces SWR bar + badge. */
     s.wait_display_flags = 0x00u;
     start(&s);
-    assert(qt_power_cap(&s, 100u) == 5u);
-    assert(qt_power_cap(&s, 10u) == 5u);
-    assert(qt_power_cap(&s, 5u) == 5u);
-    assert(qt_power_cap(&s, 3u) == 3u);
+    assert(txb_power_cap(&s, 100u) == 5u);
+    assert(txb_power_cap(&s, 10u) == 5u);
+    assert(txb_power_cap(&s, 5u) == 5u);
+    assert(txb_power_cap(&s, 3u) == 3u);
 
     qt_meter_bar(&s, 0x99u, 0x88u, &bar, &cat);
     assert(bar == 0x55u && cat == 0x22u);
@@ -117,15 +117,15 @@ static void test_power_cap_and_swr_meter(void) {
 }
 
 static void test_modal_key_and_all_aborts(void) {
-    qt_state_t s = make_idle_state();
+    txb_state_t s = make_idle_state();
 
     /* Holding and releasing the original push leave the tune alone. */
     start(&s);
     assert(qt_on_modal_key(&s, 2u));
     assert(qt_on_modal_key(&s, 1u));
-    assert(s.active & QT_REQUEST);
+    assert(s.active & TXB_REQUEST);
     assert(qt_on_modal_key(&s, 0u));
-    assert(s.active == QT_POWER_LOCK);
+    assert(s.active == TXB_POWER_LOCK);
     assert((s.key_event_flags & 0x01u) != 0u);
     assert(!qt_on_modal_key(&s, 0u));
 
@@ -133,17 +133,17 @@ static void test_modal_key_and_all_aborts(void) {
     s = make_idle_state();
     start(&s);
     s.held_keys = 1u;
-    qt_on_seq_poll(&s);
-    assert(s.active & QT_REQUEST);
+    txb_on_seq_poll(&s);
+    assert(s.active & TXB_REQUEST);
     s.held_keys |= 2u;
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert(!s.active);
 
     /* VFO dial movement aborts immediately. */
     s = make_idle_state();
     start(&s);
     s.panel_enc1_raw = 0x43u;
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert(s.active == 0u);
     assert((s.cw_spot_flags & 0x02u) == 0u);
 
@@ -151,7 +151,7 @@ static void test_modal_key_and_all_aborts(void) {
     s = make_idle_state();
     start(&s);
     s.debounced_key_matrix_1 = 0x10u; /* FAST */
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert(s.active == 0u);
     assert((s.cw_spot_flags & 0x02u) == 0u);
 
@@ -159,14 +159,14 @@ static void test_modal_key_and_all_aborts(void) {
     s = make_idle_state();
     start(&s);
     s.mox_flags = 0x80u;
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert(s.active == 0u);
 
     /* Real external DATA PTT aborts quick-tune while leaving real DATA PTT keyed. */
     s = make_idle_state();
     start(&s);
     s.ext_data_ptt_active = 1u;
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert(s.active == 0u);
     assert((s.cw_spot_flags & 0x02u) != 0u);
 
@@ -174,51 +174,51 @@ static void test_modal_key_and_all_aborts(void) {
     s = make_idle_state();
     start(&s);
     s.swr_display_flags = 0x10u;
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert(s.active == 0u);
 
     s = make_idle_state();
     start(&s);
     s.swr_display_flags = 0x40u;
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert(s.active == 0u);
 
     /* Sequencer lockout (state 10) aborts cleanly. */
     s = make_idle_state();
     start(&s);
     s.tx_rx_seq_state = 10u;
-    qt_on_seq_poll(&s);
-    assert(s.active == QT_POWER_LOCK);
+    txb_on_seq_poll(&s);
+    assert(s.active == TXB_POWER_LOCK);
 }
 
 static void test_ten_second_auto_stop(void) {
-    qt_state_t s = make_idle_state();
+    txb_state_t s = make_idle_state();
     start(&s);
 
     /* Non-10ms ticks must not decrement the timer. */
     s.dial_motion_flags = 0x08u;
     for (int i = 0; i < 50; i++) {
-        qt_on_seq_poll(&s);
+        txb_on_seq_poll(&s);
     }
-    assert(s.active & QT_REQUEST);
-    assert(s.ticks == QT_TIMEOUT_TICKS);
+    assert(s.active & TXB_REQUEST);
+    assert(s.ticks == TXB_TIMEOUT_TICKS);
 
     /* 999 x 10 ms ticks keep carrier active; 1000th stops cleanly. */
     s.dial_motion_flags = 0x01u;
     for (int i = 0; i < 999; i++) {
-        qt_on_seq_poll(&s);
-        assert(s.active & QT_REQUEST);
+        txb_on_seq_poll(&s);
+        assert(s.active & TXB_REQUEST);
         assert((s.cw_spot_flags & 0x02u) != 0u);
     }
     assert(s.ticks == 1u);
-    qt_on_seq_poll(&s);
+    txb_on_seq_poll(&s);
     assert(s.active == 0u);
     assert(s.ticks == 0u);
     assert((s.cw_spot_flags & 0x02u) == 0u);
 }
 
 static void test_non_operating_screen_guards(void) {
-    qt_state_t s = make_idle_state();
+    txb_state_t s = make_idle_state();
     s.radio_mode_flags = 0x08u; /* Menu open */
     select_tool(&s);
     assert(!s.active);
@@ -245,27 +245,27 @@ static void test_non_operating_screen_guards(void) {
 }
 
 static void test_power_lock_survives_concurrent_tx_and_teardown(void) {
-    qt_state_t s = make_idle_state();
+    txb_state_t s = make_idle_state();
     start(&s);
     s.mox_flags = 0x20u;
     s.tx_rx_seq_state = 3u;
-    qt_on_seq_poll(&s);
-    assert(s.active == QT_POWER_LOCK && qt_power_cap(&s, 100u) == 5u);
+    txb_on_seq_poll(&s);
+    assert(s.active == TXB_POWER_LOCK && txb_power_cap(&s, 100u) == 5u);
     s.mox_flags = 0u;
     s.tx_rx_seq_state = 4u;
-    qt_on_seq_poll(&s);
-    assert(qt_power_cap(&s, 100u) == 5u);
+    txb_on_seq_poll(&s);
+    assert(txb_power_cap(&s, 100u) == 5u);
     s.tx_rx_seq_state = 0u;
     s.io_phdr = 4u;
-    qt_on_seq_poll(&s);
-    assert(qt_power_cap(&s, 100u) == 5u);
+    txb_on_seq_poll(&s);
+    assert(txb_power_cap(&s, 100u) == 5u);
     s.io_phdr = 0u;
     s.wait_display_flags = 0x80u;
-    qt_on_seq_poll(&s);
-    assert(qt_power_cap(&s, 100u) == 5u);
+    txb_on_seq_poll(&s);
+    assert(txb_power_cap(&s, 100u) == 5u);
     s.wait_display_flags = 0u;
-    qt_on_seq_poll(&s);
-    assert(qt_power_cap(&s, 100u) == 100u);
+    txb_on_seq_poll(&s);
+    assert(txb_power_cap(&s, 100u) == 100u);
 }
 
 int main(void) {

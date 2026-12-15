@@ -1,6 +1,6 @@
 # Quick Tune (`quick-tune`)
 
-**Quick Tune 2.0 is simulator-only.** It replaces the **F + A/B** shortcut
+**Quick Tune 2.1 is simulator-only.** It replaces the **F + A/B** shortcut
 with **MODS → QTUNE**. The [2026-12-13 radio check](../../docs/bench-2026-12-13.md)
 covered 1.0 only. It does not qualify this version or the new UI.
 
@@ -40,7 +40,7 @@ pulses of 10 ms each. These inputs also cancel it:
 
 ## Stacking & compatibility
 
-- **Requires:** MAIN 01-10, [Function Pages](../function-pages/README.md) 0.4, [Key Bus](../key-bus/README.md) 1.1 and [Lifecycle Bus](../lifecycle-bus/README.md). No PANEL patch, scratch lease or saved settings. Build together from stock, not on top of Quick Tune 1.0.
+- **Requires:** MAIN 01-10, [Function Pages](../function-pages/README.md) 0.4, [Key Bus](../key-bus/README.md) 1.1, [TX Bus](../tx-bus/README.md) 0.1 and [Lifecycle Bus](../lifecycle-bus/README.md). No PANEL patch, scratch lease or saved settings. Build together from stock, never over an earlier Quick Tune.
 - With [`dual-tx-meter`](../dual-tx-meter/README.md), Quick Tune sets `panel_meter_mode_byte` (`0xFF2C2E`) to SWR before the meter routine runs at `0x022F94`. The top meter shows SWR and Page 4 shows PO. Check actual power with an external meter.
 - `bandupdown` 1.1 intercepts FAST and short BAND releases at `0xCE82` but lets the stock dispatcher time a BAND hold. Quick Tune checks both keys in the debounced matrix. Test the exact combination separately.
 
@@ -48,13 +48,13 @@ pulses of 10 ms each. These inputs also cancel it:
 
 | Resource | Address / Size | Purpose |
 | --- | --- | --- |
-| MAIN code and labels | 528 B at `0x42500`; 380 B at `0x4A000` | [Carrier and meter hooks](entry.s); [selection and start guards](tool.s). New space is provisional. |
+| MAIN code and labels | 220 B at `0x4A000` | [Modal key and meter hooks](entry.s); [MODS selection](tool.s). |
 | Function Pages | `0x49004` (tool 1) | SELECT closes F-LIST before RUN_RX checks whether to start. |
 | Key Bus | `0x402A4` (modal 1) | Cancel on a new press or chord. No shortcut registration. |
-| MAIN stock hooks | `0x02E670`, `0x02BC42`, `0x02B3FA`, `0x022F5A` (4 × 4 B `jsr`) | Sequencer poll (`tx_poll_data_ptt`), 5 W cap (`tx_power_cap_10w_for_tuner`), SWR bar (`meter_select_tx_display`), SWR badge (`panel_format_function_label`) |
-| MAIN scratch RAM | `0xFF9030`–`0xFF9035` (6 B) | 2 B cold-boot `'QT'` magic (`0x5154`), 2 B 10 ms countdown (1000 ticks), `qt_active` (0 idle, 3 requested, 2 locked), `qt_enc1_snap` |
+| MAIN stock hooks | `0x02B3FA`, `0x022F5A` | SWR bar and badge while the request is active |
+| MAIN scratch RAM | 0 B | [TX Bus](../tx-bus/README.md) owns the six bytes, sequencer and power hooks. |
 | External SPI FRAM | `0 B` | — |
 
 ## Build & verify
 
-After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-cpu-simulator), run `mise -E h8 run verify-all function-pages quick-tune` from the repo root. See [private builds](../../CONTRIBUTING.md#build-one-patch) and [the bench card](bench-card.md).
+After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-cpu-simulator), run `mise -E h8 run verify-all function-pages tx-bus quick-tune` from the repo root. See [private builds](../../CONTRIBUTING.md#build-one-patch) and [the bench card](bench-card.md).

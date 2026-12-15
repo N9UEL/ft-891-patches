@@ -28,6 +28,7 @@ class SyntheticLease(RadioTestCase):
         "lifecycle-bus",
         "function-pages",
         "profiles",
+        "tx-bus",
         "quick-tune",
         "atas-tune",
     )

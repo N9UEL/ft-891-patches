@@ -9,7 +9,7 @@ from tools.check_allocations import validate_allocations
 from tools.patchbuild import ROOT, binutils_dir, link_target, read_spec
 
 FIXTURE = Path(__file__).with_name("swr-stop") / "fixture.toml"
-INTERRUPT = Path(__file__).with_name("tx-bus") / "fixture.toml"
+INTERRUPT = Path(__file__).with_name("tx-interrupt") / "fixture.toml"
 PHASE = 0xFF905E
 ELAPSED = 0xFF905F
 PHDR = 0xFFFBA4
@@ -40,6 +40,7 @@ class StopProbe(RadioTestCase):
         "lifecycle-bus",
         "scratch-bus",
         "function-pages",
+        "tx-bus",
         "quick-tune",
     )
     stall_ms = 0
@@ -50,11 +51,11 @@ class StopProbe(RadioTestCase):
         fixtures = {FIXTURE: {"stall_ms": cls.stall_ms}}
         if cls.clear_gate is not None:
             # Import the owners' actual symbols; don't allocate mirrors.
-            qt = read_spec(ROOT / "patches/quick-tune/patch.toml")
+            bus = read_spec(ROOT / "patches/tx-bus/patch.toml")
             fixtures[INTERRUPT] = {
                 "clear_gate": int(cls.clear_gate),
                 "phase": read_spec(FIXTURE).targets["main"].symbols["phase"],
-                "qt_active": qt.targets["main"].symbols["qt_active"],
+                "txb_active": bus.targets["main"].symbols["txb_active"],
             }
         validate_allocations([*(ROOT / "patches").glob("*/patch.toml"), *fixtures])
         main, panel = session.build_stack(cls.patches, cls.upstream_patches)

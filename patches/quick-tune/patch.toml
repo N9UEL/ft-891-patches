@@ -1,7 +1,7 @@
 name = "FT-891 Quick Tune Carrier"
-version = "2.0.0"
-note = "Press MULTI once on MODS > QTUNE to request a CW tuning carrier immediately. Up to 5 W for 10 s with SWR display and any-key abort. Replaces F + A/B. Requires Function Pages 0.4 and Key Bus 1.1. Simulator only."
-requires = ["key-bus", "function-pages"]
+version = "2.1.0"
+note = "Press MULTI once on MODS > QTUNE to request a CW tuning carrier immediately. Up to 5 W for 10 s with SWR display and any-key abort. Replaces F + A/B. Requires Function Pages 0.4, Key Bus 1.1 and TX Bus 0.1. Simulator only."
+requires = ["key-bus", "function-pages", "tx-bus"]
 
 [testing]
 status = "bench"
@@ -9,27 +9,17 @@ tested_version = "1.0"
 note = "Tested on physical FT-891 (2026-12-13); CW tune carrier stayed <= 5 W on an external wattmeter."
 
 [allocations]
+main_ram = []
 fram = []
-
-[[allocations.main_ram]]
-start = 0xff9030
-end = 0xff9036
-note = "6 B Quick Tune state (2 B cold-boot magic + 2 B 10 ms timeout counter + carrier/lock flags + VFO dial snapshot)"
 
 [target.main]
 release = "01-10"
 
 [[target.main.place]]
-address = 0x42500
-sources = ["entry.s"]
-over = "erased"
-size = 528
-
-[[target.main.place]]
 address = 0x4a000
-sources = ["tool.s"]
+sources = ["entry.s", "tool.s"]
 over = "erased"
-size = 380
+size = 220
 
 # MODS slot 1
 [[target.main.ptr]]
@@ -42,18 +32,6 @@ over = "erased"
 address = 0x402a4
 symbol = "_qt_modal_key"
 over = "erased"
-
-# tx_rx_sequencer_task: jsr tx_poll_data_ptt (0x02f0a6)
-[[target.main.hook]]
-address = 0x02e670
-insn = "jsr"
-symbol = "_qt_seq_poll"
-
-# tx_power_interp_cal_curve: jsr tx_power_cap_10w_for_tuner (0x02bd4c)
-[[target.main.hook]]
-address = 0x02bc42
-insn = "jsr"
-symbol = "_qt_power_cap"
 
 # meter_update_task: jsr meter_select_tx_display (0x02b458)
 [[target.main.hook]]
@@ -68,42 +46,12 @@ insn = "jsr"
 symbol = "_qt_meter_badge"
 
 [target.main.symbols]
-beep_error_tone = 0x01e86c
+tx_abi = 0x42500
+tx_call = 0x42504
 panel_format_function_label = 0x0230fe
 meter_select_tx_display = 0x02b458
-tx_power_cap_10w_for_tuner = 0x02bd4c
-tx_band_check_update = 0x02eed2
-tx_poll_data_ptt = 0x02f0a6
-dial_motion_flags = 0xff200d
 key_event_flags = 0xff200f
 wait_display_flags = 0xff2011
-swr_display_flags = 0xff2013
-mox_flags = 0xff2018
-cw_spot_flags = 0xff2019
-vfo_temp_and_tx_flags = 0xff201a
-quick_dial_rounding_flags = 0xff201c
-radio_mode_flags = 0xff2023
-cw_edit_and_list_flags = 0xff2024
-scan_status_flags = 0xff2026
-wait_tuner_flags = 0xff2027
-panel_popup_screen_flags = 0xff2031
-panel_list_screen_flags = 0xff2032
-cat_control_flags = 0xff2034
-panel_special_mode_flags = 0xff2045
-atas_active_and_tx_flags = 0xff2054
-io_phdr = 0xfffba4
-vfo_load_rx = 0x003a52
-tx_rx_seq_state = 0xff23fc
-panel_link = 0xff202f
-panel_tx_trigger_flags = 0xff2030
-panel_test_mode_flags = 0xff2033
-held_keys = 0xff2410
-debounced_key_matrix_1 = 0xff2411
-panel_enc1_raw = 0xff241f
 tx_meter_swr_bar = 0xff2448
 panel_meter_mode_byte = 0xff2c2e
 tx_meter_swr = 0xff893d
-qt_ram_magic = 0xff9030
-qt_ticks = 0xff9032
-qt_active = 0xff9034
-qt_enc1_snap = 0xff9035

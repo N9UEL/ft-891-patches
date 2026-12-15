@@ -1,0 +1,28 @@
+"""Without a client the bus must not request TX or cap stock PTT."""
+
+from tools.acceptance import RadioTestCase
+
+
+class TxBusAlone(RadioTestCase):
+    patches = ("tx-bus",)
+
+    def test_stock_ptt_without_client(self):
+        def exercise():
+            self.cat("FA014200000;MD02;PC050;")
+            for active in (False, True, False):
+                self.ptt(active, settle_ms=400)
+                self.assert_ram(0xFF9034, b"\0")
+                self.assertEqual(bool(self.sim.main_io_shadow(0xFFFBA4) & 4), active)
+                self.assertEqual(self.dsp().tx_active, active)
+                self.assert_wdt_healthy()
+                yield (
+                    self.ram(0xFF2401, 3),
+                    self.lcd(),
+                    self.cat("PC;"),
+                    self.sim.fram_bytes(),
+                )
+
+        observed = list(exercise())
+        self.sim.restore(self._session.boot_snapshot((), ())[0])
+        self._session._arm_wdt(self.sim)
+        self.assertEqual(observed, list(exercise()))

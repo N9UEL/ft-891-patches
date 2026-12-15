@@ -16,11 +16,11 @@ _tick:
 	mov.b r0l, @elapsed:24
 	cmp.b #75, r0l
 	bne .Lstock
-	mov.b @qt_active:24, r0l
+	mov.b @txb_active:24, r0l
 	cmp.b #3, r0l
 	bne .Lstock
 	; Withdraw only the mod request. Keep its power lock for teardown.
-	bclr #0, @qt_active:24
+	bclr #0, @txb_active:24
 	mov.l #clear_gate, er0
 	beq .Lstock
 	; Experimental one-shot clear. No persistent inhibit or rekey guard.

@@ -58,7 +58,7 @@ a payload count or an every-pass check.
 | [profiles](../patches/profiles/entry.s) | Function Pages owns picker cancellation and the 120-frame timeout. Keep synchronous actions and 45-frame feedback in Profiles. | Keep cursor, cache and one-byte staging. The 212-byte buffer is stack-local. |
 | [key-bus](../patches/key-bus/entry.s) | Independent key phases. No extra modal slot. | Keep the press byte; it can coexist with an active lease. |
 | [atas-tune](../patches/atas-tune/entry.s) | Keep the task 10 hook after stock checks and the 35-frame banner. | Keep 10 bytes. Init and delegated states reset six fine-state bytes even while idle. A lease would require guarded reads and resets, best = 99, busy handling and proven cleanup on all paths. |
-| [quick-tune](../patches/quick-tune/entry.s) | Keep every-pass sequencer, power, meter and immediate cancellation paths. | Keep six bytes. Stop and unlocked are distinct. Never release on UI dismissal. |
+| [quick-tune](../patches/quick-tune/entry.s) | TX Bus owns every-pass sequencer and power hooks. Keep meter and immediate modal cancellation in the client. | TX Bus owns the original six bytes. Stop and unlocked are distinct. Never release on UI dismissal. |
 | [band-filters](../patches/band-filters/patch.toml) | Exact in-place return. | Stock records. |
 | [build-version](../patches/build-version/patch.toml) | On-demand formatting and CAT. | Fixed ROM and stock output buffers. |
 | [data-wide-default](../patches/data-wide-default/patch.toml) | Constant edits. | No private state. |
@@ -70,7 +70,7 @@ a payload count or an every-pass check.
 [SWEEP](https://github.com/rwjblue/ft-891-patches/issues/101) can use
 Lifecycle for session cleanup, **not** as an independent carrier deadline.
 The [RadioSim tests](../tests/acceptance/test_swr_stop.py) observe MAIN
-01-10 and PANEL 01-01 with Quick Tune 2.0 as the existing carrier owner.
+01-10 and PANEL 01-01 with Quick Tune as the existing carrier owner (2.0 baseline, 2.1 via [TX Bus](../patches/tx-bus/README.md)).
 The baseline doesn't change the sequencer, watchdog firmware or power
 hooks. The separate interrupt experiment below injects a one-shot stop.
 Neither contains a transmitting SWEEP patch.
@@ -108,7 +108,7 @@ in both. No physical tests or hardware qualification are implied.
 
 ### TX bus: can an interrupt stop a stalled owner?
 
-The [test-only wrapper](../tests/acceptance/tx-bus/interrupt.s) runs before
+The [test-only wrapper](../tests/acceptance/tx-interrupt/interrupt.s) runs before
 stock TGI0A (vector 88) in an in-memory RadioSim image. It counts interrupts
 from the observer entering its 120-tick stall, **not** from key-up. At tick
 75 it withdraws Quick Tune's request if still active, leaving the power lock
@@ -127,7 +127,8 @@ the interrupt leaves the gate high. ATAS isn't driving the motor here.
 The [tests](../tests/acceptance/test_swr_stop.py) check the original vector,
 watchdog progress, power lock and recovery. No normal patch takes this vector.
 
-**Decision:** don't move Quick Tune's hooks yet. The interrupt runs during
+**Decision:** share Quick Tune’s existing behavior, not a global unkey.
+The interrupt runs during
 this particular stall, but isn't independent of the CPU or interrupt mask.
 A single clear doesn't prevent rekey. A TX bus must keep ownership through
 teardown and distinguish abort, inhibit and confirmed RX. Before allowing

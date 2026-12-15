@@ -219,7 +219,7 @@ class BenchKitTests(unittest.TestCase):
                 ("data-wide-default",),
                 ("key-bus", "menu-favorites", "idle-multi", "softkey-pages"),
                 ("key-bus", "lifecycle-bus", "function-pages", "profiles"),
-                ("key-bus", "lifecycle-bus", "function-pages", "quick-tune"),
+                ("key-bus", "lifecycle-bus", "function-pages", "tx-bus", "quick-tune"),
                 ("key-bus", "atas-tune"),
                 ("dual-tx-meter",),
             ],
@@ -247,9 +247,9 @@ class BenchKitTests(unittest.TestCase):
             "mixed pair of complete images is not an interrupted-write test", md
         )
         self.assertIn("stage-2a-band-filters/AH065_M_V0110.bin", md)
-        self.assertIn("stage-2d-recommended-15mod/AH065_P_V0101.bin", md)
+        self.assertIn("stage-2d-recommended-16mod/AH065_P_V0101.bin", md)
         self.assertIn("stock/AH065_M_V0110.bin", md)
-        self.assertNotIn("Stage 2D (15-mod Recommended Pack) was omitted", md)
+        self.assertNotIn("Stage 2D (16-mod Recommended Pack) was omitted", md)
 
         md_no_up = _format_bench_commands(
             Path("/tmp/ft891-bench-kit"),
@@ -259,7 +259,7 @@ class BenchKitTests(unittest.TestCase):
         )
         self.assertIn(f"rwjblue/891flash@{FLASH_REVISION}", md_no_up)
         self.assertNotIn("--panel", md_no_up)
-        self.assertIn("Stage 2D (15-mod Recommended Pack) was omitted", md_no_up)
+        self.assertIn("Stage 2D (16-mod Recommended Pack) was omitted", md_no_up)
 
     def test_clean_managed_outputs_and_reject_descendant_symlinks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
