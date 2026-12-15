@@ -2,6 +2,12 @@
 
 Use this checklist when testing `patches/menu-favorites` on a physical FT-891 running stock MAIN `01-10` (decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`).
 
+## 1.1 · simulator only
+
+Re-run the receive-only edit, timeout and focus checks with Display Bus 0.1
+and Key Bus. Verify the Favorites overlay with stock PANEL and in the
+Recommended stack. The older radio observations do not qualify 1.1.
+
 ## Partial radio check · 2026-12-12
 
 [MAIN-only build `0CC-000QW3`, stock PANEL and DSP](../../docs/bench-2026-12-12.md) · v0.2, patch SHA-256 `8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff` only.
@@ -35,10 +41,11 @@ This does not establish specific rows, hold times, all slots, F-LIST behavior or
 
 ## Pre-flight
 
-- [ ] Built stackable `.patch.json` files for **`key-bus`** and **`menu-favorites`** against your verified local `AH065_M_V0110.bin`:
+- [ ] Built stackable `.patch.json` files for **`key-bus`**, **`display-bus`**, and **`menu-favorites`** against your verified local `AH065_M_V0110.bin`:
   - `mise -E h8 run build-patch patches/key-bus/patch.toml --image "$MAIN" --stackable --out /tmp/ft891_key_bus.patch.json`
+  - `mise -E h8 run build-patch patches/display-bus/patch.toml --image "$MAIN" --stackable --out /tmp/ft891_display_bus.patch.json`
   - `mise -E h8 run build-patch patches/menu-favorites/patch.toml --image "$MAIN" --stackable --out /tmp/ft891_menu_favorites.patch.json`
-- [ ] Confirmed `891flash` (`ft891patch`) accepts stacking `ft891_key_bus.patch.json` + `ft891_menu_favorites.patch.json` with clean `base_sha256`, matching stock hook bytes and erased pointer slots and caves.
+- [ ] Confirmed `891flash` (`ft891patch`) accepts the three patches together with clean `base_sha256`, matching stock hook bytes and erased pointer slots and caves.
 - [ ] Noted current `[A]`/`[B]`/`[C]` soft keys and menu values (`04-01`, `11-07`, `16-01`) before flashing.
 - [ ] Flashed patched MAIN image via `891flash` and confirmed clean power-on boot.
 

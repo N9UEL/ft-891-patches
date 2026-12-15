@@ -6,6 +6,10 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
+> **1.1 is simulator-only.** It moves the live RX editor display to the shared
+> Display Bus without changing controls or settings. The observations below
+> do not qualify 1.1 on a radio.
+>
 > **Partial radio check.** On [one MAIN + PANEL build, `0CC-000QC7`](../../docs/bench-2026-12-12.md#paired-main-and-panel), the operator recalled three custom Shift favorites, adjusted HF power with MULTI and changed SSB BFO. This was before 0.5, not a test of KEYER TYPE or the new HF AM and 50 MHz rows. The exact files are unknown.
 >
 > **0.5 remains simulator-only (`cpu`).** Previous partial radio check on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.2, `8b090ed69976…` only). The operator assigned and recalled one numbered item. That version highlighted the row, even for power ([#71](https://github.com/rwjblue/ft-891-patches/issues/71), [#72](https://github.com/rwjblue/ft-891-patches/issues/72)). See the [open bench checks](bench-card.md).
@@ -68,7 +72,7 @@ Every one of the 159 numbered Menu items has a **globally unique 3-character mne
 ## Stacking & compatibility
 
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch).
-- **Requires:** [`key-bus`](../key-bus/README.md).
+- **Requires:** [`key-bus`](../key-bus/README.md) and [`display-bus`](../display-bus/README.md) 0.1. Build from stock with both providers; do not overlay 1.0 or older.
 - **Conflicts:** None.
 - **Stacks cleanly with:** [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 
@@ -91,7 +95,7 @@ Optional MAIN interface: check `FPW1` at `0x43FFC` before calling `0x44000` with
 | Resource | Usage | Notes |
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
-| MAIN hooks | `0x00B940`, `0x02A940`, `0x022292` | Encoder route, tick, outgoing frame. |
+| MAIN hooks | `0x00B940`, `0x02A940` | Encoder route and tick. Display Bus slot 0 (`0x44300`) supplies the live toast. |
 | MAIN flash cave | `0x40600`–`0x40B7B`, `0x43FFC`–`0x44273` (2036 B total) | High erased arena. |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |

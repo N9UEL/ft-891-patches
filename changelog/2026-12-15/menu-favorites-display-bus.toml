@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Menu Favorites 1.1 uses Display Bus 0.1 for its live editor. The shortcuts and saved settings are unchanged. Build with Key Bus and Display Bus from stock MAIN. Tested in the simulator only."
+mods = ["menu-favorites"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/129"]

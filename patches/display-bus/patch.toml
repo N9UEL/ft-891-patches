@@ -1,0 +1,31 @@
+name = "FT-891 MAIN Display Bus"
+version = "0.1.0"
+bus_abi = 1
+note = "Ordered MAIN-only callbacks on completed operating-screen frames. No standalone display changes. Simulator only."
+
+[testing]
+status = "cpu"
+
+[[allocations.main_slots]]
+start = 0x44300
+end = 0x44320
+note = "Display Bus ABI 1. Two dispatched callback slots; remaining addresses reserved."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x44320
+sources = ["entry.s"]
+over = "erased"
+size = 78
+
+# panel_tx_send_operating: jsr memcmp_and_copy_short after staging the 0x20 frame
+[[target.main.hook]]
+address = 0x022292
+insn = "jsr"
+symbol = "_display_operating_frame"
+
+[target.main.symbols]
+display_slots = 0x44300
+memcmp_and_copy_short = 0x02a806

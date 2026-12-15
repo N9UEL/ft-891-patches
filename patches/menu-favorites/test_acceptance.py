@@ -345,7 +345,7 @@ class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
 
 
 class MenuFavoritesAcceptanceTests(LiveFavorites, RadioTestCase):
-    patches = ("key-bus", "menu-favorites")
+    patches = ("key-bus", "display-bus", "menu-favorites")
 
     def test_all_power_slots_match_normal_menu_edit(self):
         # RadioSim's 50 W configuration: AM starts at 25 W but can reach 40 W.

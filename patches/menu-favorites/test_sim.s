@@ -134,7 +134,7 @@ vfo_temp_and_tx_flags: .space 1
 	.align 2
 	.global menu_edit_step, menu_save_if_dirty, menu_item_format_value
 	.global multi_knob_clear_temp_toast, multi_knob_route_continue, multi_knob_finish
-	.global memcmp_and_copy_short, softkey_focus_timer_tick
+	.global softkey_focus_timer_tick
 menu_edit_step:
 menu_save_if_dirty:
 menu_item_format_value:
@@ -142,7 +142,6 @@ menu_item_format_value:
 multi_knob_clear_temp_toast:
 multi_knob_route_continue:
 multi_knob_finish:
-memcmp_and_copy_short:
 softkey_focus_timer_tick:
 	rts
 

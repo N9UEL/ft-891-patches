@@ -563,6 +563,7 @@ class StackedScan(ScanStack):
     upstream_patches = UPSTREAM_RECOMMENDED
     patches = (
         *MixedScan.patches,
+        "display-bus",
         "menu-favorites",
         "idle-multi",
         "band-filters",

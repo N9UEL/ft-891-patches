@@ -206,6 +206,7 @@ class StackedStop(StalledForeground):
     upstream_patches = UPSTREAM_RECOMMENDED
     patches = (
         *StopProbe.patches,
+        "display-bus",
         "menu-favorites",
         "idle-multi",
         "dual-tx-meter",

@@ -22,6 +22,7 @@ class ScratchBus(RadioTestCase):
 class SyntheticLease(RadioTestCase):
     existing = (
         "key-bus",
+        "display-bus",
         "menu-favorites",
         "softkey-pages",
         "idle-multi",

@@ -770,6 +770,7 @@ class ReportedMainStack:
     # 0CC-000QW3: the reported MAIN selection, not the entire Recommended Pack.
     patches = (
         "key-bus",
+        "display-bus",
         "menu-favorites",
         "idle-multi",
         "dual-tx-meter",
@@ -822,7 +823,7 @@ class RadioTestCase(unittest.TestCase):
     Subclasses declare the patch stack under test:
 
         class MyPatchTests(RadioTestCase):
-            patches = ("key-bus", "menu-favorites")
+            patches = ("key-bus", "display-bus", "menu-favorites")
             upstream_patches = ()
     """
 

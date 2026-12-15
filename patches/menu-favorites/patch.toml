@@ -1,7 +1,7 @@
 name = "FT-891 Customizable Menu & F-LIST Favorites ([F]+[A]/[B]/[C])"
-version = "1.0.0"
+version = "1.1.0"
 note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, edit 04-01 KEYER TYPE, global 11-07 SSB BFO, or any of the six HF and 50 MHz power settings (16-01 through 16-06) in a live overlay. Turning MULTI saves each change to that specific setting."
-requires = ["key-bus"]
+requires = ["key-bus", "display-bus"]
 
 [testing]
 status = "bench"
@@ -42,7 +42,7 @@ size = 4
 address = 0x44000
 sources = ["live.s"]
 over = "erased"
-size = 628
+size = 620
 
 # key-bus modal_key[2], after profiles and quick-tune
 [[target.main.ptr]]
@@ -60,10 +60,11 @@ address = 0x02a940
 insn = "jsr"
 symbol = "_fav_live_tick"
 
-[[target.main.hook]]
-address = 0x022292
-insn = "jsr"
+# Display Bus slot 0 (center toast).
+[[target.main.ptr]]
+address = 0x44300
 symbol = "_fav_live_frame"
+over = "erased"
 
 # key-bus press[2, 3, 5] (0x40000 + key * 4)
 [[target.main.ptr]]
@@ -161,7 +162,6 @@ menu_save_if_dirty = 0x004e38
 menu_item_format_value = 0x0129fe
 menu_labels = 0x0138f0
 softkey_focus_timer_tick = 0x00bcf0
-memcmp_and_copy_short = 0x02a806
 multi_knob_clear_temp_toast = 0x00be0a
 multi_knob_route_continue = 0x00b944
 multi_knob_finish = 0x00b990

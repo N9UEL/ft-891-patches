@@ -1,0 +1,36 @@
+# Display Bus (`display-bus`)
+
+**0.1 · simulator only.** This MAIN `01-10` provider has no control of its
+own. It lets mods share the outgoing operating screen without each replacing
+the same stock call. It needs no PANEL patch, new wire fields, RAM or FRAM.
+
+## ABI 1: completed operating frame
+
+The only hook is `0x022292` in `panel_tx_send_operating`, after MAIN has
+built a normal `0x20` frame, including stock warnings and any earlier patches.
+The dispatcher calls registered slots in ascending address order, then calls
+stock `memcmp_and_copy_short` exactly once with its original registers and
+CCR. Stock still decides whether to send and how to checksum the frame.
+Other screen messages, including Sweep review, don't use this dispatch.
+
+A callback receives `ER1` pointing to the opcode, immediately before the
+182-byte operating payload. Return with `RTS`; preserve `ER4`–`ER7` and
+leave changes only in the assigned payload fields and their enable bit.
+Never write the opcode, change screens, send a frame, or call the comparator.
+Callbacks must remain bounded and issue no FRAM or TX requests. Stock warning
+text and flags must not be changed. PANEL draws the stock top-center warning
+after the center toast.
+
+| Slot address | Contract |
+| --- | --- |
+| `0x44300` | Menu Favorites live RX editor. Center toast (payload `124..151` and byte `7` bit `0`). |
+| `0x44304` | Fallback top-center notice, available only when no existing stock or earlier overlay is active. Payload `152..161` and byte `7` bit `1`. |
+
+A client declares `requires = ["display-bus", ...]` and an erased 4-byte
+pointer at its assigned slot. Erased, odd, or out-of-arena pointers are
+skipped. Addresses `0x44308..0x4431F` are reserved and not dispatched; a
+future slot needs a documented field, priority and provider update. Code
+starts at `0x44320`. Build the provider and consumers together from stock;
+this hook replaces the one in legacy Menu Favorites (1.0 or older).
+
+See the [verification checklist](bench-card.md).

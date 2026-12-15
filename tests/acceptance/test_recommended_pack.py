@@ -1,7 +1,7 @@
 """Full 16-mod Recommended Pack integration acceptance tests.
 
-Stacks all 13 local rwjblue/ft-891-patches mods together with 3 upstream
-pinned rwjblue/891flash mods (voltmeter, bandupdown, quickdial_fine)
+Stacks the local mods and their providers with the three pinned upstream
+rwjblue/891flash mods (voltmeter, bandupdown, quickdial_fine)
 and verifies they compose with zero byte collisions, pass strict WDT
 watchdog timing guards, and coexist cleanly on the same booted virtual FT-891.
 """
@@ -14,6 +14,7 @@ from tools.acceptance import UPSTREAM_RECOMMENDED, RadioTestCase
 class RecommendedPackAcceptanceTests(RadioTestCase):
     patches = (
         "key-bus",
+        "display-bus",
         "menu-favorites",
         "softkey-pages",
         "idle-multi",

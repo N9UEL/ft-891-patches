@@ -95,7 +95,7 @@ def _validate_bus_clients(specs):
     owners = {}
     slots = {}
     for slug, spec in specs.items():
-        if slug in ("lifecycle-bus", "scratch-bus", "tx-bus"):
+        if slug in ("display-bus", "lifecycle-bus", "scratch-bus", "tx-bus"):
             if spec.bus_abi != 1:
                 raise ValueError(f"{slug}: unsupported provider ABI")
         elif spec.bus_abi is not None:

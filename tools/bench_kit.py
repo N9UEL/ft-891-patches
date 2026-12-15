@@ -53,6 +53,7 @@ LOCAL_PATCH_ORDER: tuple[str, ...] = (
     "band-filters",
     "data-wide-default",
     "key-bus",
+    "display-bus",
     "menu-favorites",
     "idle-multi",
     "softkey-pages",
@@ -90,7 +91,7 @@ BENCH_STAGES: tuple[BenchStage, ...] = (
     BenchStage(
         "stage-2b-ui",
         "Stage 2B — UI",
-        ("key-bus", "menu-favorites", "idle-multi", "softkey-pages"),
+        ("key-bus", "display-bus", "menu-favorites", "idle-multi", "softkey-pages"),
     ),
     BenchStage(
         "stage-2b-profiles",
@@ -111,7 +112,7 @@ BENCH_STAGES: tuple[BenchStage, ...] = (
     ),
     BenchStage(
         "stage-2d-recommended-16mod",
-        "Stage 2D — Full 16-mod Recommended Pack (13 local + 3 upstream 891flash)",
+        "Stage 2D — Full 16-mod Recommended Pack with Display Bus",
         LOCAL_PATCH_ORDER,
         UPSTREAM_RECOMMENDED,
         panel_patches=("dual-tx-meter", "ft891_voltmeter"),

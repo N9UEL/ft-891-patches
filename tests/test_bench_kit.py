@@ -217,7 +217,13 @@ class BenchKitTests(unittest.TestCase):
             [
                 ("band-filters",),
                 ("data-wide-default",),
-                ("key-bus", "menu-favorites", "idle-multi", "softkey-pages"),
+                (
+                    "key-bus",
+                    "display-bus",
+                    "menu-favorites",
+                    "idle-multi",
+                    "softkey-pages",
+                ),
                 ("key-bus", "lifecycle-bus", "function-pages", "profiles"),
                 ("key-bus", "lifecycle-bus", "function-pages", "tx-bus", "quick-tune"),
                 ("key-bus", "atas-tune"),

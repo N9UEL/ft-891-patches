@@ -183,10 +183,9 @@ _fav_live_turn:
 	jsr	@multi_knob_clear_temp_toast:24
 	jmp	@multi_knob_route_continue:24
 
-; At the final 0x20 comparison the stock labels, page badge, voltmeter and
-; idle-multi overlay are complete. Change only the center box and its flag.
+; Display Bus slot 0. Change only the center box and its flag. The
+; stock top-center warning is left intact and renders after this box.
 _fav_live_frame:
-	stm.l	er0-er3, @-er7
 	jsr	@live_active:24
 	beq	.Lframe_done:16
 	jsr	@live_rx:24
@@ -248,5 +247,4 @@ _fav_live_frame:
 	bne	.Ltitle:8
 	bset	#0, @status_overlay_flags:24
 .Lframe_done:
-	ldm.l	@er7+, er0-er3
-	jmp	@memcmp_and_copy_short:24
+	rts

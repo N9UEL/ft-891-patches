@@ -60,6 +60,7 @@ class TwoTools(RadioTestCase):
         "tx-bus",
         "quick-tune",
         "atas-tune",
+        "display-bus",
         "menu-favorites",
         "idle-multi",
         "softkey-pages",
