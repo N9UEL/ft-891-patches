@@ -1,0 +1,75 @@
+name = "FT-891 F-LIST Function Pages"
+version = "0.1.0"
+note = "Optional MAIN-only MODS grid at F-LIST wrap. No entries without subscribers; simulator fixtures only. Requires key-bus 1.1."
+requires = ["key-bus", "lifecycle-bus"]
+
+[testing]
+status = "cpu"
+
+[lifecycle]
+abi = 1
+slot = 2
+
+[[allocations.main_ram]]
+start = 0xff9050
+end = 0xff9053
+note = "Grid active, remembered cursor, installed tool count. No workspace lease."
+
+[[allocations.main_slots]]
+start = 0x49000
+end = 0x49018
+note = "Six optional MODS tools in display order."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x49020
+sources = ["entry.s"]
+over = "erased"
+size = 593
+
+[[target.main.hook]]
+address = 0x004ee4
+insn = "jmp"
+symbol = "_fp_cycle"
+
+[[target.main.hook]]
+address = 0x022308
+insn = "jsr"
+symbol = "_fp_frame"
+
+[[target.main.ptr]]
+address = 0x402b0
+symbol = "_fp_key"
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x402c0
+symbol = "_fp_turn"
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x48208
+symbol = "_fp_event"
+over = "erased"
+
+[target.main.symbols]
+fp_active = 0xff9050
+fp_cursor = 0xff9051
+fp_count = 0xff9052
+fp_tools = 0x49000
+key_bus_api = 0x41dfc
+stock_page = 0xff8cf1
+stock_page_save = 0x004eea
+stock_build_grid = 0x024690
+grid = 0xff2601
+popup = 0xff2031
+key_flags = 0xff200f
+held_keys = 0xff2410
+radio_mode = 0xff2023
+cw_edit = 0xff2024
+panel_list = 0xff2032
+special_mode = 0xff2045
+wait_flags = 0xff2011
+tx_seq = 0xff23fc

@@ -240,12 +240,27 @@ static void test_modal_key_interception_and_fallthrough(void) {
     assert(spy.modal_calls == 4u && spy.calls == 1u);
 }
 
+static void test_extended_slots(void) {
+    KeyBusState s = {0};
+    Spy spy = {.modal_consume = true};
+    s.modal_key[0] = spy_modal;
+    assert(!key_bus_call_modal(&s, &spy, KEY_BUS_PHASE_REPEAT));
+    s.modal_key[7] = spy_modal;
+    assert(key_bus_call_modal(&s, &spy, KEY_BUS_PHASE_FINAL));
+    assert(spy.modal_calls == 1 && spy.last_phase == 5);
+    assert(!key_bus_turn(&s, &spy, 1, 0));
+    s.turn[7] = spy_modal;
+    assert(key_bus_turn(&s, &spy, 3, 0xff));
+    assert(spy.last_key == 3 && spy.last_phase == 4);
+}
+
 int main(void) {
+    test_extended_slots();
     test_f_chord_decode_all_32_keys();
     test_phase_dispatch_and_fallthrough();
     test_f_chord_priority_and_fallback_to_multi_press();
     test_f_2s_hold_peek_cancel_and_preview();
     test_modal_key_interception_and_fallthrough();
-    puts("key-bus host C tests: 5/5 passed");
+    puts("key-bus host C tests: 6/6 passed");
     return 0;
 }

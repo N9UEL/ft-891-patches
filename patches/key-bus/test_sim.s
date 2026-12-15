@@ -41,7 +41,26 @@ key_bus_f_preview_table:
 
 	.global key_bus_modal_key_table
 key_bus_modal_key_table:
-	.fill 4, 4, 0xffffffff
+	.fill 8, 4, 0xffffffff
+	.global key_bus_turn_table
+key_bus_turn_table:
+	.fill 8, 4, 0xffffffff
+	.global multi_steps, band_step_flags
+multi_steps: .byte 0
+band_step_flags: .byte 0
+	.text
+	.global multi_continue, multi_finish, apo_timer_reset
+	.global key_repeat_hold_dispatch, key_final_release_dispatch
+apo_timer_reset:
+	rts
+multi_continue:
+key_repeat_hold_dispatch:
+key_final_release_dispatch:
+	mov.b #42, r0l
+	rts
+multi_finish:
+	mov.b #43, r0l
+	rts
 
 	.section .bss
 	.align 4
@@ -425,7 +444,7 @@ _main:
 	cmp.b	#0, r0l
 	bne	.Lfail10:16
 
-	; 11. modal_key[0..3] intercepts all phases when active, falls through when 0
+	; 11. modal_key[0..3] intercepts the original phases when active, falls through when 0
 	mov.l	#modal_spy, er0
 	mov.l	er0, @key_bus_modal_key_table:24
 	mov.b	#1, r0l
@@ -465,9 +484,41 @@ _main:
 	bne	.Lfail15:16
 	mov.b	@handler_last_key:24, r0l
 	cmp.b	#2, r0l
-	bne	.Lfail16:16
+	bne .Lfail16:16
 
-	sub.b	r0l, r0l
+	; Legacy slot zero must not receive repeat/final. Exercise last slots.
+	jsr @_kb_repeat:24
+	cmp.b #42, r0l
+	bne .Lfail16:16
+	mov.b @modal_calls:24, r0l
+	cmp.b #3, r0l
+	bne .Lfail16:16
+	mov.l #modal_spy, er0
+	mov.l er0, @key_bus_modal_key_table+28:24
+	mov.l er0, @key_bus_turn_table+28:24
+	mov.b #3, r0l
+	jsr @_kb_turn:24
+	cmp.b #42, r0l
+	bne .Lfail16:16
+	mov.b #1, r0l
+	mov.b r0l, @modal_return_val:24
+	jsr @_kb_final:24
+	mov.b @modal_last_phase:24, r0l
+	cmp.b #5, r0l
+	bne .Lfail16:16
+	mov.b #0xff, r0l
+	mov.b r0l, @band_step_flags:24
+	mov.b #3, r0l
+	jsr @_kb_turn:24
+	cmp.b #43, r0l
+	bne .Lfail16:16
+	mov.b @modal_last_key:24, r0l
+	cmp.b #3, r0l
+	bne .Lfail16:16
+	mov.b @modal_last_phase:24, r0l
+	cmp.b #4, r0l
+	bne .Lfail16:16
+	sub.b r0l, r0l
 	rts
 
 .Lfail11:

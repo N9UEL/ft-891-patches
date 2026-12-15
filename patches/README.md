@@ -31,6 +31,9 @@ is a thorough QA checklist for deeper verification and upstreaming.
   the normal scheduler. It does not replace time-sensitive feature hooks.
 - [Scratch bus](scratch-bus/README.md) uses lifecycle slot zero to supervise
   one 96-byte temporary workspace. It does not borrow stock scope data.
+- [Function pages](function-pages/README.md) adds a virtual MODS grid after
+  the last enabled F-LIST page. No installed tools yet: only simulator tests
+  register entries. Requires key-bus 1.1 and lifecycle-bus, not scratch-bus.
 
 See the [consumer registry](#main-bus-consumers) below. Add logical claims
 in the client manifest, not as overlapping physical RAM allocations. The
@@ -101,8 +104,9 @@ conflict is declared, not that every combination has been tested.
 | [`build-version`](build-version/patch.toml) · [test](build-version/bench-card.md) | `1.0.0` | Radio tested | MAIN: 376 | 0 | 0 | — | — |
 | [`data-wide-default`](data-wide-default/patch.toml) · [test](data-wide-default/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 0 | 0 | 0 | — | — |
 | [`dual-tx-meter`](dual-tx-meter/patch.toml) · [test](dual-tx-meter/bench-card.md) | `1.0.0` | Radio tested | MAIN: 148, PANEL: 200 | 0 | 0 | — | — |
+| [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 593 | 3 | 0 | key-bus, lifecycle-bus | — |
 | [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | `0.2.0` | Known issue | MAIN: 1628 | 7 | 3 | key-bus | — |
-| [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | `1.0.0` | Radio tested | MAIN: 1012 | 1 | 0 | — | — |
+| [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | `1.1.0` | Simulator tested | MAIN: 1140 | 1 | 0 | — | — |
 | [`lifecycle-bus`](lifecycle-bus/patch.toml) · [test](lifecycle-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 158 | 2 | 0 | — | — |
 | [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2036 | 10 | 4 | key-bus | — |
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 258 | 0 | 0 | — | — |
@@ -116,19 +120,21 @@ conflict is declared, not that every combination has been tested.
 
 | Consumer | Lifecycle ABI | Slot | Workspace ABI | Owner ID | Max bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| [`function-pages`](function-pages/patch.toml) | 1 | 2 | — | — | — |
 | [`scratch-bus`](scratch-bus/patch.toml) | 1 | 0 | — | — | — |
 
 ### Key bus consumers
 
 Zero-based indexes in each [key table](key-bus/README.md).
 
-| Consumer | `press` | `short_release` | `long_hold` | `multi_press` | `f_chord` | `f_preview` | `modal_key` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [`atas-tune`](atas-tune/patch.toml) | — | — | — | — | 9 | — | — |
-| [`idle-multi`](idle-multi/patch.toml) | 0, 1 | 0 | 0 | 0 | 0 | 2 | — |
-| [`menu-favorites`](menu-favorites/patch.toml) | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 0 | 2 |
-| [`profiles`](profiles/patch.toml) | — | — | — | — | 6 | — | 0 |
-| [`quick-tune`](quick-tune/patch.toml) | — | — | — | — | 10 | — | 1 |
-| [`softkey-pages`](softkey-pages/patch.toml) | — | — | — | — | 4 | 1 | 3 |
+| Consumer | `press` | `short_release` | `long_hold` | `multi_press` | `f_chord` | `f_preview` | `modal_key` | `turn` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [`atas-tune`](atas-tune/patch.toml) | — | — | — | — | 9 | — | — | — |
+| [`function-pages`](function-pages/patch.toml) | — | — | — | — | — | — | 4 | 0 |
+| [`idle-multi`](idle-multi/patch.toml) | 0, 1 | 0 | 0 | 0 | 0 | 2 | — | — |
+| [`menu-favorites`](menu-favorites/patch.toml) | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 2, 3, 5 | 0 | 2 | — |
+| [`profiles`](profiles/patch.toml) | — | — | — | — | 6 | — | 0 | — |
+| [`quick-tune`](quick-tune/patch.toml) | — | — | — | — | 10 | — | 1 | — |
+| [`softkey-pages`](softkey-pages/patch.toml) | — | — | — | — | 4 | 1 | 3 | — |
 
 <!-- catalog:end -->

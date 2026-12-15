@@ -52,7 +52,7 @@ def bus_table(specs):
 
 
 def key_bus_table(specs):
-    # Derive the seven tables from the provider, not a second address map.
+    # Derive the tables from the provider, not a second address map.
     provider = specs["key-bus"]
     tables = sorted(
         (address, name.removeprefix("key_bus_").removesuffix("_table"))

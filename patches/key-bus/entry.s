@@ -1,16 +1,15 @@
 ; FT-891 MAIN 01-10: Shared 32-key dispatch bus & [F]-Shift preview (patches/key-bus).
 ;
-; Hooks the 4 verified key_dispatch_hook call sites (0x00cf28, 0x00cf72,
-; 0x00cf8c, 0x00cfa2) plus the tail soft-key formatter in
-; panel_build_operating_payload (0x022f62), and exposes erased (0xFF) 4-byte
-; handler pointer tables at 0x40000..0x4029f:
+; Key phases, MULTI rotation and the tail soft-key formatter share these
+; erased (0xFF) four-byte callback slots:
 ;   0x40000..0x4007f  press[0..31]          (key_press_dispatch)
 ;   0x40080..0x400ff  short_release[0..31]  (key_short_release_dispatch)
 ;   0x40100..0x4017f  long_hold[0..31]      (key_long_hold_dispatch)
 ;   0x40180..0x401ff  multi_press[0..31]    (key_multi_press_dispatch)
 ;   0x40200..0x4027f  f_chord[0..31]        ([F] + second key 0..31)
 ;   0x40280..0x4029f  f_preview[0..7]       (live Shift preview while [F] held >= 250 ms)
-;   0x402a0..0x402af  modal_key[0..3]       (modal key interceptors: r0l=key, r0h=phase 0..3)
+;   0x402a0..0x402bf  modal_key[0..7]       (slots 4..7 also get repeat/final)
+;   0x402c0..0x402df  turn[0..7]            (r0l=raw magnitude, r0h=0 forward/4 reverse)
 ;
 ; Built-in [F] ergonomics on the normal operating screen (RX, no menu/popup/list):
 ;   - Quick tap [F] (< 250 ms, key_hold_timer > 150) -> stock F-LIST.
@@ -39,6 +38,48 @@
 	.global _kb_long_hold
 	.global _kb_multi_press
 	.global _kb_softkey_preview
+	.global _kb_turn, _kb_repeat, _kb_final
+
+; Replace the step-count store, before Favorites and idle-multi. Both paths
+; must still service APO and consume the raw encoder delta exactly once.
+_kb_turn:
+	mov.b r0l, @multi_steps:24
+	stm.l er0-er3, @-er7
+	mov.b @band_step_flags:24, r0h
+	and.b #4, r0h
+	mov.l #key_bus_turn_table, er3
+	bsr kb_intercept:16
+	ldm.l @er7+, er0-er3
+	bne .Lturned
+	jmp @multi_continue:24
+.Lturned:
+	jsr @apo_timer_reset:24
+	jmp @multi_finish:24
+
+; Older modal handlers must never see a new phase. In particular, a
+; simultaneous chord can reach final release without a preceding press.
+_kb_repeat:
+	stm.l er0-er3, @-er7
+	mov.b #4, r0h
+	bsr kb_extended:16
+	ldm.l @er7+, er0-er3
+	beq .Lrepeat_stock
+	rts
+.Lrepeat_stock:
+	jmp @key_repeat_hold_dispatch:24
+_kb_final:
+	stm.l er0-er3, @-er7
+	mov.b #5, r0h
+	bsr kb_extended:16
+	ldm.l @er7+, er0-er3
+	beq .Lfinal_stock
+	rts
+.Lfinal_stock:
+	jmp @key_final_release_dispatch:24
+kb_extended:
+	mov.b @active_key_code:24, r0l
+	mov.l #key_bus_modal_key_table + 16, er3
+	bra kb_modal_tail:16
 
 ; ---------------------------------------------------------------------------
 ; Internal helper: kb_is_normal_screen
@@ -109,11 +150,19 @@ kb_f_past_preview:
 ; Internal helper: kb_call_modal_key
 ;   Input:  r0l = active_key_code, r0h = phase (0=press, 1=short_release,
 ;           2=long_hold, 3=multi_press).
-;   Output: r0l != 0 if a populated modal_key[0..3] handler consumed the event.
+;   Output: r0l != 0 (Z clear) if a handler consumed the event.
 ; ---------------------------------------------------------------------------
 kb_call_modal_key:
-	mov.w	r0, r2			; save (phase, key_code) in r2h/r2l
-	mov.l	#key_bus_modal_key_table, er3
+	mov.l #key_bus_modal_key_table, er3
+kb_modal_tail:
+	mov.l er4, @-er7
+	mov.l #key_bus_modal_key_table + 32, er4
+	bra .Largs
+kb_intercept:
+	mov.l er4, @-er7
+	mov.l #key_bus_turn_table + 32, er4
+.Largs:
+	mov.w r0, r2
 
 .Lmk_loop:
 	mov.l	@er3+, er1
@@ -124,7 +173,7 @@ kb_call_modal_key:
 
 	mov.w	r2, @-er7
 	mov.l	er3, @-er7
-	mov.w	r2, r0			; pass r0l=key, r0h=phase
+	mov.w	r2, r0			; restore both callback arguments
 	jsr	@er1
 	mov.l	@er7+, er3
 	mov.w	@er7+, r2
@@ -132,13 +181,12 @@ kb_call_modal_key:
 	bne	.Lmk_hit:16
 
 .Lmk_next:
-	cmp.l	#key_bus_modal_key_table + 16, er3
-	bne	.Lmk_loop:16
-	sub.b	r0l, r0l
-	rts
-
+	cmp.l er4, er3
+	bne .Lmk_loop:16
+	sub.b r0l, r0l
 .Lmk_hit:
-	mov.b	#1, r0l
+	mov.l @er7+, er4
+	cmp.b #0, r0l
 	rts
 
 ; ---------------------------------------------------------------------------

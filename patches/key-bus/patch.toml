@@ -1,6 +1,6 @@
 name = "FT-891 Shared 32-Key Dispatch Bus & [F]-Shift Preview"
-version = "1.0.0"
-note = "Base hook bus for MAIN 01-10 that wraps the 4 stock key_dispatch_hook call sites plus the tail soft-key formatter (0x022f62), exposing erased (0xFF) handler pointer tables at 0x40000..0x402af (press, short_release, long_hold, multi_press, [F]-chord, 8-slot [F]-Shift preview, and 4-slot modal_key interceptor). Extends normal-screen [F] Menu long-hold from 1.0 s to 2.0 s, triggers live Shift-layer preview after 250 ms, and quietly cancels preview on release between 250 ms and 2.0 s without opening F-LIST. Uses 1 B RAM (0xFF9016) and 0 B FRAM."
+version = "1.1.0"
+note = "Base hook bus for MAIN 01-10 that wraps six stock key phases and MULTI rotation plus the tail soft-key formatter (0x022f62), exposing erased (0xFF) handler pointer tables at 0x40000..0x402df (press, short_release, long_hold, multi_press, [F]-chord, 8-slot [F]-Shift preview, 8-slot modal_key and 8-slot turn interceptors). Extends normal-screen [F] Menu long-hold from 1.0 s to 2.0 s, triggers live Shift-layer preview after 250 ms, and quietly cancels preview on release between 250 ms and 2.0 s without opening F-LIST. Uses 1 B RAM (0xFF9016) and 0 B FRAM."
 
 [testing]
 status = "bench"
@@ -16,8 +16,8 @@ note = "1 B [F] 2-second hold extension state (0 = first 1 s, 1 = second 1 s)"
 
 [[allocations.main_slots]]
 start = 0x40000
-end = 0x402b0
-note = "Five 32x4 B key tables (press 0x40000, short_release 0x40080, long_hold 0x40100, multi_press 0x40180, f_chord 0x40200) + 8x4 B f_preview table (0x40280) + 4x4 B modal_key table (0x402a0)"
+end = 0x402e0
+note = "Five 32x4 B key tables (press 0x40000, short_release 0x40080, long_hold 0x40100, multi_press 0x40180, f_chord 0x40200) + 8x4 B f_preview table (0x40280) + 8x4 B modal_key (0x402a0) + 8x4 B turn (0x402c0)"
 
 [target.main]
 release = "01-10"
@@ -26,7 +26,13 @@ release = "01-10"
 address = 0x41900
 sources = ["entry.s"]
 over = "erased"
-size = 1012
+size = 1136
+
+[[target.main.place]]
+address = 0x41dfc
+sources = ["api.s"]
+over = "erased"
+size = 4
 
 [[target.main.hook]]
 address = 0x00cf28
@@ -53,7 +59,30 @@ address = 0x022f62
 insn = "jsr"
 symbol = "_kb_softkey_preview"
 
+[[target.main.hook]]
+address = 0x00b932
+insn = "jmp"
+symbol = "_kb_turn"
+
+[[target.main.hook]]
+address = 0x00cf76
+insn = "jmp"
+symbol = "_kb_repeat"
+
+[[target.main.hook]]
+address = 0x00cfce
+insn = "jsr"
+symbol = "_kb_final"
+
 [target.main.symbols]
+key_bus_turn_table = 0x402c0
+multi_steps = 0xff2420
+band_step_flags = 0xff2016
+multi_continue = 0x00b938
+multi_finish = 0x00b990
+apo_timer_reset = 0x02afd8
+key_repeat_hold_dispatch = 0x00d3e0
+key_final_release_dispatch = 0x00d4f8
 key_bus_press_table = 0x40000
 key_bus_short_release_table = 0x40080
 key_bus_long_hold_table = 0x40100

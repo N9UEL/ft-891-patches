@@ -15,11 +15,14 @@
 
 #define KEY_BUS_NUM_KEYS 32u
 #define KEY_BUS_NUM_PREVIEW 8u
-#define KEY_BUS_NUM_MODAL 4u
+#define KEY_BUS_NUM_MODAL 8u
+#define KEY_BUS_NUM_TURN 8u
 #define KEY_BUS_PHASE_PRESS 0u
 #define KEY_BUS_PHASE_SHORT_RELEASE 1u
 #define KEY_BUS_PHASE_LONG_HOLD 2u
 #define KEY_BUS_PHASE_MULTI_PRESS 3u
+#define KEY_BUS_PHASE_REPEAT 4u
+#define KEY_BUS_PHASE_FINAL 5u
 #define KEY_BUS_KEY_F 1u
 #define KEY_BUS_NO_KEY 0xffu
 #define KEY_BUS_HOLD_RELOAD 200u
@@ -53,6 +56,7 @@ typedef struct {
     KeyBusHandler f_chord[KEY_BUS_NUM_KEYS];
     KeyBusPreviewHandler f_preview[KEY_BUS_NUM_PREVIEW];
     KeyBusModalHandler modal_key[KEY_BUS_NUM_MODAL];
+    KeyBusModalHandler turn[KEY_BUS_NUM_TURN];
 
     unsigned int stock_press_calls;
     unsigned int stock_short_release_calls;
@@ -145,12 +149,21 @@ static inline bool key_bus_call_slot(
     return fn(ctx, key_code);
 }
 
+static inline bool key_bus_turn(const KeyBusState *s, void *ctx, uint8_t steps, uint8_t flags) {
+    for (uint8_t i = 0; i < KEY_BUS_NUM_TURN; i++) {
+        if (s->turn[i] && s->turn[i](ctx, steps, flags & 4u)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static inline bool key_bus_call_modal(
     const KeyBusState *s,
     void *ctx,
     uint8_t phase
 ) {
-    for (uint8_t i = 0u; i < KEY_BUS_NUM_MODAL; i++) {
+    for (uint8_t i = phase >= KEY_BUS_PHASE_REPEAT ? 4u : 0u; i < KEY_BUS_NUM_MODAL; i++) {
         if (s->modal_key[i] != 0 &&
             s->modal_key[i](ctx, s->active_key_code, phase)) {
             return true;

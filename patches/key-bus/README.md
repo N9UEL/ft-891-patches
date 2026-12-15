@@ -30,9 +30,9 @@ Installed by itself (with no plugins), `key-bus` only applies the `[F]` hold/pre
 
 ## Technical details
 
-### Hook points & erased slot tables (`0x40000`–`0x402AF`)
+### Hook points & erased slot tables (`0x40000`–`0x402DF`)
 
-`key-bus` hooks the four `key_dispatch_hook` (`0x00CE82`) phase sites plus the tail soft-key formatter (`0x022F62` in `panel_build_operating_payload`) once, then dispatches through seven erased (`0xFF`) big-endian 4-byte function-pointer tables. Because `key-bus` reserves those tables without emitting bytes into them, dependent patches can write individual 4-byte `ptr` regions without overlapping `key-bus` or each other in `891flash`.
+`key-bus` 1.1 (simulator only) hooks six `key_dispatch_hook` (`0x00CE82`) phases, MULTI rotation and the tail soft-key formatter (`0x022F62` in `panel_build_operating_payload`) once, then dispatches through eight erased (`0xFF`) big-endian 4-byte function-pointer tables. Because `key-bus` reserves those tables without emitting bytes into them, dependent patches can write individual 4-byte `ptr` regions without overlapping `key-bus` or each other in `891flash`.
 
 | Table | Base address | Size | Index | Stock fallback |
 | --- | --- | ---: | --- | --- |
@@ -42,7 +42,8 @@ Installed by itself (with no plugins), `key-bus` only applies the `[F]` hold/pre
 | `multi_press` | `0x40180` | 128 B | `active_key_code` (`0..31`) | `key_multi_press_dispatch` (`0x00D46C`) |
 | `f_chord` | `0x40200` | 128 B | Second key (`0..31`) while `[F]` (`1`) is held | Falls back to `multi_press[1]`, then stock |
 | `f_preview` | `0x40280` | 32 B | Plugin slot (`0..7`) called while `[F]` held ≥ 250 ms | Invokes all populated slots in order (`er2` = payload base `0xFF2494`) |
-| `modal_key` | `0x402A0` | 16 B | Modal interceptor slot (`0..3`) checked before per-key tables | Called with `r0l` = key code, `r0h` = phase (`0..3`); return `1` to consume |
+| `modal_key` | `0x402A0` | 32 B | Modal interceptor (`0..7`) before per-key tables | `r0l` = key, `r0h` = phase. Only slots 4–7 get repeat (4) and final release (5). |
+| `turn` | `0x402C0` | 32 B | MULTI rotation interceptor (`0..7`) | `r0l` = raw delta magnitude (not detents), `r0h` = 0 forward / 4 reverse. Fall through to the original route, including Favorites and idle-multi. |
 
 Common front-panel key codes (`byte 0` of `debounced_key_matrix`): `0` = `MULTI` push, `1` = `[F]`, `2` = `[A]`, `3` = `[B]`, `4` = `[CLAR]`, `5` = `[C]`, `6` = `[QMB]`, `7` = `[M>A]` (`8..15` = `BAND`/`MODE`/`FAST`/`V/M`, `16..31` = microphone keypad).
 
@@ -57,14 +58,16 @@ Dependent patches declare `requires = ["key-bus"]` and populate their slots via 
 
 - **Key handlers:** `r0l` holds the key index (`0..31`; for `f_chord`, the second key held with `[F]`). `key-bus` preserves `er0`–`er3` across calls; plugins may use `er0`–`er3` as scratch and must preserve `er4`–`er6`. Return `r0l != 0` (`1`) if handled, or `0` to fall through cleanly to stock. On a consumed short release (including a modal handler), the bus also suppresses stock final release dispatch. Shift previews and chords skip Version Info, Memory Temp, panel test and startup screens.
 - **Preview callbacks (`f_preview[0..7]`):** Called on every operating-screen frame while `[F]` is held ≥ 250 ms with `er2 = 0xFF2494` (start of the `0x20` PANEL payload). Callbacks may rewrite soft-key boxes (`er2 + 100..123`) or the Page 4 sub-display line (flags at `er2 + 36`, text at `er2 + 41..55`; `+69..99` holds status badges) before the packet is sent to PANEL.
+- **Modal and turn callbacks (1.1):** Same register rules as key handlers. Return 1 to consume the event, 0 to try the next slot. Modal phases 0–3 remain press, short release, long hold and chord. To own a whole gesture across a screen change, set bit 0 of `key_event_flags` at press too. No later release callback is guaranteed. A consumed turn still resets APO and clears the pending steps.
 
 ### Resource footprint
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
-| MAIN reserved erased slots | `0x40000`–`0x402AF` (688 B) | Left erased (`0xFF`) for dependent plugins. |
-| MAIN flash cave | `0x41900`–`0x41CF3` (1012 B) | High erased arena; clear of all published `891flash` caves. |
-| MAIN flash hooks | `0x00CF28`, `0x00CF72`, `0x00CF8C`, `0x00CFA2`, `0x022F62` (5 × 4 B) | Four `key_dispatch_hook` phase sites + tail soft-key formatter. |
+| MAIN reserved erased slots | `0x40000`–`0x402DF` (736 B) | Left erased (`0xFF`) for dependent plugins. |
+| MAIN flash cave | `0x41900`–`0x41D6F` (1136 B) | High erased arena; clear of all published `891flash` caves. |
+| Turn and extended phase ABI marker | `0x41DFC` (4 B) | `KBT1` lets optional clients skip activation on older builds. |
+| MAIN flash hooks | `0x00B932`, `0x00CF28`, `0x00CF72`, `0x00CF76`, `0x00CF8C`, `0x00CFA2`, `0x00CFCE`, `0x022F62` (8 × 4 B) | MULTI steps, six key phases and soft-key formatter. |
 | MAIN scratch RAM | `0xFF9016` (1 B) | `[F]` 2-second hold extension state (`0` = first 1 s, `1` = second 1 s). |
 | External SPI FRAM | `0 B` | — |
 

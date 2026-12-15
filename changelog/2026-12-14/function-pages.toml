@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Test an optional MODS page after the last enabled F-LIST page in the simulator. Key Bus 1.1 lets the grid handle MULTI turns, repeats and final releases. Only the tests register tools."
+mods = []
