@@ -1,0 +1,20 @@
+name = "FT-891 SWR Replay (PANEL simulator only)"
+version = "0.1.0"
+note = "Unhooked wide-trace renderer for synthetic SWR samples. No entry from stock firmware, TX, tuning, settings changes or FRAM."
+
+[testing]
+status = "cpu"
+note = "Direct-call H8SX replay only; stock navigation cannot invoke this renderer."
+
+[allocations]
+main_ram = []
+fram = []
+
+[target.panel]
+release = "01-01"
+
+[[target.panel.place]]
+address = 0x10200
+sources = ["render.s"]
+over = "erased"
+size = 1468

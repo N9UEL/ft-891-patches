@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Preview a wide SWR trace with separate minimum and cursor readings in the PANEL CPU simulator. No radio trigger or transmission."
+mods = []

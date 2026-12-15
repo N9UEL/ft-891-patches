@@ -63,6 +63,8 @@ in the client manifest, not as overlapping physical RAM allocations. The
   default from 500 to 3000 Hz without changing the 300 Hz narrow default.
 - [Dual TX meters](dual-tx-meter/README.md) puts two readings on the display
   when transmitting. It changes **both MAIN and PANEL**.
+- [SWR replay](swr-replay/README.md) draws a synthetic wide trace on PANEL
+  in CPU simulation only. It has no radio trigger or RF acquisition.
 - [Build version](build-version/README.md) lets a builder identify a mod
   selection on MAIN. Keep the manifest; a short code isn't a backup.
 
@@ -108,6 +110,7 @@ conflict is declared, not that every combination has been tested.
 | [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `1.0.0` | Radio tested | MAIN: 764 | 6 | 0 | key-bus | — |
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
+| [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.1.0` | Simulator tested | PANEL: 1468 | 0 | 0 | — | — |
 
 ### MAIN bus consumers
 
