@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "In the simulator, combine Quick Tune with Dual TX Meter to display power alongside SWR during tuning. This display check did not measure RF output."
+mods = ["quick-tune", "dual-tx-meter"]

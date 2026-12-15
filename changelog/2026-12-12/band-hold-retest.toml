@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Pin Band Up/Down 1.1 for RadioSim and Stage 2D. In simulation with stock PANEL, holding BAND opened MODE SELECT without a step on release. This did not verify the file on a radio."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/73"]

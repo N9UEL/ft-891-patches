@@ -2,4 +2,4 @@ audience = "operator"
 section = "Fixed"
 summary = "The bench kit requires full MAIN readback and blocks PANEL writes, including stock rollback. Keep both halves of stages 2C and 2D offline. Don’t install just the MAIN half."
 mods = []
-links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/190", "https://github.com/rwjblue/ft-891-firmware-study/issues/215"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/190", "https://github.com/rwjblue/ft-891-firmware-study/issues/215", "https://github.com/rwjblue/891flash/commit/553a81a8b29e37edca0042b5fefcda8c69a3e509", "https://github.com/rwjblue/891flash/commit/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a"]

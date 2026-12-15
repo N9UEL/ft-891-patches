@@ -1,4 +1,4 @@
 audience = "developer"
 section = "Added"
-summary = "Generate distinct Menu and F-LIST labels and register Shift preview handlers through the shared key bus."
+summary = "Generate 159 distinct three-character Menu labels without collisions with F-LIST. Check the eight shared Shift preview slots and label tables in CI."
 mods = ["key-bus", "menu-favorites"]

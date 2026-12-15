@@ -1,3 +1,4 @@
 audience = "developer"
 section = "Added"
-summary = "Run per-patch and combined acceptance suites on simulated MAIN and PANEL with isolated snapshots, watchdog checks and LCD, CAT and FRAM assertions."
+summary = "Run individual patches and the Recommended Pack on simulated MAIN and PANEL in CI. Restore isolated boot snapshots and check both watchdogs, the LCD, CAT replies and FRAM."
+links = ["https://github.com/rwjblue/891flash/tree/rwjblue/combined-fixes"]

@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "Per-Band Filters recalls filter and Clarifier settings per band and VFO. Check XIT before transmitting. Don’t combine it with IF-SHIFT / WIDTH Preserve. Restore stock MAIN before Service Alignment."
+summary = "Per-Band Filters recalls filter and Clarifier settings per band and VFO, including after A/B swaps and memory or QMB recall. Check XIT before transmitting. Don’t combine it with IF-SHIFT / WIDTH Preserve. Restore stock MAIN before Service Alignment."
 mods = ["band-filters"]
 links = ["https://github.com/rwjblue/ft-891-patches/issues/6"]

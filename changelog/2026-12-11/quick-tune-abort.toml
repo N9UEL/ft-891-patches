@@ -1,5 +1,5 @@
 audience = "developer"
 section = "Added"
-summary = "Check power limiting through abort and overlapping transmit requests, including the SPLIT receive VFO restore."
+summary = "Check that a key press, dial movement, high SWR or another transmit request interrupts Quick Tune. Verify the power limit during overlap, the SPLIT receive VFO restore and unchanged FRAM and ATAS bias."
 mods = ["quick-tune"]
 links = ["https://github.com/rwjblue/ft-891-patches/issues/43"]

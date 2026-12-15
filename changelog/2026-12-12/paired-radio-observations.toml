@@ -1,5 +1,5 @@
 audience = "developer"
 section = "Added"
-summary = "On one FT-891, 0CC-000QC7 showed MODE SELECT on a BAND hold, filter recall, Shift favorites, page changes and meter displays. No manifest was saved, so the observations cannot identify exact patch files or establish meter accuracy."
+summary = "On one FT-891, 0CC-000QC7 showed MODE SELECT on a BAND hold, CW width changes, Quick Dial choices, filter recall, Shift favorites, page changes and meter displays. No manifest was saved, so the observations cannot identify exact patch files or establish meter accuracy."
 mods = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites", "dual-tx-meter", "band-filters", "softkey-pages"]
 links = ["https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-12.md#paired-main-and-panel"]

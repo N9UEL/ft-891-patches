@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Check the 40-pulse limit on the fine ATAS search in simulation. Check the settled reading after retries and nudges, reject low power and keep failed searches out of memory."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/52"]

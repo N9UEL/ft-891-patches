@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Build and run patch ELF tests in CI with a cached H8SX toolchain."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/12"]

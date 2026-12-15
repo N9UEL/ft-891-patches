@@ -1,5 +1,5 @@
 audience = "developer"
 section = "Added"
 summary = "The MAIN-only trial recorded file hashes and partial checks of Shift, favorites, page changes and filter recall. MULTI was inconclusive, and holding BAND stepped on release."
-mods = ["idle-multi", "bandupdown"]
+mods = ["key-bus", "menu-favorites", "softkey-pages", "band-filters", "idle-multi", "bandupdown"]
 links = ["https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-12.md", "https://github.com/rwjblue/ft-891-patches/issues/70", "https://github.com/rwjblue/ft-891-patches/issues/73"]

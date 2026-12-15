@@ -99,6 +99,8 @@ patches/
 
 ## Changelog
 
+See the [reconciliation report](docs/changelog-reconciliation.md) to trace an older entry to its dated note.
+
 The [dated TOML notes](changelog/) are the source of truth. Don’t edit
 [CHANGELOG.md](CHANGELOG.md) or [CHANGELOG.development.md](CHANGELOG.development.md)
 by hand. Both are public. The project ships from `main` without versioned releases.

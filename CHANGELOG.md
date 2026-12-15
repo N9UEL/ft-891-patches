@@ -27,22 +27,24 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 ### Fixed
 
 - Programmable MULTI 0.2 shows the setting and its value on separate lines. On 0.1, power could change without showing the new value. The display fix has only been checked in the simulator. [#70](https://github.com/rwjblue/ft-891-patches/issues/70) [#78](https://github.com/rwjblue/ft-891-patches/pull/78)
-- The bench kit requires full MAIN readback and blocks PANEL writes, including stock rollback. Keep both halves of stages 2C and 2D offline. Don’t install just the MAIN half. [ft-891-firmware-study#190](https://github.com/rwjblue/ft-891-firmware-study/issues/190) [ft-891-firmware-study#215](https://github.com/rwjblue/ft-891-firmware-study/issues/215)
+- The bench kit requires full MAIN readback and blocks PANEL writes, including stock rollback. Keep both halves of stages 2C and 2D offline. Don’t install just the MAIN half. [ft-891-firmware-study#190](https://github.com/rwjblue/ft-891-firmware-study/issues/190) [ft-891-firmware-study#215](https://github.com/rwjblue/ft-891-firmware-study/issues/215) <https://github.com/rwjblue/891flash/commit/553a81a8b29e37edca0042b5fefcda8c69a3e509> <https://github.com/rwjblue/891flash/commit/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a>
 
 ## 2026-12-11
 
 ### Added
 
 - ATAS Tune 0.2 slows near a match, waits for SWR to settle and won’t save a failed search. With Menu 16-15 set to ATAS, press F + V/M to cycle through five SWR targets. Simulator only. [#41](https://github.com/rwjblue/ft-891-patches/issues/41) [#47](https://github.com/rwjblue/ft-891-patches/issues/47) [#64](https://github.com/rwjblue/ft-891-patches/pull/64)
-- Per-Band Filters recalls filter and Clarifier settings per band and VFO. Check XIT before transmitting. Don’t combine it with IF-SHIFT / WIDTH Preserve. Restore stock MAIN before Service Alignment. [#6](https://github.com/rwjblue/ft-891-patches/issues/6)
-- DATA-U and DATA-L default to 3000 Hz instead of 500 Hz, including after a filter reset. NAR stays at 300 Hz. Simulator only. [#36](https://github.com/rwjblue/ft-891-patches/issues/36)
+- Per-Band Filters recalls filter and Clarifier settings per band and VFO, including after A/B swaps and memory or QMB recall. Check XIT before transmitting. Don’t combine it with IF-SHIFT / WIDTH Preserve. Restore stock MAIN before Service Alignment. [#6](https://github.com/rwjblue/ft-891-patches/issues/6)
+- DATA-U and DATA-L default to 3000 Hz instead of 500 Hz, including after filter, function and factory resets and the CAT width reset. NAR stays at 300 Hz. Simulator only. [#36](https://github.com/rwjblue/ft-891-patches/issues/36)
 - On receive, press F + QMB and turn MULTI to choose a profile. Hold to save or tap to load. Recall leaves memory channels and the SPLIT transmit VFO alone. Recreate empty v1 or damaged slots from known-good settings. Simulator only. [#27](https://github.com/rwjblue/ft-891-patches/issues/27) [#46](https://github.com/rwjblue/ft-891-patches/issues/46) [#51](https://github.com/rwjblue/ft-891-patches/issues/51)
-- Hold F and tap A/B for up to 10 seconds of CW with live SWR. Dual TX Meter also shows power. Tap CLAR to cancel. Another source can keep TX active, so Quick Tune requests the lower of 5 W and your setting until RX. Before 1.0.0, use the simulator only. [#37](https://github.com/rwjblue/ft-891-patches/issues/37) [#43](https://github.com/rwjblue/ft-891-patches/issues/43)
+- Compare the LCD mockups in the patch guides with the Shift, Menu Favorites, soft-key page, MULTI and dual meter displays.
+- Hold F and tap A/B for up to 10 seconds of CW with live SWR. Tap CLAR to cancel. Another source can keep TX active, so Quick Tune requests the lower of 5 W and your setting until RX. Before 1.0.0, use the simulator only. [#37](https://github.com/rwjblue/ft-891-patches/issues/37) [#43](https://github.com/rwjblue/ft-891-patches/issues/43)
+- In the simulator, combine Quick Tune with Dual TX Meter to display power alongside SWR during tuning. This display check did not measure RF output.
 - Read the build code in Menu 18-01 MAIN or on the power-on Version Info screen. For a read-only CAT check, send VS; to the radio. The code identifies a selection, not the exact firmware files.
 
 ### Changed
 
-- On the receive screen, tap F for F-LIST, hold briefly to preview Shift shortcuts or hold for two seconds to open Menu. Release F during the preview to cancel. A shortcut no longer triggers a second action on release. [#21](https://github.com/rwjblue/ft-891-patches/pull/21) [#22](https://github.com/rwjblue/ft-891-patches/pull/22) [#48](https://github.com/rwjblue/ft-891-patches/issues/48)
+- On receive, tap F for less than 250 ms for F-LIST or hold for two seconds for Menu. A shorter hold previews favorites, the destination soft-key page and the MULTI assignment. Release to cancel. Shift stays off secondary screens and handled releases no longer fire twice. [#21](https://github.com/rwjblue/ft-891-patches/pull/21) [#22](https://github.com/rwjblue/ft-891-patches/pull/22) [#48](https://github.com/rwjblue/ft-891-patches/issues/48)
 
 ### Fixed
 

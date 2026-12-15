@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Changed"
-summary = "On the receive screen, tap F for F-LIST, hold briefly to preview Shift shortcuts or hold for two seconds to open Menu. Release F during the preview to cancel. A shortcut no longer triggers a second action on release."
-mods = ["key-bus"]
+summary = "On receive, tap F for less than 250 ms for F-LIST or hold for two seconds for Menu. A shorter hold previews favorites, the destination soft-key page and the MULTI assignment. Release to cancel. Shift stays off secondary screens and handled releases no longer fire twice."
+mods = ["key-bus", "menu-favorites", "softkey-pages", "idle-multi"]
 links = ["https://github.com/rwjblue/ft-891-patches/pull/21", "https://github.com/rwjblue/ft-891-patches/pull/22", "https://github.com/rwjblue/ft-891-patches/issues/48"]

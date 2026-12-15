@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "Hold F and tap A/B for up to 10 seconds of CW with live SWR. Dual TX Meter also shows power. Tap CLAR to cancel. Another source can keep TX active, so Quick Tune requests the lower of 5 W and your setting until RX. Before 1.0.0, use the simulator only."
+summary = "Hold F and tap A/B for up to 10 seconds of CW with live SWR. Tap CLAR to cancel. Another source can keep TX active, so Quick Tune requests the lower of 5 W and your setting until RX. Before 1.0.0, use the simulator only."
 mods = ["quick-tune"]
 links = ["https://github.com/rwjblue/ft-891-patches/issues/37", "https://github.com/rwjblue/ft-891-patches/issues/43"]

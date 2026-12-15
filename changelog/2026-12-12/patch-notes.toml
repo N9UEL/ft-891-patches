@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Validate dated notes and mod IDs offline. Keep kit and test reports out of the Version Decoder."

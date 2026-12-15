@@ -1,4 +1,4 @@
 audience = "developer"
 section = "Added"
-summary = "Compile patch specs to 891flash JSON, scaffold new patches and audit linked hooks, branch ranges, allocation sizes and cross-patch overlaps."
+summary = "Compile patch specs to 891flash JSON and scaffold new patches. Offline checks reject private files, incomplete patches, bad hooks, out-of-range branches, missing placement sizes and overlapping allocations."
 links = ["https://github.com/rwjblue/ft-891-patches/pull/7", "https://github.com/rwjblue/ft-891-patches/pull/9", "https://github.com/rwjblue/ft-891-patches/pull/11", "https://github.com/rwjblue/ft-891-patches/pull/12"]

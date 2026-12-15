@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Compare the LCD mockups in the patch guides with the Shift, Menu Favorites, soft-key page, MULTI and dual meter displays."
+mods = []

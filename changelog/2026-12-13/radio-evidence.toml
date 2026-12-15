@@ -1,5 +1,5 @@
 audience = "developer"
 section = "Changed"
 summary = "Track radio results by major and minor version. The 1.0.0 observations include a Quick Tune wattmeter check and live editing of all six power settings with Menu Favorites."
-mods = ["quick-tune", "menu-favorites"]
+mods = ["key-bus", "menu-favorites", "softkey-pages", "band-filters", "dual-tx-meter", "quick-tune"]
 links = ["https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-13.md"]

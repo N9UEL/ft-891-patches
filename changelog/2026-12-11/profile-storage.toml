@@ -1,5 +1,5 @@
 audience = "developer"
 section = "Added"
-summary = "Version 2 profile slots protect settings with a checksum and preserve calibration, CAT and display settings during recall."
+summary = "Store four profiles in 848 bytes of FRAM. Check the full v2 slot before recall and preserve 14 protected Menu bytes. Reject damaged and legacy records without overwriting memories or the SPLIT transmit VFO."
 mods = ["profiles"]
 links = ["https://github.com/rwjblue/ft-891-patches/issues/51"]
