@@ -10,7 +10,7 @@ _sweep:
 	bne .Lstop:16                ; another press dismisses
 	mov.l #3, er0                ; fixture owner
 	mov.l #44, er1
-	mov.l #800, er2              ; bounded even after completion
+	mov.l #lease_ticks, er2      ; bounded even after completion
 	jsr @acquire:24
 	mov.l er0, @lease:24
 	beq .Lreturn                 ; busy: never enqueue or steal
@@ -50,6 +50,14 @@ _session_event:
 	cmp.l #2, er0
 	bne .Lforget:16              ; stale token, never touch foreign data
 
+; A missing ACK sets retry until the stock sender's next frame. Leave
+; retransmission to stock, but stop replay on the first observed retry
+; or loss of PANEL ready. Never carry the lease into recovery.
+	mov.b @panel_link:24, r0l
+	and.b #0x90, r0l
+	cmp.b #0x80, r0l
+	bne .Llost
+
 ; Slot 2 drops the grid before this tick if it loses RX focus. Also stop
 ; on a competing key, but never treat the opening MULTI hold as a cancel.
 	mov.b @popup:24, r0l
@@ -64,7 +72,7 @@ _session_event:
 	sub.l er2, er2
 	mov.b @(41,er1), r2l
 	cmp.b #41, r2l
-	bhs .Lreturn
+	bhs .Lreturn:16
 	mov.b @divider:24, r0l
 	dec.b r0l
 	bne .Lsave
@@ -84,9 +92,13 @@ _session_event:
 	mov.b r0l, @divider:24
 	rts
 
+.Llost:
+	mov.b #1, r1l
+	bra .Lfinish
 .Lstop:
-	mov.l @lease:24, er0
 	sub.b r1l, r1l
+.Lfinish:
+	mov.l @lease:24, er0
 	jsr @finish:24
 	mov.l @lease:24, er0
 	jsr @inspect:24

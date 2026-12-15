@@ -6,7 +6,15 @@ from pathlib import Path
 
 from tools.acceptance import RadioTestCase, _apply_region_checked
 from tools.check_allocations import validate_allocations
-from tools.patchbuild import ROOT, Place, Ptr, binutils_dir, link_target, read_spec
+from tools.patchbuild import (
+    ROOT,
+    Hook,
+    Place,
+    Ptr,
+    binutils_dir,
+    link_target,
+    read_spec,
+)
 
 FIXTURE = Path(__file__).with_name("swr-session") / "fixture.toml"
 GRID = 0xFF2A19
@@ -72,6 +80,10 @@ class SessionStack(RadioTestCase):
     )
 
     @classmethod
+    def targets(cls, spec):
+        return spec.targets["main"], spec.targets["panel"]
+
+    @classmethod
     def stack_snapshot(cls, session):
         validate_allocations([*(ROOT / "patches").glob("*/patch.toml"), FIXTURE])
         main, panel = session.build_stack(cls.patches)
@@ -88,8 +100,9 @@ class SessionStack(RadioTestCase):
                         images[board], masks[board], region, board=board, owner=name
                     )
 
-            add(spec.targets["main"], spec.root, "SWEEP")
-            add(spec.targets["panel"], spec.root, "display", "panel")
+            main_target, panel_target = cls.targets(spec)
+            add(main_target, spec.root, "SWEEP")
+            add(panel_target, spec.root, "display", "panel")
             if cls.busy:
                 # Reuse the scratch supervisor's slot 1 sentinel owner.
                 root = ROOT / "patches/scratch-bus"
@@ -124,7 +137,7 @@ class BusyWorkspace(SessionStack):
             self.assert_ram(RECORD, b"\xa5" * 96)
 
 
-class ReplaySession(SessionStack):
+class RunningSession(SessionStack):
     def assert_idle(self):
         self.assert_ram(PRIVATE, bytes(5))
         self.assert_ram(PHASE, b"\x01")
@@ -165,6 +178,106 @@ class ReplaySession(SessionStack):
             self.sim.fram_bytes(),
         )
 
+    def interrupt(self):
+        self.open_page()
+        before = self.operating_state()
+        self.tap("MULTI")
+        self.assert_running()
+        self.assertEqual(self.panel_ram(GRID + 3, 4), b"SIM1")
+        self.advance(900)
+        self.assert_idle()
+        self.assertEqual(self.panel_ram(GRID + 3, 4), b"MODS")
+        self.assertEqual(before, self.operating_state())
+        self.advance(800)
+        self.assert_idle()
+
+
+class LostAck(RunningSession):
+    @classmethod
+    def targets(cls, spec):
+        main, panel = super().targets(spec)
+        return main, replace(
+            panel,
+            places=(*panel.places, Place(0x10900, ("drop-ack.s",), (), "erased", None)),
+            hooks=(
+                *panel.hooks,
+                Hook(0x9460, "jsr", "_drop_ack", bytes.fromhex("5e00967e")),
+            ),
+        )
+
+    def test_lost_ack_discards_unfinished_record(self):
+        self.interrupt()
+        self.assert_ram(PHASE + 1, b"\x01")  # link loss, not expiry
+        self.tap("MULTI")
+        self.assert_running()  # fresh gesture and generation required
+        self.assert_ram(TOKEN, bytes([0, 0, 2, 3]))
+
+
+class ShortLease(RunningSession):
+    @classmethod
+    def targets(cls, spec):
+        main, panel = super().targets(spec)
+        return replace(main, symbols={**main.symbols, "lease_ticks": 60}), panel
+
+    def test_expire_mid_trace(self):
+        self.interrupt()
+        self.assert_ram(PHASE + 1, b"\xff")
+
+
+class InjectedEvent(RunningSession):
+    scenario: int
+
+    @classmethod
+    def targets(cls, spec):
+        main, panel = super().targets(spec)
+        (compare,) = main.hooks
+        return replace(
+            main,
+            places=(*main.places, Place(0x49D00, ("interrupt.s",), (), "erased", None)),
+            hooks=(replace(compare, symbol="_interrupt"),),
+            symbols={**main.symbols, "scenario": cls.scenario},
+        ), panel
+
+
+class Fault(InjectedEvent):
+    scenario = 1
+
+    def test_global_fault_closes_the_grid(self):
+        self.open_page()
+        before = self.operating_state()
+        self.tap("MULTI")
+        self.assert_running()
+        self.advance(800)
+        self.assert_on_operating_screen()
+        self.assert_idle()
+        self.assert_ram(PHASE + 1, b"\x07")
+        self.assertEqual(before, self.operating_state())
+        self.advance(600)
+        self.assert_idle()
+
+
+class WarningOverlay(InjectedEvent):
+    scenario = 2
+
+    def test_warning_preempts_trace(self):
+        self.open_page()
+        page = self.lcd()
+        before = self.operating_state()
+        self.tap("MULTI")
+        self.assert_running()
+        self.wait_until(lambda: self.toast(board="panel"), timeout_ms=600, poll_ms=5)
+        self.advance(15)  # let PANEL finish the stock flush
+        self.assert_toast("SIM WARNING", board="panel")
+        self.assertEqual(self.panel_ram(GRID + 3, 4), b"MODS")
+        self.assertNotEqual(page, self.lcd())
+        self.assert_idle()
+        self.advance(800)
+        self.assert_idle()
+        self.assertEqual(page, self.lcd())
+        self.assertEqual(before, self.operating_state())
+
+
+class ReplaySession(RunningSession):
     def test_hold_once_complete_and_dismiss(self):
         self.open_page()
         page = self.lcd()
@@ -196,10 +309,45 @@ class ReplaySession(SessionStack):
         self.assertEqual(before, self.operating_state())
         self.long_hold("F")
         self.assert_on_operating_screen()
-        self.assert_softkey(1, "SCP")
-        self.tap("B")
-        self.advance(500)
-        self.assertTrue(self.ram(0xFF202B)[0] & 2)  # stock scope opens
+
+        def scope():
+            self.assert_softkey(1, "SCP")
+            self.tap("B")
+            self.advance(500)
+            self.assertTrue(self.ram(0xFF202B)[0] & 2)
+            # Compare level, span, RX/TX/center and softkeys against stock.
+            # The simulator samples noise at different times in each boot.
+            block = self.panel_ram(0xFF2B8F, 184)
+            self.assertGreater(len(set(block[15:166])), 1)
+            return block[:15], block[166:]
+
+        actual = scope()
+        self.sim.restore(self._session.boot_snapshot(())[0])
+        self._session._arm_wdt(self.sim)
+        self.assertEqual(actual, scope())
+
+    def test_no_transient_requests(self):
+        self.open_page()
+        before = self.operating_state()
+        vfos, offset_and_frequency = before[:2]
+        self.sim.key_down("MULTI")
+        for ms in range(4000):
+            if ms == 100:
+                self.sim.key_up("MULTI")
+            elif ms == 3600:
+                self.sim.key_down("MULTI")
+            elif ms == 3700:
+                self.sim.key_up("MULTI")
+            self.advance(1)
+            self.assertEqual(self.ram(0xFF2018)[0] & 0x4F, 0)  # MOX/REQ/VOX
+            self.assertEqual(self.ram(0xFF201C)[0] & 0x80, 0)  # TXW
+            self.assert_ram(0xFF23FC, b"\0")  # sequencer
+            self.assert_ram(0xFF2372, vfos)
+            self.assert_ram(0xFF20B8, offset_and_frequency)
+            if ms == 3500:
+                self.assert_ram(RECORD, SAMPLES + bytes([41, 30, 1]))
+        self.assert_idle()
+        self.assertEqual(before, self.operating_state())
 
     def test_competing_inputs_discard_progress(self):
         self.open_page()

@@ -18,7 +18,16 @@ From the checkout root, run `mise -E h8 run verify-all swr-replay`.
   This verifies isolation, not invocation: stock has no hook to the renderer.
 - Add the filter `test_swr_session` to run the interactive in-memory fixture.
   Check the progressing and completed PANEL record, LCD marker bytes,
-  cursor motion, cancellation, dismissal, scope entry and lease cleanup.
+  cursor motion, cancellation, dismissal and lease cleanup. Compare the
+  scope span, frequencies and softkeys with stock, not the noise samples.
+- The [session tests](../../tests/acceptance/test_swr_session.py) include
+  separate images with a short lease, missing PANEL acknowledgements,
+  a simulated lifecycle fault and a one-frame warning toast. Interrupt a
+  partial trace and check that it stays discarded after recovery. In a
+  normal replay sample the TX request bits, sequencer, both VFOs, offset
+  and active frequency every simulated millisecond through dismissal.
 
-Not covered: a radio-side session, warning overlays, live acquisition,
-measurements, or physical LCD timing.
+The fault is a software cancellation request. The link test withholds
+acknowledgements, not power or the forward display path. Neither models a
+hardware fault detector or guarantees what a disconnected LCD would show.
+No live acquisition, measurements or physical LCD timing tests.

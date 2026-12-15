@@ -27,7 +27,10 @@ header SIM1 just before stock comparison and copies the record to offsets
 65–108 of the 109-byte function grid. Layout 10 uses only three cells. The
 [PANEL fixture](../../tests/acceptance/swr-session/display.s) replaces just
 that layout call for tagged grids, before stock flush. MAIN leaves the
-normal MODS grid intact if an overlay needs the screen.
+normal MODS grid intact if an overlay needs the screen. On a lifecycle
+fault, lease expiry, loss of PANEL ready or an observed link retry, MAIN
+discards its record. Stock still handles transport retries. Recovery does
+not start another session.
 
 ## Direct-call contract
 
