@@ -160,17 +160,22 @@ calibration and detector inputs, not the answers or the next frequency.
   competing control or a warning. Don't resume after an interruption.
 - **Measure:** after observing the modeled gate, skip three pulses and
   require three equal final indications from the [raw-pair helper](../patches/swr-meter/README.md).
-  Weak forward or zero reflected input leaves a gap. A computed indication
-  of 3.0 or above, including overrange, stops the experiment. This is a
-  test threshold, not a protection rating. Identical readings do not prove
-  fresh conversions, settling, calibration or absence of foldback.
+  Weak forward or zero reflected input leaves a gap. A full-scale raw
+  reflected byte while the gate is observed aborts and discards the trace,
+  even before settling. It is not a usable SWR reading. A computed
+  indication of 3.0 or above, including overrange, also stops the
+  experiment. This is a test threshold, not a protection rating. Equal
+  readings do not prove freshness, settling, calibration or lack of foldback.
 - **Repeat:** refresh left to right, retaining the previous trace ahead of
   the marker. A gap replaces an old reading too. Hide LOW while refreshing.
-  Return to the exact starting Hz and show LOW between passes. This trial
-  limits a hold to three passes, with at least 150 nominal RX pulses between
-  them. It is not an unattended transmit mode.
+  Return to the exact starting Hz and show LOW between passes. After all 41
+  points and at least 150 foreground RX rest pulses, close the old scratch
+  lease and acquire a fresh token. Recheck RX, PANEL, mode, frequency and
+  inputs on the next tick before beginning another pass. Repeat continues
+  until stopped, with no fixed pass count or session limit. It is not an
+  unattended transmit mode; RX rests do not establish a safe thermal duty cycle.
 - **Pause and inspect:** click MULTI during acquisition to stop and restore
-  RX. Drop the unrefreshed tail. The frozen AUT graph has no timeout. Turn
+  RX, or click during RX rest. Drop the unrefreshed tail. The frozen AUT graph has no timeout. Turn
   MULTI to inspect, click for a new pass or hold for repeat. Tap F to exit.
   An interruption such as PTT isn't a pause: discard the partial record,
   wait out the competing source before restoring and don't undo an external
@@ -184,8 +189,10 @@ Run `mise -E h8 run test-acceptance swr-sweep` with the
 now exercise the actual patch manifests without substituting a test build.
 TX Bus 0.2 adds owner 2, a 25-pulse request timeout and a separate ABI
 marker. It extends the original reservation by 100 bytes to 0x42860. Lifecycle slot 6 supervises a
-64-byte lease (owner 5). Each pass has a 1,000-pulse budget and the whole
-run has one 4,000-pulse lease. Neither is a hard deadline. Review copies
+64-byte lease (owner 5). The consumer keeps the 1,000-pulse pass budget,
+400-pulse rest budget and 4,000-pulse lease watchdog. It does not refresh
+an active lease or retry a denied grant. These are foreground limits, not
+hard deadlines. Review copies
 44 bytes to private RAM and releases the lease. Function Pages can still
 dismiss the graph on loss of RX focus. During acquisition the patch
 wraps the frame builder at 0x021FFC to present the graph only for the

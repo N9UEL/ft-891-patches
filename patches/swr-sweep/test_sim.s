@@ -102,20 +102,49 @@ power_group: .space 1
 scale_mid: .space 1
 	.align 2
 record: .space 64
-grid: .space 109
+provider_token: .space 4
+provider_phase: .space 1
 	.text
 	.global build_frame, acquire, inspect, finish, confirm, swr_sample
 	.global tx_call, mark_dirty, beep_error, _main
 acquire:
-	mov.l #0x105, er0
+	mov.b @provider_phase:24, r3l
+	bne .Lno_lease
+	cmp.l #4000, er2
+	bne .Lno_lease
+	mov.l @provider_token:24, er0
+	add.l #0x100, er0
+	mov.b #5, r0l
+	mov.l er0, @provider_token:24
+	mov.b #2, r3l
+	mov.b r3l, @provider_phase:24
 	rts
 inspect:
+	mov.l @provider_token:24, er3
+	cmp.l er3, er0
+	bne .Lno_lease
 	mov.l #record, er1
-	mov.l #2, er0
+	sub.l er0, er0
+	mov.b @provider_phase:24, r0l
+	rts
+.Lno_lease:
+	sub.l er0, er0
+	rts
+finish:
+	mov.b #3, r3l
+	mov.b r3l, @provider_phase:24
+	rts
+confirm:
+	; The real provider is checked in dual-MCU tests. Here require the
+	; consumer to have wiped its old record before confirming teardown.
+	mov.l @record:24, er3
+	bne .Lno_lease
+	mov.l @record+60:24, er3
+	bne .Lno_lease
+	mov.b r3l, @provider_phase:24
+	mov.l #1, er0
 	rts
 build_frame:
-finish:
-confirm:
 swr_sample:
 tx_call:
 mark_dirty:
@@ -165,6 +194,47 @@ _main:
 	mov.l er0, @held:24
 	mov.b #1, r0l
 	jsr @_scan_event:24
+	mov.l @vfo:24, er0
+	cmp.l #14100000, er0
+	bne .Lbad:16
+	; A completed repeat can rotate its token only once the pass is home.
+	mov.l #14200370, er0
+	mov.l er0, @vfo:24
+	mov.l er0, @record+52:24
+	mov.b #3, r0l
+	mov.b r0l, @retries:24
+	mov.b #10, r0l
+	mov.b r0l, @phase:24
+	mov.b #1, r0l
+	mov.b r0l, @ticks:24
+	mov.b r0l, @record+60:24
+	mov.b #41, r0l
+	mov.b r0l, @record+41:24
+	mov.b #17, r0l
+	mov.b r0l, @record:24
+	mov.b r0l, @record+40:24
+	mov.b #1, r0l
+	jsr @_scan_event:24
+	mov.b @phase:24, r0l
+	cmp.b #11, r0l
+	bne .Lbad
+	mov.l @lease:24, er0
+	cmp.l #0x205, er0
+	bne .Lbad
+	mov.b @record:24, r0l
+	cmp.b #17, r0l
+	bne .Lbad
+	mov.w @record+40:24, r0
+	cmp.w #0x1129, r0
+	bne .Lbad
+	mov.l @vfo:24, er0
+	cmp.l #14200370, er0
+	bne .Lbad
+	mov.b #1, r0l
+	jsr @_scan_event:24
+	mov.b @phase:24, r0l
+	cmp.b #2, r0l
+	bne .Lbad
 	mov.l @vfo:24, er0
 	cmp.l #14100000, er0
 	bne .Lbad

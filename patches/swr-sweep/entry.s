@@ -1,7 +1,7 @@
 ; MAIN 01-10. All times count foreground pulses, never assume RX on timeout.
 ; Scratch 0..43 trace, 44 lower kHz, 46 candidate, 47 consecutive count,
 ; 48 original Hz, 52 expected VFO Hz, 56 mode, 57 MODS cursor, 58 deadline.
-; 60 repeat passes left, 61 loop flag. Frozen review never owns a lease.
+; 60 repeat flag. Frozen review never owns a lease.
 	.h8300sx
 	.text
 	.global _scan_tool, _scan_key, _scan_turn, _scan_event
@@ -15,6 +15,13 @@
 	.equ RESULT, 8
 	.equ STOP, 9
 	.equ REST, 10
+	.equ NEXT, 11
+	.equ POINTS, 41
+	.equ PASS_TICKS, 1000
+	.equ REST_TICKS, 150
+	.equ REST_BUDGET, 400
+	.equ LEASE_TICKS, 4000
+	.equ LEASE_BYTES, 64
 
 _scan_tool:
 	cmp.b #0, r0l
@@ -65,12 +72,12 @@ _scan_tool:
 	cmp.l #2, er0
 	bne .Lback:16
 	mov.b #0x54, r0l            ; RUN
-	mov.b @(61,er1), r0h
+	mov.b @(60,er1), r0h
 	beq .Ltag
 	inc.b r0l                    ; RPT
 	mov.b @phase:24, r0h
 	cmp.b #REST, r0h
-	bne .Ltag
+	blo .Ltag
 	inc.b r0l                    ; between passes, show completed LOW
 .Ltag:
 	mov.b r0l, @(-61,er2)
@@ -106,7 +113,7 @@ _scan_tool:
 	mov.b r0l, @er2
 	mov.b @er1, r0l
 .Ltail:
-	mov.b #41, r0h
+	mov.b #POINTS, r0h
 	mov.b r0h, @(1,er2)
 	mov.b r0l, @(2,er2)
 	sub.b r0h, r0h
@@ -178,13 +185,15 @@ _scan_key:
 	cmp.b #STOP, r1l
 	beq .Leat
 	bset #1, @abort_scan:24    ; deliberate pause, unlike a fault
-	bra .Llatch
+	bra .Lstop_key
 _scan_turn:
 	mov.b @phase:24, r1l
 	beq .Lpass
 	cmp.b #RESULT, r1l
 	beq .Lpass:16
 .Llatch:
+	bclr #1, @abort_scan:24    ; a competing input overrides a pending pause
+.Lstop_key:
 	bset #0, @abort_scan:24
 .Leat:
 	mov.b #1, r0l
@@ -234,12 +243,7 @@ _scan_turn:
 .Lrange:
 	sub.w #100, r0
 	mov.w r0, @-er7
-	mov.l #5, er0
-	mov.l #64, er1
-	mov.l #4000, er2            ; backstop across all passes, never renewed
-	jsr @acquire:24
-	mov.l er0, @lease:24
-	jsr @inspect:24
+	bsr .Lacquire_pass:16
 	mov.w @er7+, r2
 	cmp.l #2, er0
 	bne .Ldeny
@@ -251,7 +255,7 @@ _scan_turn:
 	mov.b r0l, @(56,er1)
 	mov.b @fp_cursor:24, r0l
 	mov.b r0l, @(57,er1)
-	mov.w #1000, r0             ; nominal ten seconds, not a hardware cutoff
+	mov.w #PASS_TICKS, r0        ; nominal ten seconds, not a hardware cutoff
 	mov.w r0, @(58,er1)
 	mov.b @encoder:24, r0l
 	mov.b r0l, @dial:24
@@ -262,6 +266,14 @@ _scan_turn:
 	rts
 .Ldeny:
 	jmp @beep_error:24
+
+.Lacquire_pass:
+	mov.l #5, er0
+	mov.l #LEASE_BYTES, er1
+	mov.l #LEASE_TICKS, er2     ; independent watchdog, never write its countdown
+	jsr @acquire:24
+	mov.l er0, @lease:24
+	jmp @inspect:24
 
 ; VFO A only, simplex, no overlays, competing controls or warnings.
 .Lcommon:
@@ -291,7 +303,7 @@ _scan_turn:
 	mov.b @phase:24, r0l
 	cmp.b #SETTLE, r0l
 	blo .Lunsafe:16
-	cmp.b #REST, r0l
+	cmp.b #NEXT, r0l
 	bhi .Lunsafe:16
 	mov.b @retries:24, r0l
 	cmp.b #3, r0l
@@ -347,6 +359,8 @@ _scan_turn:
 	bne .Lunsafe
 	btst #7, @wait_flags:24
 	bne .Lunsafe
+	btst #0, @temp:24          ; stock TX-active shadow
+	bne .Lunsafe
 	btst #1, @spot:24
 	bne .Lunsafe
 	mov.b @mox:24, r0l
@@ -369,7 +383,8 @@ _scan_event:
 	beq .Learly
 	cmp.b #2, r0l
 	bne .Lrun
-	bset #0, @abort_scan:24
+	mov.b #1, r0l              ; cancel supersedes pause before CLEANUP
+	mov.b r0l, @abort_scan:24
 .Learly:
 	rts
 .Lrun:
@@ -387,12 +402,15 @@ _scan_event:
 	bsr .Lreset:16
 	bra .Ldone:16
 .Lactive:
+	mov.b @abort_scan:24, r0l
+	bne .Labort:16
+	mov.b @ticks:24, r0l
+	beq .Labort:16
 	mov.w @(58,er4), r0
+	beq .Labort:16
 	dec.w #1, r0
 	mov.w r0, @(58,er4)
 	beq .Labort:16
-	mov.b @abort_scan:24, r0l
-	bne .Labort:16
 	bsr .Lcommon:16
 	beq .Labort:16
 	mov.b @encoder:24, r0l
@@ -445,14 +463,17 @@ _scan_event:
 	cmp.b #RESTORE, r0l
 	beq .Lfinish_pass:16
 	cmp.b #REST, r0l
-	beq .Lrepeat:16
+	beq .Lrenew:16
+	cmp.b #NEXT, r0l
+	beq .Lnext:16
 	cmp.b #SETTLE, r0l
 	beq .Lstart:16
 	cmp.b #QUIET, r0l
 	bne .Labort:16
 	mov.b @(41,er4), r0l
-	cmp.b #41, r0l
+	cmp.b #POINTS, r0l
 	beq .Lrestore:16
+	bhi .Labort:16
 	mov.l @(52,er4), er0
 	add.l #5000, er0
 	bra .Lpoint
@@ -470,15 +491,16 @@ _scan_event:
 	mov.b @ticks:24, r0l
 	cmp.b #100, r0l
 	bhi .Lfirst
-	mov.b #2, r0l               ; hold: two more passes after the first
+	mov.b #1, r0l               ; hold: repeat until explicitly stopped
 	mov.b r0l, @(60,er4)
-	mov.b r0l, @(61,er4)
 	bra .Lfirst
-.Lrepeat:
-	sub.b r0l, r0l              ; retain the previous curve behind the marker
+.Lnext:
+	bsr .Lhome:16
+	beq .Labort:16
+	sub.b r0l, r0l              ; retain the previous curve ahead of the marker
 	mov.b r0l, @(41,er4)
 .Lfirst:
-	mov.w #1000, r0
+	mov.w #PASS_TICKS, r0
 	mov.w r0, @(58,er4)
 	mov.w @(44,er4), r0
 	mov.w #1000, r1
@@ -518,6 +540,8 @@ _scan_event:
 	beq .Labort:16
 	bra .Ldone:16
 .Lfirst_tick:
+	bsr .Lread_reflected:16
+	beq .Labort:16
 	mov.b #SAMPLE, r0l
 	mov.b r0l, @phase:24
 	sub.w r0, r0
@@ -528,6 +552,8 @@ _scan_event:
 	bsr .Lowned:16
 	beq .Labort:16
 	bsr .Lgate:16
+	beq .Labort:16
+	bsr .Lread_reflected:16
 	beq .Labort:16
 	bsr .Lcount:16
 	cmp.b #3, r0l              ; skip first three full ticks
@@ -555,7 +581,7 @@ _scan_event:
 .Lcomplete:
 	sub.l er0, er0
 	mov.b @(41,er4), r0l
-	cmp.b #41, r0l
+	cmp.b #POINTS, r0l
 	bhs .Labort:16
 	mov.l er4, er2
 	add.l er0, er2
@@ -600,10 +626,17 @@ _scan_event:
 	btst #2, @phdr:24
 	rts
 
+; The meter returns an invalid sentinel for full scale. In Sweep a clipped
+; reflected byte must abort, even while settling, not become another gap.
+.Lread_reflected:
+	mov.b @reflected:24, r1l
+	cmp.b #255, r1l
+	rts
+
 ; Require three agreeing final readings. Do not interpolate detector gaps.
 .Lreading:
 	mov.b @scale_mid:24, r2l
-	mov.b @reflected:24, r1l
+	cmp.b #0, r1l
 	beq .Linvalid
 	mov.b @forward:24, r0l
 	mov.b #1, r2h
@@ -632,18 +665,70 @@ _scan_event:
 	mov.w r0, @(46,er4)
 	rts
 
-; Every pass returns home in RX, including the rest between repeats.
+; Only reached after checking the sequencer, PANEL, synth and both frequencies.
 .Lfinish_pass:
+	bsr .Lhome:16
+	beq .Labort:16
 	mov.b @(60,er4), r0l
-	beq .Lshow
-	dec.b r0l
-	mov.b r0l, @(60,er4)
+	beq .Lshow:16
 	mov.b #REST, r0l
 	mov.b r0l, @phase:24
-	mov.w #400, r0
+	mov.w #REST_BUDGET, r0
 	mov.w r0, @(58,er4)
-	mov.b #150, r0l
+	mov.b #REST_TICKS, r0l
 	bra .Ltimer:16
+.Lhome:
+	mov.b @(41,er4), r0l
+	cmp.b #POINTS, r0l
+	bne .Lnot_home
+	mov.l @(48,er4), er0
+	mov.l @(52,er4), er1
+	cmp.l er1, er0
+	bne .Lnot_home
+	mov.b @motion:24, r0l
+	and.b #0xf0, r0l            ; no pending dial save at handoff
+	bne .Lnot_home
+	mov.b @fp_active:24, r0l
+	bne .Lnot_home
+	mov.b @(57,er4), r0l
+	mov.b @fp_cursor:24, r1l
+	cmp.b r0l, r1l
+	bne .Lnot_home
+	mov.b #1, r0l
+	rts
+.Lnot_home:
+	sub.b r0l, r0l
+	rts
+
+; One foreground callback, no queued grant: close the completed pass and
+; acquire a new token. Keep the trace on the stack, not in released scratch.
+.Lrenew:
+	bsr .Lhome:16
+	beq .Labort:16
+	sub.l #LEASE_BYTES, er7
+	mov.l er4, er1
+	mov.l er7, er2
+	mov.b #LEASE_BYTES/4, r0l
+	bsr .Lwords:16
+	bsr .Lclose_lease:16
+	cmp.l #1, er0
+	bne .Lrenew_failed
+	bsr .Lacquire_pass:16
+	cmp.l #2, er0
+	bne .Lrenew_failed
+	mov.l er1, er2
+	mov.l er7, er1
+	mov.b #LEASE_BYTES/4, r0l
+	bsr .Lwords:16
+	add.l #LEASE_BYTES, er7
+	mov.b #NEXT, r0l             ; recheck RX, PANEL and inputs on the next tick
+	mov.b r0l, @phase:24
+	mov.b #1, r0l
+	bra .Ltimer:16
+.Lrenew_failed:
+	add.l #LEASE_BYTES, er7
+	bra .Ldrop:16               ; already home in RX, never retry the grant
+
 .Lshow:
 	mov.b @fp_active:24, r0l
 	bne .Ldrop:16
@@ -726,7 +811,7 @@ _scan_event:
 	add.l er0, er1
 	sub.b r2l, r2l              ; clear via R2, preserving ER1
 .Lblank:
-	cmp.b #41, r0l
+	cmp.b #POINTS, r0l
 	bhs .Lshow:16
 	mov.b r2l, @er1
 	adds #1, er1
@@ -742,23 +827,29 @@ _scan_event:
 	mov.l @er7+, er4
 	rts
 .Ldiscard:
+	bsr .Lclose_lease:16
+	bra .Lreset
+.Lclose_lease:
 	mov.l @lease:24, er0
-	beq .Lreset
+	beq .Lclose_failed
 	sub.b r1l, r1l
 	jsr @finish:24
 	mov.l @lease:24, er0
 	jsr @inspect:24
 	cmp.l #3, er0
-	bne .Lreset
+	bne .Lclose_failed
 	sub.l er0, er0
-	mov.b #16, r2l
+	mov.b #LEASE_BYTES/4, r2l
 .Lwipe:
 	mov.l er0, @er1
 	adds #4, er1
 	dec.b r2l
 	bne .Lwipe
 	mov.l @lease:24, er0
-	jsr @confirm:24
+	jmp @confirm:24
+.Lclose_failed:
+	sub.l er0, er0
+	rts
 .Lreset:
 	sub.l er0, er0
 	mov.l er0, @lease:24
@@ -777,7 +868,9 @@ _scan_frame:
 	cmp.b #RESULT, r0l
 	blo .Llive
 	cmp.b #REST, r0l
-	bne .Lstock
+	blo .Lstock
+	cmp.b #NEXT, r0l
+	bhi .Lstock
 .Llive:
 	mov.b @fp_active:24, r0l
 	bne .Lstock

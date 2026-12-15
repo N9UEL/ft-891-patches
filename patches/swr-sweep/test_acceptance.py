@@ -13,11 +13,14 @@ BASE = (
     "swr-sweep",
 )
 TOKEN, PHASE, TRACE = 0xFF90FC, 0xFF9092, 0xFF909C
+SB_TOKEN, SB_TTL, SB_PHASE = 0xFF9094, 0xFF9098, 0xFF909A
 TX, SEQ, BUS, GRID = 0xFF23A6, 0xFF23FC, 0xFF9034, 0xFF2A19
+REST, NEXT, RESULT = b"\x0a", b"\x0b", b"\x08"
 
 
 class ScanStack(RadioTestCase):
     patches = BASE
+    scale = 128
 
     def assert_released(self):
         self.assert_ram(TOKEN, bytes(4))
@@ -34,7 +37,7 @@ class ScanStack(RadioTestCase):
             fram[offset : offset + 15] = bytes(
                 [0xC0] * 3 + [0x90] * 3 + [0x60] * 3 + [0x40] * 3 + [0x20] * 3
             )
-        fram[0xE3] = 128
+        fram[0xE3] = self.scale
         self.sim.load_fram(bytes(fram))
         self.power_cycle()
 
@@ -72,6 +75,25 @@ class ScanStack(RadioTestCase):
         self.assertFalse(self.gate())
         self.assertEqual(self.hz(), 14_200_000)
         self.assert_wdt_healthy()
+
+    def enter_rest(self):
+        self.select_sweep()
+        self.start(repeat=True)
+        self.set_meters(fwd_power=100, rev_power=20, settle_ms=0)
+        self.wait_until(lambda: self.ram(PHASE) == REST, poll_ms=5, timeout_ms=10_000)
+        self.assertEqual(self.hz(), 14_200_000)
+        self.assertFalse(self.gate())
+        self.assert_ram(TRACE + 41, b"\x29")
+
+    def snapshot_ram(self, *writes):
+        """Modify a private in-memory RadioSim snapshot, never the stock image."""
+        snap = bytearray(self.sim.snapshot())
+        prefix = self.ram(0xFF2000, 64)
+        self.assertEqual(snap.count(prefix), 1)
+        base = snap.index(prefix) - 0xFF2000
+        for addr, value in writes:
+            snap[base + addr : base + addr + len(value)] = value
+        self.sim.restore(bytes(snap))
 
     def operating_state(self):
         status = self.sim.status()
@@ -172,31 +194,52 @@ class AutomaticScan(ScanStack):
     def test_20m_scan(self):
         self.sweep(14_200_370, 2)
 
-    def test_repeat_replaces_points_left_to_right_and_freezes(self):
+    def test_repeat_renews_after_complete_passes_beyond_old_lease(self):
         self.select_sweep()
         self.start(repeat=True)
+        start = self.sim.status()
+        fram = self.sim.fram_bytes()
         home = 14_200_000
-        points = []
+        points, rests, handoffs = [], [], []
         was_on = False
-        rests = 0
+        prior_phase = None
+        token = self.ram(TOKEN, 4)
         seen_refresh = False
-        for _ in range(3900):
+        passes = 8
+        for ms in range(10, 110_001, 10):
             self.advance(10)
             gate = self.gate()
+            phase = self.ram(PHASE)
+            self.assertNotIn(phase, (b"\0", RESULT), (ms, len(points)))
             if gate and not was_on:
                 lap, slot = divmod(len(points), 41)
                 points.append(self.hz())
                 self.set_meters(
                     fwd_power=100,
-                    rev_power=(20, 10, 15)[lap] if slot else (20, 0, 15)[lap],
+                    rev_power=0 if lap == 1 and slot == 0 else (20, 10, 15)[lap % 3],
                     settle_ms=0,
                 )
             was_on = gate
-            if self.ram(PHASE) == b"\x0a":
+            if phase in (REST, NEXT):
                 self.assertEqual(self.hz(), home)
                 self.assertFalse(gate)
-                self.assert_ram(BUS, bytes(1))
-                rests = max(rests, len(points) // 41)
+                self.assert_ram(SEQ, b"\0")
+                self.assert_ram(BUS, b"\0")
+            if phase == REST and prior_phase != REST:
+                rests.append(ms)
+                self.assertEqual(len(points), 41 * len(rests))
+            current_token = self.ram(TOKEN, 4)
+            if current_token != token:
+                self.assertEqual(phase, NEXT)
+                self.assertEqual(
+                    int.from_bytes(current_token), int.from_bytes(token) + 256
+                )
+                self.assertEqual(len(points), 41 * len(rests))
+                self.assertGreaterEqual(ms - rests[-1], 1500)
+                self.assertGreaterEqual(int.from_bytes(self.ram(SB_TTL, 2)), 3999)
+                self.assert_ram(SB_TOKEN, current_token)
+                handoffs.append(ms)
+                token = current_token
             if 44 <= len(points) <= 48 and self.panel_ram(GRID + 2) == b"U":
                 record = self.panel_ram(GRID + 65, 44)
                 self.assertEqual(record[0], 0)  # gap replaces the old reading
@@ -204,21 +247,130 @@ class AutomaticScan(ScanStack):
                 self.assertEqual(record[40], 15)  # unvisited tail still visible
                 self.assertIn(record[42], range(1, 8))
                 seen_refresh = True
-            if self.ram(PHASE) == b"\x08":
+            if len(rests) == passes:
                 break
+            prior_phase = phase
         self.assertTrue(seen_refresh)
-        self.assertEqual(rests, 2)
-        self.assertEqual(points, list(range(home - 100_000, home + 100_001, 5000)) * 3)
-        self.advance(350)
+        self.assertEqual(len(rests), passes)
+        self.assertEqual(len(handoffs), passes - 1)
+        self.assertGreater(handoffs[-1], 40_000)
+        self.assertEqual(
+            points, list(range(home - 100_000, home + 100_001, 5000)) * passes
+        )
+        self.tap("MULTI")
+        self.advance(2000)  # no automatic restart after a pause during RX rest
+        self.assert_ram(PHASE, RESULT)
         self.assertEqual(self.panel_ram(GRID + 2, 5), b"SPLT1")
-        self.assertEqual(self.panel_ram(GRID + 65, 41), bytes([14]) * 41)
+        self.assertEqual(self.panel_ram(GRID + 65, 41), bytes([13]) * 41)
         self.assertEqual(self.hz(), home)
         self.assert_ram(TOKEN, bytes(4))
         self.assert_ram(TRACE, bytes(64))
-        self.assert_ram(0xFF909A, b"\x01")  # free, no display timeout
+        self.assert_ram(SB_PHASE, b"\x01")  # free, no display timeout
         self.assertFalse(self.gate())
         self.tap("F")
         self.stopped()
+        self.assertEqual(self.sim.status().fram_write_count, start.fram_write_count)
+        self.assertEqual(self.sim.fram_bytes(), fram)
+
+    def test_rx_rest_and_next_pass_faults_do_not_restart(self):
+        self.enter_rest()
+        for phase in (REST, NEXT):
+            self.wait_until(lambda: self.ram(PHASE, 2) == phase + b"\x01", poll_ms=1)
+            saved = self.sim.snapshot()
+            token = self.ram(SB_TOKEN, 4)
+            for addr, value in (
+                (0xFF9091, b"\x07"),  # global cancel, including at the handoff
+                (SB_TTL, b"\x00\x01"),  # expiry on the next tick wins over renewal
+                (TRACE + 58, b"\x00\x00"),  # overdue budget cannot wrap around
+                (TRACE + 58, b"\x00\x01"),  # no advancement on the deadline tick
+                (TRACE + 41, b"\x28"),  # not a completed 41-point pass
+                (TRACE + 41, b"\xff"),  # invalid point counter
+                (PHASE + 1, b"\x00"),  # invalid countdown cannot wrap around
+                (0xFF202F, b"\x00"),  # loss of PANEL ready
+                (0xFF2031, b"\x40"),  # stock popup wins
+                (0xFF2011, b"\x80"),  # stock TX/display indication is not RX
+            ):
+                with self.subTest(phase=phase, addr=hex(addr), value=value.hex()):
+                    self.sim.restore(saved)
+                    self.snapshot_ram((addr, value))
+                    for _ in range(15):
+                        self.advance(10)
+                        self.assertFalse(self.ram(BUS)[0] & 1)
+                        self.assertFalse(self.gate())
+                    if addr == 0xFF2011:
+                        # The synthetic stuck TX indication does not clear on
+                        # its own. The consumer must wait rather than assume RX.
+                        self.assert_ram(PHASE, b"\x09")
+                        self.assert_ram(TOKEN, token)
+                        self.snapshot_ram((addr, b"\0"))
+                    self.stopped()
+                    self.advance(1600)
+                    self.assert_released()
+                    self.assert_ram(SB_TOKEN, token)
+            self.sim.restore(saved)
+
+    def test_rest_ack_stall_does_not_extend_the_deadline(self):
+        self.enter_rest()
+        token = self.ram(TOKEN, 4)
+        # Keep the stock PANEL TX-busy state stuck without a transmitter.
+        # At ticks=1, the next acknowledged pulse would otherwise renew.
+        self.snapshot_ram(
+            (0xFF202F, b"\xc0"), (PHASE + 1, b"\x01"), (TRACE + 58, b"\x00\x05")
+        )
+        self.advance(25)
+        self.assert_ram(PHASE, REST + b"\x01")
+        self.assertLess(int.from_bytes(self.ram(TRACE + 58, 2)), 5)
+        for _ in range(12):
+            self.advance(10)
+            self.assertFalse(self.gate())
+            self.assert_ram(BUS, b"\0")
+        self.stopped()
+        self.assert_ram(SB_TOKEN, token)
+
+    def test_lease_generation_carry_and_exhaustion(self):
+        self.enter_rest()
+        saved = self.sim.snapshot()
+        for generation, expected in (
+            (0x00FFFF05, 0x01000005),  # carry across two generation bytes
+            (0xFFFFFE05, 0xFFFFFF05),  # last valid generation
+            (0xFFFFFF05, 0),  # no wrap or retry
+        ):
+            with self.subTest(generation=hex(generation)):
+                self.sim.restore(saved)
+                token = generation.to_bytes(4)
+                self.snapshot_ram(
+                    (TOKEN, token), (SB_TOKEN, token), (PHASE + 1, b"\x01")
+                )
+                if expected:
+                    self.wait_until(lambda: self.ram(PHASE) == NEXT, poll_ms=1)
+                    self.assert_ram(TOKEN, expected.to_bytes(4))
+                    self.assert_ram(TRACE + 41, b"\x29")
+                    self.assertFalse(self.gate())
+                    self.assertEqual(self.hz(), 14_200_000)
+                    self.wait_until(self.gate, poll_ms=2)
+                    self.assertEqual(self.hz(), 14_100_000)
+                    self.tap("F")
+                self.stopped()
+                self.assert_ram(SB_TOKEN, (expected or generation).to_bytes(4))
+                self.assert_ram(SB_PHASE, b"\x01")
+
+    def test_rest_preserves_external_vfo_changes_and_stock_ptt(self):
+        self.enter_rest()
+        self.cat("FA014225000;")
+        self.advance(1800)
+        self.assert_released()
+        self.assertEqual(self.hz(), 14_225_000)
+        self.assertFalse(self.gate())
+        self.enter_rest()
+        token = self.ram(SB_TOKEN, 4)
+        self.ptt(True, settle_ms=220)
+        self.assertTrue(self.gate())
+        self.assertEqual(self.hz(), 14_200_000)
+        self.assert_ram(BUS, b"\0")
+        self.ptt(False)
+        self.advance(1800)
+        self.stopped()
+        self.assert_ram(SB_TOKEN, token)
 
     def test_pause_inspect_restart_and_exit(self):
         self.select_sweep()
@@ -288,20 +440,15 @@ class AutomaticScan(ScanStack):
         self.start()
         self.wait_until(lambda: self.ram(PHASE) == b"\x04", poll_ms=2)
         saved = self.sim.snapshot()
-        # Locate MAIN RAM in the simulator snapshot, never write the radio.
-        prefix = self.ram(0xFF2000, 64)
-        self.assertEqual(saved.count(prefix), 1)
-        base = saved.index(prefix) - 0xFF2000
         for addr, value in (
             (0xFF9091, b"\x07"),  # lifecycle cancellation
-            (0xFF9098, b"\x00\x01"),  # lease expiry
+            (SB_TTL, b"\x00\x01"),  # lease expiry
             (TRACE + 58, b"\x00\x01"),  # scan deadline
             (0xFF202F, b"\x00"),  # lost PANEL ready
         ):
             with self.subTest(addr=hex(addr)):
-                fault = bytearray(saved)
-                fault[base + addr : base + addr + len(value)] = value
-                self.sim.restore(bytes(fault))
+                self.sim.restore(saved)
+                self.snapshot_ram((addr, value))
                 self.stopped()
         self.sim.restore(saved)
         self.set_meters(fwd_power=100, rev_power=60, settle_ms=0)
@@ -319,6 +466,11 @@ class AutomaticScan(ScanStack):
         self.wait_until(self.gate, poll_ms=5)
         self.power_cycle()
         self.stopped()
+        self.enter_rest()
+        self.wait_until(lambda: self.ram(PHASE) == NEXT, poll_ms=1, timeout_ms=4000)
+        self.power_cycle()
+        self.advance(1700)
+        self.stopped()
 
     def test_refuse_ineligible_setup(self):
         for setup in (
@@ -335,13 +487,70 @@ class AutomaticScan(ScanStack):
                 self.assertFalse(self.gate())
 
 
+class DetectorClip(ScanStack):
+    # #101: stock's corrected byte wraps at this synthetic scale when R = 255.
+    scale = 129
+
+    def assert_aborted_without_low(self):
+        frozen = ((0xFF9020, 16), (0xFF9040, 16), (0xFF9064, 12))
+        self.stopped()
+        self.assert_ram(0xFF9050, b"\0")  # not a frozen result tool
+        for addr, size in frozen:
+            self.assert_ram(addr, bytes(size))
+
+    def test_reflected_full_scale_stops_like_the_adjacent_high_reading(self):
+        for reflected in (254, 255):
+            with self.subTest(reflected=reflected):
+                self.select_sweep()
+                self.set_meters(fwd_power=100, rev_power=reflected, settle_ms=0)
+                self.start()
+                points = []
+                was_on = False
+                for _ in range(2200):
+                    self.advance(5)
+                    gate = self.gate()
+                    if gate and not was_on:
+                        points.append(self.hz())
+                    was_on = gate
+                    if self.ram(PHASE) in (b"\0", RESULT):
+                        break
+                self.assertEqual(points, [14_100_000])
+                self.assert_aborted_without_low()
+
+    def test_transient_clip_after_renewal_aborts_without_a_stale_low(self):
+        self.enter_rest()
+        self.wait_until(lambda: self.ram(PHASE) == NEXT, poll_ms=1, timeout_ms=4000)
+        self.wait_until(self.gate, poll_ms=1, timeout_ms=500)
+        self.assertEqual(self.hz(), 14_100_000)
+        self.wait_until(lambda: not self.gate(), poll_ms=1, timeout_ms=200)
+        self.wait_until(self.gate, poll_ms=1, timeout_ms=500)
+        self.assertEqual(self.hz(), 14_105_000)
+        # Clipping occurs before the late readings, after a valid point and
+        # with an old curve still available. Returning to valid is not a retry.
+        self.set_meters(fwd_power=100, rev_power=255, settle_ms=25)
+        self.set_meters(fwd_power=100, rev_power=20, settle_ms=0)
+        for _ in range(170):
+            self.advance(10)
+            if self.gate():
+                self.assertEqual(self.hz(), 14_105_000)
+            self.assertNotEqual(self.ram(PHASE), RESULT)
+        self.assert_aborted_without_low()
+        self.assert_ram(SB_PHASE, b"\x01")
+
+
 class MixedScan(ScanStack):
     patches = (*BASE, "quick-tune", "profiles", "dual-tx-meter", "atas-tune")
 
     def test_40m_scan(self):
         self.sweep(7_150_000, 1)
 
-    def test_quick_tune_still_owns_its_request(self):
+    def test_quick_tune_still_owns_its_request_after_repeat(self):
+        self.enter_rest()
+        self.wait_until(lambda: self.ram(PHASE) == NEXT, poll_ms=1, timeout_ms=4000)
+        self.wait_until(self.gate, poll_ms=2, timeout_ms=500)
+        self.assertEqual(self.hz(), 14_100_000)
+        self.tap("F")
+        self.stopped()
         self.cat("FA014200000;MD02;")
         self.start_quick_tune()
         self.assert_ram(BUS, b"\x03")
