@@ -89,6 +89,68 @@ def _validate_dependencies(specs_by_slug):
     return frozenset(allowed_conflicts)
 
 
+def _validate_bus_clients(specs):
+    # ABI 1: one ordered table. Client claims are logical, not additional
+    # physical RAM allocations. Only the providers own those ranges.
+    owners = {}
+    slots = {}
+    for slug, spec in specs.items():
+        if slug in ("lifecycle-bus", "scratch-bus"):
+            if spec.bus_abi != 1:
+                raise ValueError(f"{slug}: unsupported provider ABI")
+        elif spec.bus_abi is not None:
+            raise ValueError(f"{slug}: unexpected bus provider")
+        main = spec.targets.get("main")
+        callbacks = (
+            [
+                p.address
+                for p in main.ptrs
+                if p.over == "erased" and 0x48200 <= p.address < 0x48220
+            ]
+            if main
+            else []
+        )
+        client = spec.lifecycle
+        if client:
+            if client.abi != 1 or not 0 <= client.slot < 8:
+                raise ValueError(f"{slug}: invalid lifecycle ABI or slot")
+            if client.slot in slots:
+                raise ValueError(
+                    f"{slug}: lifecycle slot {client.slot} already assigned to {slots[client.slot]}"
+                )
+            slots[client.slot] = slug
+            if (client.slot == 0) != (slug == "scratch-bus"):
+                raise ValueError(f"{slug}: lifecycle slot 0 reserved for scratch-bus")
+            if "lifecycle-bus" not in spec.requires or callbacks != [
+                0x48200 + 4 * client.slot
+            ]:
+                raise ValueError(
+                    f"{slug}: lifecycle requires provider and matching callback pointer"
+                )
+        elif callbacks or "lifecycle-bus" in spec.requires or slug == "scratch-bus":
+            raise ValueError(f"{slug}: missing lifecycle declaration")
+
+        lease = spec.workspace
+        if lease:
+            if not client or "scratch-bus" not in spec.requires:
+                raise ValueError(
+                    f"{slug}: workspace requires both providers and a lifecycle callback"
+                )
+            if (
+                lease.abi != 1
+                or not 1 <= lease.size <= 96
+                or not 1 <= lease.owner_id <= 254
+            ):
+                raise ValueError(f"{slug}: invalid workspace ABI, size or owner ID")
+            if lease.owner_id in owners:
+                raise ValueError(
+                    f"{slug}: workspace owner ID already assigned to {owners[lease.owner_id]}"
+                )
+            owners[lease.owner_id] = slug
+        elif "scratch-bus" in spec.requires:
+            raise ValueError(f"{slug}: missing workspace declaration")
+
+
 def validate_allocations(patch_specs, upstream=None):
     if upstream is None:
         upstream = load_upstream()
@@ -102,6 +164,7 @@ def validate_allocations(patch_specs, upstream=None):
         specs_by_slug[slug] = read_spec(spec_path)
 
     allowed_conflicts = _validate_dependencies(specs_by_slug)
+    _validate_bus_clients(specs_by_slug)
 
     def upstream_spans(kind):
         return [
@@ -235,6 +298,11 @@ def validate_allocations(patch_specs, upstream=None):
                             f"{key}: {label} erased ptr [{start:#x}, {end:#x}) "
                             f"straddles reserved slots [{slot_start:#x}, {slot_end:#x}) "
                             f"of patch:{provider}"
+                        )
+                    if (start - slot_start) % PTR_SIZE:
+                        raise ValueError(
+                            f"{key}: {label} erased ptr {start:#x} is not aligned "
+                            f"to a {PTR_SIZE}-byte slot of patch:{provider}"
                         )
                     if provider != slug and provider not in requires:
                         raise ValueError(

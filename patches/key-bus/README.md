@@ -46,6 +46,11 @@ Installed by itself (with no plugins), `key-bus` only applies the `[F]` hold/pre
 
 Common front-panel key codes (`byte 0` of `debounced_key_matrix`): `0` = `MULTI` push, `1` = `[F]`, `2` = `[A]`, `3` = `[B]`, `4` = `[CLAR]`, `5` = `[C]`, `6` = `[QMB]`, `7` = `[M>A]` (`8..15` = `BAND`/`MODE`/`FAST`/`V/M`, `16..31` = microphone keypad).
 
+See the [generated key slot registry](../README.md#key-bus-consumers) for
+current assignments. Indexes are relative to each table, starting at zero.
+Key dispatch and preview stay independent of the [lifecycle bus](../lifecycle-bus/README.md):
+a key callback must handle the current input phase, not wait for a slow tick.
+
 ### Plugin ABI
 
 Dependent patches declare `requires = ["key-bus"]` and populate their slots via `[[target.main.ptr]]` with `over = "erased"`:

@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Test shared MAIN lifecycle callbacks and an exclusive 96-byte workspace in the simulator, with a checked local consumer registry."
+mods = []

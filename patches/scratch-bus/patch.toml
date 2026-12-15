@@ -1,0 +1,38 @@
+name = "FT-891 MAIN Shared Scratch Bus"
+version = "0.1.0"
+bus_abi = 1
+note = "Exclusive 96-byte temporary workspace. No automatic release on cancel or timeout."
+requires = ["lifecycle-bus"]
+
+[testing]
+status = "cpu"
+
+[lifecycle]
+abi = 1
+slot = 0
+
+[[allocations.main_ram]]
+start = 0xff9094
+end = 0xff90fc
+note = "Boot-local token, TTL, phase, reason and 96 bytes of shared payload."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x48400
+sources = ["entry.s"]
+over = "erased"
+size = 322
+
+[[target.main.ptr]]
+address = 0x48200
+symbol = "_sb_lifecycle"
+over = "erased"
+
+[target.main.symbols]
+sb_token = 0xff9094
+sb_ticks = 0xff9098
+sb_phase = 0xff909a
+sb_reason = 0xff909b
+sb_data = 0xff909c

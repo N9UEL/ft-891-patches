@@ -1,0 +1,38 @@
+name = "FT-891 MAIN Lifecycle Bus"
+version = "0.1.0"
+bus_abi = 1
+note = "Opt-in normal-loop initialization, slow tick and deferred cancellation notifications. No key, TX or panel hooks."
+
+[testing]
+status = "cpu"
+
+[[allocations.main_slots]]
+start = 0x48200
+end = 0x48220
+note = "Eight ABI 1 foreground event handlers; slot zero is for scratch-bus."
+
+[[allocations.main_ram]]
+start = 0xff9090
+end = 0xff9092
+note = "Initialized flag and pending cancellation reason."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x48220
+sources = ["entry.s"]
+over = "erased"
+size = 158
+
+[[target.main.hook]]
+address = 0x015ba
+insn = "jsr"
+symbol = "_lc_scheduler"
+
+[target.main.symbols]
+scheduler_and_timers_task = 0x02a86c
+dial_motion_flags = 0xff200d
+lc_handlers = 0x48200
+lc_initialized = 0xff9090
+lc_pending = 0xff9091

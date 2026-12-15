@@ -94,6 +94,77 @@ over = "erased"
         )
         return spec
 
+    def test_bus_registry(self):
+        providers = [
+            Path(__file__).parents[1] / "patches" / name / "patch.toml"
+            for name in ("lifecycle-bus", "scratch-bus")
+        ]
+        lifecycle = "[lifecycle]\nabi = 1\nslot = 1\n"
+        workspace = "[workspace]\nabi = 1\nowner_id = 1\nsize = 44\n"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            a = self._make_patch(
+                root,
+                "first",
+                0x49000,
+                32,
+                requires=("lifecycle-bus", "scratch-bus"),
+                ptrs=((0x48204, "erased"),),
+            )
+            base = a.read_text()
+            valid = base + lifecycle + workspace
+            a.write_text(valid)
+            validate_allocations([*providers, a])
+            for bad, error in [
+                (base, "missing lifecycle"),
+                (base + lifecycle, "missing workspace"),
+                (valid.replace(', "scratch-bus"', ""), "both providers"),
+                (valid.replace("slot = 1", "slot = 0"), "slot 0"),
+                (valid.replace("slot = 1", "slot = 8"), "lifecycle ABI"),
+                (valid.replace("slot = 1", "slot = 2"), "matching callback"),
+                (valid.replace("abi = 1", "abi = 2", 1), "lifecycle ABI"),
+                (
+                    base + lifecycle + workspace.replace("abi = 1", "abi = 2"),
+                    "workspace ABI",
+                ),
+                (valid.replace("size = 44", "size = 97"), "workspace ABI"),
+                (valid.replace("size = 44", "size = 0"), "workspace ABI"),
+                (valid.replace("owner_id = 1", "owner_id = 255"), "workspace ABI"),
+                (valid.replace("size = 44", "size = true"), "integer"),
+                (
+                    valid + "[[allocations.main_ram]]\nstart=0xff909c\nend=0xff909e\n",
+                    "overlap",
+                ),
+            ]:
+                with (
+                    self.subTest(error=error),
+                    self.assertRaisesRegex(ValueError, error),
+                ):
+                    a.write_text(bad)
+                    validate_allocations([*providers, a])
+            a.write_text(valid)
+            b = self._make_patch(
+                root,
+                "second",
+                0x49100,
+                32,
+                requires=("lifecycle-bus", "scratch-bus"),
+                ptrs=((0x48208, "erased"),),
+            )
+            second = (
+                b.read_text() + lifecycle.replace("slot = 1", "slot = 2") + workspace
+            )
+            b.write_text(
+                second.replace("slot = 2", "slot = 1").replace("0x48208", "0x48204")
+            )
+            with self.assertRaisesRegex(ValueError, "slot 1 already"):
+                validate_allocations([*providers, a, b])
+            b.write_text(second)
+            with self.assertRaisesRegex(ValueError, "owner ID already"):
+                validate_allocations([*providers, a, b])
+            b.write_text(second.replace("owner_id = 1", "owner_id = 2"))
+            validate_allocations([*providers, a, b])
+
     def test_upstream_snapshot_is_internally_consistent(self):
         counts = validate_allocations([])
         self.assertGreater(counts["main_cave"], 10)
@@ -207,6 +278,22 @@ hex = "01"
                 ptrs=((0x40000, "erased"), (0x40080, "erased")),
             )
             validate_allocations([bus, fav, idle], upstream=load_upstream())
+
+    def test_rejects_pointer_split_across_two_key_slots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bus = self._make_patch(
+                Path(tmp), "key-bus", 0x40280, 128, slots_range=(0x40000, 0x40280)
+            )
+            client = self._make_patch(
+                Path(tmp),
+                "client",
+                0x40400,
+                64,
+                requires=("key-bus",),
+                ptrs=((0x40002, "erased"),),
+            )
+            with self.assertRaisesRegex(ValueError, "not aligned to a 4-byte slot"):
+                validate_allocations([bus, client])
 
     def test_rejects_erased_ptr_in_slots_without_requires(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -11,7 +11,7 @@ import subprocess
 import tarfile
 import tempfile
 import tomllib
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,6 +122,19 @@ class Testing:
 
 
 @dataclass(frozen=True)
+class Lifecycle:
+    abi: int
+    slot: int
+
+
+@dataclass(frozen=True)
+class Workspace:
+    abi: int
+    owner_id: int
+    size: int
+
+
+@dataclass(frozen=True)
 class Spec:
     root: Path
     name: str
@@ -132,6 +145,9 @@ class Spec:
     requires: tuple[str, ...] = ()
     conflicts: tuple[str, ...] = ()
     testing: Testing | None = None
+    lifecycle: Lifecycle | None = None
+    workspace: Workspace | None = None
+    bus_abi: int | None = None
 
 
 def major_minor(version):
@@ -427,13 +443,22 @@ def _testing(value):
     return Testing(status=status, tested_version=tested_version, note=note)
 
 
+def _bus_client(value, key, model):
+    if key not in value:
+        return None
+    entry = value[key]
+    names = [field.name for field in fields(model)]
+    _table(entry, " ".join(names), key)
+    return model(**{k: _address(entry.get(k), f"{key}.{k}") for k in names})
+
+
 def read_spec(path, *, profile=None):
     path = Path(path).resolve(strict=True)
     with path.open("rb") as f:
         value = tomllib.load(f)
     _table(
         value,
-        "name version note target allocations requires conflicts testing",
+        "name version note target allocations requires conflicts testing lifecycle workspace bus_abi",
         "spec",
     )
     targets = value.get("target")
@@ -460,6 +485,9 @@ def read_spec(path, *, profile=None):
         requires,
         conflicts,
         _testing(value.get("testing")),
+        _bus_client(value, "lifecycle", Lifecycle),
+        _bus_client(value, "workspace", Workspace),
+        _address(value["bus_abi"], "bus_abi") if "bus_abi" in value else None,
     )
 
 
