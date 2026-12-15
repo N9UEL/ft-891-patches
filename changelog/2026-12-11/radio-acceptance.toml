@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Run per-patch and combined acceptance suites on simulated MAIN and PANEL with isolated snapshots, watchdog checks and LCD, CAT and FRAM assertions."

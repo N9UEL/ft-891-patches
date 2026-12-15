@@ -1,4 +1,5 @@
+audience = "operator"
 section = "Added"
-summary = "F + QMB opens four initially empty profiles: SSB, CW, FT8 and USR. Turn MULTI on page 4 to choose, tap to load or hold to save Menu settings, mode and selected toggles. Simulator only."
+summary = "On receive, press F + QMB and turn MULTI to choose a profile. Hold to save or tap to load. Recall leaves memory channels and the SPLIT transmit VFO alone. Recreate empty v1 or damaged slots from known-good settings. Simulator only."
 mods = ["profiles"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/27"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/27", "https://github.com/rwjblue/ft-891-patches/issues/46", "https://github.com/rwjblue/ft-891-patches/issues/51"]

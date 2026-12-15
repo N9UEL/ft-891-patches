@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Web Flasher now allows Quick Tune 1.0.0 on a radio. Use a rated 50 Ω dummy load or matched antenna. In one FT-891 test, output stayed at or below 5 W on an external wattmeter and the radio returned to receive."
+mods = ["quick-tune"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-13.md"]

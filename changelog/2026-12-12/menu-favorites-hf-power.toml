@@ -1,4 +1,0 @@
-section = "Added"
-summary = "Menu Favorites 0.3 lets you adjust 16-01 or 16-03 HF power with MULTI on RX. This also works on numbered plain keys. In the original simulation, stock PANEL showed the setting and watts. Only changes are saved."
-mods = ["menu-favorites"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/72"]

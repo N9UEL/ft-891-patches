@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Menu Favorites gives you three shortcuts. Highlight a Menu item and hold A, B or C to save it. Hold F and tap that key to recall it. You can also assign F-LIST functions."
+mods = ["menu-favorites"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/README.md", "https://github.com/rwjblue/ft-891-patches/pull/8", "https://github.com/rwjblue/ft-891-patches/pull/10", "https://github.com/rwjblue/ft-891-patches/issues/2", "https://github.com/rwjblue/ft-891-patches/issues/4"]

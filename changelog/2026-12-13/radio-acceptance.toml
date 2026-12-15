@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Shard dual-MCU acceptance across two runners and skip the stock suite for documentation-only changes."

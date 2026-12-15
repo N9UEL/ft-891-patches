@@ -1,3 +1,0 @@
-section = "Added"
-summary = "`quick-tune` works from any operating mode and aborts on any front-panel key (`modal_key[1]` + `[BAND]`/`[FAST]` guard for `ft891_bandupdown`), VFO dial spin, PTT/MOX/CW/CAT TX, Hi-SWR alarm, or out-of-band lockout. No FRAM mutation; `rf_dac_ch10` untouched. Requires `key-bus`; 764 B cave at `0x42500`, 6 B RAM at `0xFF9030`–`0xFF9035`, 0 B FRAM. Host C, H8SX sim, dual-MCU acceptance and bench card."
-mods = []

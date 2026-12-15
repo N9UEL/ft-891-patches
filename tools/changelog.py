@@ -7,8 +7,6 @@ from datetime import date
 from pathlib import Path
 
 SECTIONS = ("Added", "Changed", "Fixed")
-DATE_HEADING_RE = re.compile(r"^##\s+(\d{4}-\d{2}-\d{2})\s*$")
-SECTION_HEADING_RE = re.compile(r"^###\s+([A-Za-z ]+?)\s*$")
 
 
 def _read_note(path: Path, mod_ids: set[str]) -> dict:
@@ -19,7 +17,7 @@ def _read_note(path: Path, mod_ids: set[str]) -> dict:
     ):
         raise ValueError("expected a lowercase descriptive-slug.toml file")
     note = tomllib.loads(path.read_text(encoding="utf-8"))
-    if extra := note.keys() - {"section", "summary", "mods", "links"}:
+    if extra := note.keys() - {"audience", "section", "summary", "mods", "links"}:
         raise ValueError(f"unknown fields: {sorted(extra)}")
     if note.get("section") not in SECTIONS:
         raise ValueError(f"section must be one of {SECTIONS}")
@@ -30,7 +28,10 @@ def _read_note(path: Path, mod_ids: set[str]) -> dict:
         or len(summary.splitlines()) != 1
     ):
         raise ValueError("summary must be a nonempty line")
-    mods = note.get("mods")
+    audience = note.get("audience")
+    if audience not in ("operator", "developer"):
+        raise ValueError('audience must be "operator" or "developer"')
+    mods = note.get("mods", [] if audience == "developer" else None)
     if not isinstance(mods, list) or not all(isinstance(m, str) for m in mods):
         raise ValueError('mods must be an array of IDs, ["*"] or []')
     if len(set(mods)) != len(mods) or ("*" in mods and mods != ["*"]):
@@ -48,10 +49,8 @@ def _read_note(path: Path, mod_ids: set[str]) -> dict:
 
 def read_fragments(root: Path, mod_ids: set[str]) -> list[dict]:
     directory = root / "changelog"
-    if directory.is_symlink():
+    if directory.is_symlink() or not directory.is_dir():
         raise ValueError(f"{directory}: expected a real directory")
-    if not directory.exists():  # Legacy-only checkout.
-        return []
     notes = []
     for day in sorted(directory.iterdir(), reverse=True):
         if (
@@ -72,27 +71,34 @@ def read_fragments(root: Path, mod_ids: set[str]) -> list[dict]:
     return notes
 
 
-def render(archive: Path, mod_ids: set[str]) -> str:
-    """Keep complete historical Markdown, not the decoder's abridged summaries."""
-    groups = defaultdict(lambda: defaultdict(list))
-    day, section = None, "Changed"
-    for line in archive.read_text(encoding="utf-8").splitlines():
-        if match := DATE_HEADING_RE.match(line):
-            day, section = match[1], "Changed"
-        elif match := SECTION_HEADING_RE.match(line):
-            section = match[1]
-        elif day:
-            groups[day][section].append(line)
-    for note in read_fragments(archive.parent, mod_ids):
-        links = "".join(f" <{url}>" for url in note.get("links", []))
-        groups[note["date"]][note["section"]].append(f"- {note['summary']}{links}")
+def _reference(url: str) -> str:
+    match = re.fullmatch(
+        r"https://github\.com/[^/]+/([^/]+)/(?:issues|pull)/(\d+)", url
+    )
+    if not match:
+        return f"<{url}>"
+    repo = "" if match[1] == "ft-891-patches" else match[1]
+    return f"[{repo}#{match[2]}]({url})"
 
-    blocks = ["# Changelog"]
-    for day in sorted(groups, reverse=True):
+
+def render(notes: list[dict], view: str = "operator") -> str:
+    groups = defaultdict(lambda: defaultdict(list))
+    for note in notes:
+        if view != "all" and note["audience"] != view:
+            continue
+        label = f"**{note['audience']}:** " if view == "all" else ""
+        links = "".join(f" {_reference(url)}" for url in note.get("links", []))
+        groups[note["date"]][note["section"]].append(
+            f"- {label}{note['summary']}{links}"
+        )
+
+    blocks = [
+        "# Development changelog" if view == "developer" else "# Changelog",
+        "Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).",
+    ]
+    for day, sections in groups.items():
         blocks.append(f"## {day}")
-        sections = groups[day]
-        for section in dict.fromkeys((*SECTIONS, *sections)):
-            body = "\n".join(sections.get(section, ())).strip("\n")
-            if body:
-                blocks.extend((f"### {section}", body))
+        for section in SECTIONS:
+            if section in sections:
+                blocks.extend((f"### {section}", "\n".join(sections[section])))
     return "\n\n".join(blocks) + "\n"

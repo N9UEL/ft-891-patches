@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Write dated TOML notes for operators or developers. The nightly workflow pushes both generated Markdown views to main when they change."

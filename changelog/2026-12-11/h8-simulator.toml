@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run patch ELF tests on the study’s MIT H8SX simulator without maintaining a separate patched simulator build."

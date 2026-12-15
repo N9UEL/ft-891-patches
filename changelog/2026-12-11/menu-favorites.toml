@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Fixed"
+summary = "Menu Favorites no longer leaves MOX, TXW or manual ATAS drive active. Shift shortcuts are ignored during transmit."
+mods = ["menu-favorites"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/README.md", "https://github.com/rwjblue/ft-891-patches/issues/44"]

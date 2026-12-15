@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "With Two-Page Soft Keys, hold F and tap CLAR on receive to switch between two sets of A, B and C keys. CLAR alone still controls RIT/XIT. Choose this mod or Per-Mode Soft Keys, not both."
+mods = ["softkey-pages"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md", "https://github.com/rwjblue/ft-891-patches/pull/18", "https://github.com/rwjblue/ft-891-patches/issues/1"]

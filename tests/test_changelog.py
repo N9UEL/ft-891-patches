@@ -7,7 +7,8 @@ from pathlib import Path
 from tools.changelog import read_fragments, render
 
 MODS = {"softkey-pages", "menu-favorites"}
-EXAMPLE = """section = "Changed"
+EXAMPLE = """audience = "operator"
+section = "Changed"
 summary = "The screen now shows which soft-key page is active."
 mods = ["softkey-pages"]
 """
@@ -17,21 +18,20 @@ def write_fixture(root):
     archive = root / "CHANGELOG.md"
     day = root / "changelog/2026-12-12"
     day.mkdir(parents=True)
-    archive.write_text(
-        "## 2026-12-12\n### Fixed\n- Legacy [link](docs.md) for `patches/menu-favorites`.\n"
-        "  Keep this continuation.\n\n## 2026-12-10\n### Added\n- Older `softkey-pages` note.\n"
-    )
+    archive.write_text("## 2026-12-12\n- Flasher duplicate.\n")
     (day / "page.toml").write_text(EXAMPLE + 'links = ["https://example.org/pull/1"]\n')
-    (day / "both.toml").write_text(
-        'section = "Fixed"\nsummary = "Both keys work."\nmods = ["menu-favorites", "softkey-pages"]'
+    (day / "developer.toml").write_text(
+        EXAMPLE.replace("operator", "developer").replace("The screen", "The test")
     )
-    (day / "everyone.toml").write_text(
-        'section = "Added"\nsummary = "All operators."\nmods = ["*"]'
+    (day / "tools.toml").write_text(
+        'audience="developer"\nsection="Fixed"\nsummary="Compiler fix."'
     )
-    (day / "docs.toml").write_text(
-        'section = "Changed"\nsummary = "Flasher docs for `softkey-pages`."\nmods = []'
+    (day / "all.toml").write_text(
+        'audience="operator"\nsection="Added"\nsummary="All operators."\nmods=["*"]'
     )
-    return archive
+    (day / "kit.toml").write_text(
+        'audience="operator"\nsection="Changed"\nsummary="Kit advice."\nmods=[]'
+    )
 
 
 class ChangelogTests(unittest.TestCase):
@@ -47,10 +47,14 @@ class ChangelogTests(unittest.TestCase):
 
     def test_render(self):
         with tempfile.TemporaryDirectory() as tmp:
-            archive = write_fixture(Path(tmp))
+            root = Path(tmp)
+            write_fixture(root)
+            notes = read_fragments(root, MODS)
             self.assertEqual(
-                render(archive, MODS),
+                render(notes),
                 """# Changelog
+
+Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
 ## 2026-12-12
 
@@ -60,23 +64,18 @@ class ChangelogTests(unittest.TestCase):
 
 ### Changed
 
-- Flasher docs for `softkey-pages`.
+- Kit advice.
 - The screen now shows which soft-key page is active. <https://example.org/pull/1>
-
-### Fixed
-
-- Legacy [link](docs.md) for `patches/menu-favorites`.
-  Keep this continuation.
-
-- Both keys work.
-
-## 2026-12-10
-
-### Added
-
-- Older `softkey-pages` note.
 """,
             )
+            dev = render(notes, "developer")
+            self.assertIn("The test", dev)
+            self.assertIn("Compiler fix.", dev)
+            self.assertNotRegex(dev, "The screen|Kit advice|duplicate")
+            combined = render(notes, "all")
+            self.assertEqual(combined.count("\n- "), 5)
+            self.assertIn("**developer:** Compiler fix.", combined)
+            self.assertIn("**operator:** Kit advice.", combined)
 
     def test_reject_bad_notes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -86,6 +85,11 @@ class ChangelogTests(unittest.TestCase):
             path = day / "example.toml"
             for invalid in (
                 EXAMPLE.replace("Changed", "Other"),
+                EXAMPLE.split("\n", 1)[1],
+                EXAMPLE.replace("operator", "private"),
+                EXAMPLE.replace("operator", "developer").replace(
+                    "softkey-pages", "unknown"
+                ),
                 EXAMPLE.split("summary")[0] + "mods = []",
                 'section = "Fixed"\nsummary = "  "\nmods = []',
                 EXAMPLE.split("mods")[0],

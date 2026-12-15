@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Fixed"
+summary = "Programmable MULTI shows the Menu item name and no longer gets stuck on WIDTH when it’s off or unavailable. During transmit, the knob keeps its stock function."
+mods = ["idle-multi"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/patches/idle-multi/README.md", "https://github.com/rwjblue/ft-891-patches/issues/45"]

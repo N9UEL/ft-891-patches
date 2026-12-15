@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "With Menu Favorites 0.5 or later, recall KEYER TYPE, SSB BFO or power (16-01 to 16-06) on receive and turn MULTI. Check the label: you’re editing the named setting, not necessarily the active one. BFO is global. KEYER TYPE is simulator-tested only."
+mods = ["menu-favorites"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/92", "https://github.com/rwjblue/ft-891-patches/issues/72", "https://github.com/rwjblue/ft-891-patches/pull/82", "https://github.com/rwjblue/ft-891-patches/pull/96", "https://github.com/rwjblue/ft-891-patches/issues/91", "https://github.com/rwjblue/ft-891-patches/pull/93"]

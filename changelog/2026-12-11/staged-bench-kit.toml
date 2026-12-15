@@ -1,4 +1,0 @@
-section = "Added"
-summary = "Add `tools/bench_kit.py` and `mise -E h8 run bench-kit` (with offline tests in `tests/test_bench_kit.py`) to assemble a checksum-verified weekend bench kit (`stock/`, stackable `patches/*.patch.json`, independent Stage 2A–2D `.bin` candidates, `SHA256SUMS.txt`, and `BENCH_COMMANDS.md`) strictly outside any Git/jj repository. Verify raw SFLs, pristine upstream bases, dependencies, conflicts and allocations. Separate UI, Profiles, Quick Tune and ATAS trials. List each board’s patches, User MAT sums and rollback steps, and boot mixed pairs of complete kit images in RadioSim. Keep `waitdefer` and `scope` out of Stage 2D."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-patches/issues/53", "https://github.com/rwjblue/ft-891-patches/issues/50"]

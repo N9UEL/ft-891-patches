@@ -1,4 +1,0 @@
-section = "Changed"
-summary = "Adjust HF AM and all three 50 MHz power settings directly on RX with menu-favorites 0.5. MULTI changes the named setting, not necessarily the active one. Simulator only."
-mods = ["menu-favorites"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/92"]

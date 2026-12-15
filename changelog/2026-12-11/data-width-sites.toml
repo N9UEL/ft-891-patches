@@ -1,3 +1,0 @@
-section = "Added"
-summary = "`data-wide-default` replaces index `9` with `16` (`0x10`) across `data_width_selector` (`0x01f62d`), `filter_reset` (`0x0033f9`), `function_reset_to_default` (`0x004867`), CAT `SH0000;` (`0x01ccb7`), and the factory-reset VFO template (`0x001e75`). NAR retains index `0x05`. No cave, RAM or FRAM. Host C, H8SX simulator tests, dual-MCU acceptance (`patches/data-wide-default/test_acceptance.py`) and bench card."
-mods = []

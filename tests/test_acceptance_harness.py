@@ -632,6 +632,7 @@ class AcceptanceHarnessOfflineTests(unittest.TestCase):
             classify_acceptance_scope(
                 [
                     "docs/BENCH.md",
+                    "CHANGELOG.development.md",
                     "changelog/2026-12-13/example.toml",
                     "README.md",
                     "AGENTS.md",

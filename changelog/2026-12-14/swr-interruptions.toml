@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Test that a partial SWR replay stays discarded after a missed PANEL acknowledgement, fault, warning or timeout in RadioSim."
-mods = []

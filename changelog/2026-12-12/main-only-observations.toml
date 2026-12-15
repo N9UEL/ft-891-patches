@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Record [MAIN-only observations](docs/bench-2026-12-12.md) for `key-bus`, `menu-favorites`, `softkey-pages` and `band-filters`, the inconclusive `idle-multi` check and the original `bandupdown` regression. No full bench passes."
-mods = []

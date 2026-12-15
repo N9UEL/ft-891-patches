@@ -1,0 +1,5 @@
+audience = "developer"
+section = "Added"
+summary = "Key Bus lets patches share key dispatch through reserved pointer slots. The compiler and allocation checker now track those slots, dependencies and conflicts."
+mods = ["key-bus"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/14", "https://github.com/rwjblue/ft-891-patches/pull/15", "https://github.com/rwjblue/ft-891-patches/pull/17"]

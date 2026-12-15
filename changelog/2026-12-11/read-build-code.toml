@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Read the build code in Menu 18-01 MAIN or on the power-on Version Info screen. For a read-only CAT check, send VS; to the radio. The code identifies a selection, not the exact firmware files."
+mods = ["*"]

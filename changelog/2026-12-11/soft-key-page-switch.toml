@@ -1,4 +1,0 @@
-section = "Fixed"
-summary = "Block soft-key page changes during TX and close the DSP bar when switching pages."
-mods = ["softkey-pages"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/48"]

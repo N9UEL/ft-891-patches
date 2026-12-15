@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Export allocation claims in stackable builds and check upstream hook collisions. Keep image-backed output outside version control, even when overwriting."

@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "Pin `bandupdown` 1.1 for RadioSim and Stage 2D. With the [reported MAIN stack](https://github.com/rwjblue/ft-891-patches/issues/73) and stock PANEL, the simulator opened MODE SELECT on a BAND hold without stepping on release. Hardware retest pending."
-mods = []

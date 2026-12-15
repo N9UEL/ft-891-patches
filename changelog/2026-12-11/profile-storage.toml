@@ -1,3 +1,5 @@
+audience = "developer"
 section = "Added"
-summary = "`profiles` snapshots the 200-byte numbered Menu block while preserving 14 calibration/CAT/display/memory-group bytes. Slots P1–P4 use 848 B SPI FRAM (`0x5810`–`0x5B5F`) and 7 B RAM (`0xFF9018`–`0xFF901E`). `key-bus` v0.3 (`0x41900`, 1012 B) adds a four-slot `modal_key` table (`0x402A0`–`0x402AF`). See `docs/mockups/profiles.png`."
-mods = []
+summary = "Version 2 profile slots protect settings with a checksum and preserve calibration, CAT and display settings during recall."
+mods = ["profiles"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/51"]

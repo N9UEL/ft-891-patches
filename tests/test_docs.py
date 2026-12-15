@@ -28,9 +28,9 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("0CC-000QC7", paired)
         self.assertNotRegex(paired, r"0CC-000QC7[+]|[0-9a-f]{64}")
 
-        # Only the selectable mods with observed behavior belong in the Decoder.
         note = ROOT / "changelog/2026-12-12/paired-radio-observations.toml"
         data = tomllib.loads(note.read_text(encoding="utf-8"))
+        self.assertEqual(data["audience"], "developer")
         self.assertIn("0CC-000QC7", data["summary"])
         self.assertCountEqual(
             data["mods"],
@@ -44,6 +44,19 @@ class DocumentationTests(unittest.TestCase):
                 "band-filters",
                 "softkey-pages",
             ],
+        )
+
+    def test_quick_tune_radio_note(self):
+        # The wattmeter check applies to Quick Tune, not every mod in the report.
+        note = ROOT / "changelog/2026-12-13/quick-tune-radio-use.toml"
+        data = tomllib.loads(note.read_text(encoding="utf-8"))
+        self.assertEqual(data["audience"], "operator")
+        self.assertEqual(data["mods"], ["quick-tune"])
+        self.assertIn("1.0.0", data["summary"])
+        self.assertIn("5 W", data["summary"])
+        self.assertIn(
+            "https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-13.md",
+            data["links"],
         )
 
     def test_markdown(self):

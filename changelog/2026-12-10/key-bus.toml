@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "When combining patches manually, include Key Bus once for Menu Favorites, Two-Page Soft Keys and Programmable MULTI."
+mods = ["key-bus"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/patches/key-bus/README.md", "https://github.com/rwjblue/ft-891-patches/pull/15"]

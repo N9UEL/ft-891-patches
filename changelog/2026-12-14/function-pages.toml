@@ -1,3 +1,5 @@
+audience = "developer"
 section = "Added"
-summary = "Test an optional MODS page after the last enabled F-LIST page in the simulator. Key Bus 1.1 lets the grid handle MULTI turns, repeats and final releases. Only the tests register tools."
-mods = []
+summary = "Test an optional MODS page after the last enabled F-LIST page in the simulator. Key Bus 1.1 handles MULTI turns, repeats and releases. Profiles registers PROFL."
+mods = ["key-bus"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/112", "https://github.com/rwjblue/ft-891-patches/pull/118"]

@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Fixed"
+summary = "Two-Page Soft Keys now defaults to WDH, DNR and MON on page 2. Switching pages closes the DSP bar and is disabled during transmit."
+mods = ["softkey-pages"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md", "https://github.com/rwjblue/ft-891-patches/issues/48"]

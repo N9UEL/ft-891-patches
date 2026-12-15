@@ -99,18 +99,38 @@ patches/
 
 ## Changelog
 
-This project ships directly from `main`. No releases or `[Unreleased]` section. For each meaningful change add **one file only** under [changelog/](changelog/), for example `changelog/2026-12-12/softkey-page-indicator.toml`:
+The [dated TOML notes](changelog/) are the source of truth. Don’t edit
+[CHANGELOG.md](CHANGELOG.md) or [CHANGELOG.development.md](CHANGELOG.development.md)
+by hand. Both are public. The project ships from `main` without versioned releases.
+
+Keep **one note per feature, audience and day**. Check both repos first.
+If you add a feature and fix it later that day, update the original `Added`
+note with the final behavior and keep the relevant links. Use today’s date and
+a stable lowercase slug, e.g. `changelog/2026-12-12/softkey-pages.toml`:
 
 ```toml
-section = "Changed"
-summary = "The screen now shows which soft-key page is active."
+audience = "operator"
+section = "Added"
+summary = "Check P1 or P2 on receive to see the active soft-key page."
 mods = ["softkey-pages"]
 ```
 
-- Use today’s calendar date and a descriptive lowercase slug with hyphens. No counter or PR number. Choose `Added`, `Changed` or `Fixed`. Describe the outcome on one line. Optional PR links go in a separate `links = ["https://…"]` array. If a same-day follow-up replaces the same note, edit just that file and keep both links.
-- Always specify `mods`: one or more exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/web/catalog.js), `["*"]` alone for all operators, or `[]` for the human log only (including tooling, non-catalog work and automatic `build-version` / `panel-relay` components). The decoder never guesses from new summaries.
-- Give each operator outcome one home across both repos: patches owns patch behavior; the study owns distinct website, eligibility and safety changes. A matching bundle announcement, test report or incidental mention uses `mods = []`. Split independent outcomes; list multiple IDs only for a real interaction. Keep separate improvements even on the same day.
-- Run `mise run changelog` offline to validate and print the full log as Markdown: newest day first, then Added / Changed / Fixed, historical entries followed by notes in filename order. Don’t commit the output. `mise run check` also validates notes.
-- **Cutover:** [CHANGELOG.md](CHANGELOG.md) stays as history. Already-open PRs can keep their Markdown bullets, even on a day with fragments. Don’t copy a bullet into a fragment too. New work uses only fragments.
+- **operator**: what to choose, install, change or check. Include upgrade steps
+  and simulator-only limits where relevant. Set `mods` to exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/web/catalog.js),
+  `["*"]` for everyone, or `[]` for operator advice outside the Version Decoder.
+- **developer**: meaningful findings, tooling or testing milestones, not routine
+  housekeeping. `mods` is optional. Even with mod IDs, these notes never enter
+  the decoder. Use a separate slug (e.g. `softkey-pages-tests.toml`) if a change
+  has a distinct outcome for each audience.
+- Choose `Added`, `Changed` or `Fixed`. Write a one-line summary. Put optional
+  HTTPS references in `links = ["https://…"]`. Patches owns radio behavior;
+  the study owns the website, simulator and flasher. Don’t repeat a change
+  just because the site bundled it.
+
+`mise run changelog` validates both audiences and prints operator notes.
+Use `--developer` for development notes, `--all` for both, or `--write` to
+regenerate both Markdown files locally. The [nightly workflow](.github/workflows/changelog.yml)
+pushes only those two files to `main` when they change. It uses the built-in
+Actions token and never force-pushes.
 
 Use the directory name beside `patch.toml` or a pinned community ID from [the recommended files](data/891flash.toml) without the `ft891_` prefix. The [study](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/build-version-spec.md#changelog-inputs) checks the final list against the shipping catalog. For the first operator-facing change, send the study maintainer the merged revision, mod ID and expected summary to verify with the matching bundle. Don’t generate an index or update a site pin for routine notes.

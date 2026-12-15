@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Dual TX Meter needs both MAIN and PANEL. Choose the primary meter in F-LIST → MTR. Select PO to see SWR below it, or SWR to see power below it."
+mods = ["dual-tx-meter"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/patches/dual-tx-meter/README.md", "https://github.com/rwjblue/ft-891-patches/issues/5"]

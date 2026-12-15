@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Build separate stock, UI, profile, Quick Tune and ATAS candidates outside the checkout, with checksums, rollback instructions and simulated mixed-board boots."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/53", "https://github.com/rwjblue/ft-891-patches/issues/50"]

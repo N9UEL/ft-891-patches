@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "The buffered PANEL relay changes forwarding in MAIN only. Simulator checks show why even a valid erase map cannot identify the active relay or predict long replies."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/83", "https://github.com/rwjblue/ft-891-firmware-study/issues/215"]

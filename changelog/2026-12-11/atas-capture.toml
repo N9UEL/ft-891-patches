@@ -1,4 +1,5 @@
+audience = "operator"
 section = "Added"
-summary = "Smart ATAS-120A tuning brakes on capture and uses short steps to reduce 40 m overshoot. With 16-15 set to ATAS, F + V/M cycles five saved SWR targets. Simulator only."
+summary = "ATAS Tune 0.2 slows near a match, waits for SWR to settle and won’t save a failed search. With Menu 16-15 set to ATAS, press F + V/M to cycle through five SWR targets. Simulator only."
 mods = ["atas-tune"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/41"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/41", "https://github.com/rwjblue/ft-891-patches/issues/47", "https://github.com/rwjblue/ft-891-patches/pull/64"]

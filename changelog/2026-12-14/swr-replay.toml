@@ -1,3 +1,4 @@
+audience = "developer"
 section = "Added"
-summary = "Preview a wide SWR trace with separate minimum and cursor readings in the PANEL CPU simulator. No radio trigger or transmission."
-mods = []
+summary = "Replay synthetic SWR traces on MAIN and PANEL in RadioSim. Turn MULTI to inspect the readings and check that an interrupted session discards the trace. There’s no radio entry point or transmission."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/110", "https://github.com/rwjblue/ft-891-patches/pull/114", "https://github.com/rwjblue/ft-891-patches/pull/115", "https://github.com/rwjblue/ft-891-patches/pull/116"]

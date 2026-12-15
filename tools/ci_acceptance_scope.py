@@ -9,7 +9,9 @@ from collections.abc import Sequence
 _ACCEPTANCE_EXEMPT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^docs/"),
     re.compile(r"^changelog/"),
-    re.compile(r"^(?:(?:CHANGELOG|README|CONTRIBUTING|AGENTS)\.md|LICENSE(?:\.md)?)$"),
+    re.compile(
+        r"^(?:(?:CHANGELOG(?:\.development)?|README|CONTRIBUTING|AGENTS)\.md|LICENSE(?:\.md)?)$"
+    ),
 )
 
 

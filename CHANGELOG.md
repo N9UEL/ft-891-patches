@@ -1,58 +1,61 @@
 # Changelog
 
-See [new notes](changelog/) or run [`mise run changelog`](CONTRIBUTING.md#changelog) for the complete log, including the history below.
+Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
-This repository tracks FT-891 firmware patches and tooling directly on `main` without versioned releases. Entries are grouped under reverse-chronological `YYYY-MM-DD` headings rather than an `Unreleased` section.
+## 2026-12-14
+
+### Changed
+
+- In the simulator, open Profiles 0.3 from MODS → PROFL instead of F + QMB. See all four slots together, turn MULTI to choose, then tap to load or hold to save. Existing version 2 profiles still work. Profiles now requires Function Pages. [#118](https://github.com/rwjblue/ft-891-patches/pull/118)
+
+## 2026-12-13
+
+### Changed
+
+- Web Flasher now allows Quick Tune 1.0.0 on a radio. Use a rated 50 Ω dummy load or matched antenna. In one FT-891 test, output stayed at or below 5 W on an external wattmeter and the radio returned to receive. <https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-13.md>
 
 ## 2026-12-12
 
 ### Added
 
-- Add [`panel-relay`](patches/panel-relay/README.md), an experimental buffered forwarding loop in MAIN. [CPU tests](patches/panel-relay/identification.md) show why even a valid map can't identify the running relay or predict long replies ([#83](https://github.com/rwjblue/ft-891-patches/issues/83), [Study #215](https://github.com/rwjblue/ft-891-firmware-study/issues/215)).
+- Check P1 or P2 on receive, or hold F to preview the other page. To assign a Menu item, highlight it, tap A, B or C, check the page and key on the prompt, then tap the same key again. Shift favorites stay separate. [#71](https://github.com/rwjblue/ft-891-patches/issues/71) [#69](https://github.com/rwjblue/ft-891-patches/issues/69) [#80](https://github.com/rwjblue/ft-891-patches/pull/80)
 
 ### Changed
 
-[December 12 changes](changelog/2026-12-12/)
+- With Menu Favorites 0.5 or later, recall KEYER TYPE, SSB BFO or power (16-01 to 16-06) on receive and turn MULTI. Check the label: you’re editing the named setting, not necessarily the active one. BFO is global. KEYER TYPE is simulator-tested only. [#92](https://github.com/rwjblue/ft-891-patches/issues/92) [#72](https://github.com/rwjblue/ft-891-patches/issues/72) [#82](https://github.com/rwjblue/ft-891-patches/pull/82) [#96](https://github.com/rwjblue/ft-891-patches/pull/96) [#91](https://github.com/rwjblue/ft-891-patches/issues/91) [#93](https://github.com/rwjblue/ft-891-patches/pull/93)
 
 ### Fixed
 
-[December 12 fixes](changelog/2026-12-12/)
+- Programmable MULTI 0.2 shows the setting and its value on separate lines. On 0.1, power could change without showing the new value. The display fix has only been checked in the simulator. [#70](https://github.com/rwjblue/ft-891-patches/issues/70) [#78](https://github.com/rwjblue/ft-891-patches/pull/78)
+- The bench kit requires full MAIN readback and blocks PANEL writes, including stock rollback. Keep both halves of stages 2C and 2D offline. Don’t install just the MAIN half. [ft-891-firmware-study#190](https://github.com/rwjblue/ft-891-firmware-study/issues/190) [ft-891-firmware-study#215](https://github.com/rwjblue/ft-891-firmware-study/issues/215)
 
 ## 2026-12-11
 
 ### Added
 
-- Add a dual-MCU acceptance test harness (`tools/acceptance.py`, `mise/tasks/test-acceptance`, offline tests in `tests/test_acceptance_harness.py`) built on `ft-891-firmware-study`'s `RadioSim` with per-stack cold-boot snapshot/restore isolation, parallel multi-process suite execution (`-j`/`--jobs`, defaulting to `auto`), direct `.ZIP`/`.SFL` decoding and SHA-256 verification against `data/stock-2022-12.toml`, high-level operator actions (`tap`, `hold`, `chord`, `long_hold`, `turn_multi`, `turn_vfo`, `ptt`, `set_meters`, `cat`, `power_cycle`, `wait_until`), and LCD/wire/FRAM/RAM/CAT assertions (`assert_softkeys`, `assert_sub_line`, `assert_toast`, `assert_in_menu`, `assert_dual_tx_meter`, `assert_lcd_changed`, `assert_lcd_diff_against_stock`). Require acceptance suites for all patches (`patches/*/test_acceptance.py`) and test the 13-mod Recommended Pack integration suite (`tests/acceptance/test_recommended_pack.py`).
+- ATAS Tune 0.2 slows near a match, waits for SWR to settle and won’t save a failed search. With Menu 16-15 set to ATAS, press F + V/M to cycle through five SWR targets. Simulator only. [#41](https://github.com/rwjblue/ft-891-patches/issues/41) [#47](https://github.com/rwjblue/ft-891-patches/issues/47) [#64](https://github.com/rwjblue/ft-891-patches/pull/64)
+- Per-Band Filters recalls filter and Clarifier settings per band and VFO. Check XIT before transmitting. Don’t combine it with IF-SHIFT / WIDTH Preserve. Restore stock MAIN before Service Alignment. [#6](https://github.com/rwjblue/ft-891-patches/issues/6)
+- DATA-U and DATA-L default to 3000 Hz instead of 500 Hz, including after a filter reset. NAR stays at 300 Hz. Simulator only. [#36](https://github.com/rwjblue/ft-891-patches/issues/36)
+- On receive, press F + QMB and turn MULTI to choose a profile. Hold to save or tap to load. Recall leaves memory channels and the SPLIT transmit VFO alone. Recreate empty v1 or damaged slots from known-good settings. Simulator only. [#27](https://github.com/rwjblue/ft-891-patches/issues/27) [#46](https://github.com/rwjblue/ft-891-patches/issues/46) [#51](https://github.com/rwjblue/ft-891-patches/issues/51)
+- Hold F and tap A/B for up to 10 seconds of CW with live SWR. Dual TX Meter also shows power. Tap CLAR to cancel. Another source can keep TX active, so Quick Tune requests the lower of 5 W and your setting until RX. Before 1.0.0, use the simulator only. [#37](https://github.com/rwjblue/ft-891-patches/issues/37) [#43](https://github.com/rwjblue/ft-891-patches/issues/43)
+- Read the build code in Menu 18-01 MAIN or on the power-on Version Info screen. For a read-only CAT check, send VS; to the radio. The code identifies a selection, not the exact firmware files.
 
 ### Changed
 
-- Keep image-backed and stackable patch builds outside Git/jj, including with `--overwrite`. Export RAM, FRAM and slot claims in patch JSON. Check upstream ROM hook collisions, scratch symbols and experimental arena bounds offline.
-- Switch `tools/simrun.py` and `.github/workflows/check.yml` (`H8SX Build & Sim`) to build and run `ft-891-firmware-study`'s clean-room MIT `h8sx_elf_run` simulator automatically, removing `mise.sim.toml`, `mise/build-sim.sh`, and GPL `mise/sim-single-register.patch` (sharing the `h8-binutils` CI cache across jobs and making the repo 100% MIT-licensed).
+- On the receive screen, tap F for F-LIST, hold briefly to preview Shift shortcuts or hold for two seconds to open Menu. Release F during the preview to cancel. A shortcut no longer triggers a second action on release. [#21](https://github.com/rwjblue/ft-891-patches/pull/21) [#22](https://github.com/rwjblue/ft-891-patches/pull/22) [#48](https://github.com/rwjblue/ft-891-patches/issues/48)
 
 ### Fixed
 
-- Keep `quick-tune` capped at 5 W through aborts and overlapping TX until RX teardown finishes. Restore the RX working VFO after band checks and put the SWR badge in the correct PANEL field (#43).
-- Release `idle-multi` focus when WIDTH is off or unsupported. Preserve menu and function indices across stock calls, defer to stock during TX and avoid a duplicate MULTI click (#45).
-- Fix `profiles` recall overwriting memory channels or targeting the SPLIT TX VFO. Refresh DSP settings, restore DATA-FM, bound runtime levels and consume the MULTI release (#46). Check RX at save and recall, commit a CRC-protected v2 slot last, and reject legacy or damaged profiles before applying settings (#51).
-- Block `menu-favorites` from latching MOX, TXW or manual ATAS drive, ignore Shift chords during TX and keep MULTI focused on the recalled function or DSP bar (#44).
-- Fix `patches/softkey-pages` (`entry.s`, `softkey_pages.h`, `test_sim.s`) Page 2 slot B default function ID from `12` (`MTR`) to `15` (`DNR`), matching the documented `WDH`/`DNR`/`MON` defaults (caught by the new real-firmware acceptance suite).
-- Fix `patches/idle-multi` menu-dial toast label offset (`menu_labels + 15` instead of `+ 6`) so live menu toasts display the 20-char item title rather than the group prefix.
+- Programmable MULTI shows the Menu item name and no longer gets stuck on WIDTH when it’s off or unavailable. During transmit, the knob keeps its stock function. <https://github.com/rwjblue/ft-891-patches/blob/main/patches/idle-multi/README.md> [#45](https://github.com/rwjblue/ft-891-patches/issues/45)
+- Menu Favorites no longer leaves MOX, TXW or manual ATAS drive active. Shift shortcuts are ignored during transmit. <https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/README.md> [#44](https://github.com/rwjblue/ft-891-patches/issues/44)
+- Two-Page Soft Keys now defaults to WDH, DNR and MON on page 2. Switching pages closes the DSP bar and is disabled during transmit. <https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md> [#48](https://github.com/rwjblue/ft-891-patches/issues/48)
 
 ## 2026-12-10
 
 ### Added
 
-- Add `patches/dual-tx-meter`: simultaneous dual TX meters on the operating screen for MAIN `01-10` + PANEL `01-01` (MAIN `0x41100` 148 B + `0x022f94` hook, PANEL `0x10000` 200 B + `0x0024c6` hook, 0 B RAM, 0 B FRAM), carrying 2 bytes in unused `0x20` payload offsets `168..169` (`0xff253c`–`0xff253d` → `0xff2a03`–`0xff2a04`) with smart auto-pairing (`PO`↔`SWR`, `ALC`→`PO`, `COMP`→`ALC`, `ID`→`PO`) and Page 4 framed rendering that stacks cleanly with `voltmeter` and all `key-bus` patches (addresses [#5](https://github.com/rwjblue/ft-891-patches/issues/5)).
-- Add `patches/softkey-pages`: two-page `[A]`/`[B]`/`[C]` soft-key toggle on `[F]` + `[CLAR]` for MAIN `01-10` (`requires = ["key-bus"]`, `conflicts = ["modekeys"]`, `0x40f00`, 476 B cave, 10 B RAM at `0xFF900c`–`0xFF9015`, 8 B FRAM at `0x5807`–`0x580e`), leaving plain `[CLAR]` untouched for RIT/XIT ([#18](https://github.com/rwjblue/ft-891-patches/pull/18), addresses [#1](https://github.com/rwjblue/ft-891-patches/issues/1)).
-- Add `patches/idle-multi`: two-dial idle and shifted (`[F]` + turn) MULTI knob patch for MAIN `01-10` (`requires = ["key-bus"]`, `0x40900`, 1476 B cave, 6 B RAM at `0xFF9006`–`0xFF900b`, 3 B FRAM at `0x5804`–`0x5806`) supporting both adjustable `F-LIST` functions and editable numbered Menu items (e.g., `16-01 HF SSB PWR`) with live operating-screen toasts and on-radio binding via long-hold `MULTI` (Dial 1) and `[F]` + push `MULTI` (Dial 2) ([#16](https://github.com/rwjblue/ft-891-patches/pull/16), addresses [#3](https://github.com/rwjblue/ft-891-patches/issues/3)).
-- Add `patches/key-bus`: shared 32-key dispatch bus for MAIN `01-10` (0 B RAM, 0 B FRAM, 432 B cave at `0x40280`, 640 B reserved erased pointer tables at `0x40000`–`0x4027f` for `press`, `short_release`, `long_hold`, `multi_press`, and `[F]`-chord) so composable feature patches stack cleanly without touching stock key-dispatch ROM, and migrate `patches/menu-favorites` onto `key-bus` slots `2`/`3`/`5` (`0x40500`, 804 B) ([#15](https://github.com/rwjblue/ft-891-patches/pull/15)).
-- Pointer-table (`[[target.*.ptr]]`), reserved erased slot-table (`[[allocations.main_slots]]` / `[[allocations.panel_slots]]`), and patch dependency (`id` / `requires` / `conflicts`) support across `tools/patchbuild.py`, `tools/check_allocations.py`, `tools/verify_patches.py`, and `tools/new_patch.py` so composable patches can attach to shared erased vector buses without touching stock key-dispatch ROM ([#14](https://github.com/rwjblue/ft-891-patches/pull/14), [#17](https://github.com/rwjblue/ft-891-patches/pull/17)).
-- Cached `H8SX Build & Sim (ubuntu-latest)` GitHub Actions CI job running H8SX linking, static disassembly audits, the simulator gate, and every `patches/*/test_sim.s` suite on every push and pull request ([#12](https://github.com/rwjblue/ft-891-patches/pull/12)).
-- Patch completeness verifier & H8SX static disassembly auditor (`tools/verify_patches.py`, `mise -E h8 run verify-patches`, `mise -E h8 -E sim run verify-all`) checking required companion files, catalog sync, cave branch-range bounds, declared call targets, hook encodings, and known simulator hazard opcodes, plus `mise run new-patch` (`tools/new_patch.py`) scaffolder for free cave/RAM/FRAM allocations ([#11](https://github.com/rwjblue/ft-891-patches/pull/11)).
-- Add `patches/menu-favorites`: 3 on-radio customizable shortcuts (`[F]` + `[A]`/`[B]`/`[C]`) for MAIN `01-10` supporting both numbered menu items (`01-01`–`18-03`) and F-LIST functions (`0`–`42`), persisted in 4 B of external FRAM (`0x5800`–`0x5803`) and 6 B of MAIN RAM (`0xFF9000`–`0xFF9005`), with host C unit tests, H8SX CPU simulator tests, and hardware bench card, leaving `[CLAR]` and `[F]` + `[CLAR]` untouched for RIT/XIT and future soft-key paging ([#8](https://github.com/rwjblue/ft-891-patches/pull/8), [#10](https://github.com/rwjblue/ft-891-patches/pull/10), addresses [#2](https://github.com/rwjblue/ft-891-patches/issues/2), [#4](https://github.com/rwjblue/ft-891-patches/issues/4)).
-- Self-contained `patch.toml` → `891flash` JSON compiler (`mise run build-patch`), upstream flash-cave/RAM/FRAM collision checker (`tools/check_allocations.py`), host C unit test runner (`mise run test-c`), and H8SX CPU simulator harness (`mise -E h8 -E sim run test-sim`) ([#7](https://github.com/rwjblue/ft-891-patches/pull/7)).
-- Initial repository scaffold, offline CI (`mise run check`), public-file guard, and patch-idea issue template.
-
-### Fixed
-
-- Require explicit `size` on `[[target.*.place]]` entries during allocation overlap checks (instead of silently falling back to 1 byte) and detect cross-patch flash hook/edit overlaps ([#9](https://github.com/rwjblue/ft-891-patches/pull/9)).
+- Dual TX Meter needs both MAIN and PANEL. Choose the primary meter in F-LIST → MTR. Select PO to see SWR below it, or SWR to see power below it. <https://github.com/rwjblue/ft-891-patches/blob/main/patches/dual-tx-meter/README.md> [#5](https://github.com/rwjblue/ft-891-patches/issues/5)
+- Programmable MULTI gives the idle knob and F + MULTI separate assignments. Highlight a setting in F-LIST or Menu. Hold MULTI to assign the idle knob or hold F and push MULTI to assign the shifted knob. <https://github.com/rwjblue/ft-891-patches/blob/main/patches/idle-multi/README.md> [#16](https://github.com/rwjblue/ft-891-patches/pull/16) [#3](https://github.com/rwjblue/ft-891-patches/issues/3)
+- When combining patches manually, include Key Bus once for Menu Favorites, Two-Page Soft Keys and Programmable MULTI. <https://github.com/rwjblue/ft-891-patches/blob/main/patches/key-bus/README.md> [#15](https://github.com/rwjblue/ft-891-patches/pull/15)
+- Menu Favorites gives you three shortcuts. Highlight a Menu item and hold A, B or C to save it. Hold F and tap that key to recall it. You can also assign F-LIST functions. <https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/README.md> [#8](https://github.com/rwjblue/ft-891-patches/pull/8) [#10](https://github.com/rwjblue/ft-891-patches/pull/10) [#2](https://github.com/rwjblue/ft-891-patches/issues/2) [#4](https://github.com/rwjblue/ft-891-patches/issues/4)
+- With Two-Page Soft Keys, hold F and tap CLAR on receive to switch between two sets of A, B and C keys. CLAR alone still controls RIT/XIT. Choose this mod or Per-Mode Soft Keys, not both. <https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md> [#18](https://github.com/rwjblue/ft-891-patches/pull/18) [#1](https://github.com/rwjblue/ft-891-patches/issues/1)

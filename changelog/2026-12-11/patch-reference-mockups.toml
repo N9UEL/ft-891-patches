@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Audit and refresh all patch READMEs (`key-bus`, `menu-favorites`, `softkey-pages`, `idle-multi`, `dual-tx-meter`, `band-filters`), `patches/README.md`, and root `README.md` to be standalone and operator-first (removing `#X` issue references from patch docs), add pixel-accurate 160×48 LCD mockups for all visual patches (`docs/mockups/{key-bus,menu-favorites,softkey-pages,idle-multi}.png`), and upgrade `docs/mockups/dual-tx-meter.png` to the same crisp 2×-subgrid renderer."
-mods = []

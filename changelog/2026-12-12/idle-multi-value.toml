@@ -1,4 +1,5 @@
+audience = "operator"
 section = "Fixed"
-summary = "Idle MULTI 0.2 shows the Menu name and value on separate lines. In RadioSim, 0.1 could save a power change without showing the value on stock PANEL. Hardware retest pending."
+summary = "Programmable MULTI 0.2 shows the setting and its value on separate lines. On 0.1, power could change without showing the new value. The display fix has only been checked in the simulator."
 mods = ["idle-multi"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/70"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/70", "https://github.com/rwjblue/ft-891-patches/pull/78"]

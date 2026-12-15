@@ -1,4 +1,0 @@
-section = "Fixed"
-summary = "Key Bus suppresses the final release when a plugin handles a short release. Shift no longer activates on secondary screens."
-mods = ["key-bus"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/48"]

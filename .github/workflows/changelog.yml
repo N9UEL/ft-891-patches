@@ -1,0 +1,40 @@
+name: Refresh changelogs
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: refresh-changelogs
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      MISE_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          version: 2026.12.2
+          install_args: python
+      - run: mise run changelog --write
+      - name: Push updated changelogs to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- CHANGELOG.md CHANGELOG.development.md
+          if git diff --cached --quiet -- CHANGELOG.md CHANGELOG.development.md; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh the operator and development changelogs' -- CHANGELOG.md CHANGELOG.development.md
+          gh auth setup-git
+          git push origin HEAD:refs/heads/main

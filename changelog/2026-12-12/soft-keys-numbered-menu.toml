@@ -1,4 +1,5 @@
+audience = "operator"
 section = "Added"
-summary = "2-Page Soft Keys 0.3 lets you assign numbered Menu items to all six plain keys. Confirm the page and key before saving. Shift favorites stay separate. Tested in simulation at the time. Persistence of all six assignments remains unverified on a radio."
+summary = "Check P1 or P2 on receive, or hold F to preview the other page. To assign a Menu item, highlight it, tap A, B or C, check the page and key on the prompt, then tap the same key again. Shift favorites stay separate."
 mods = ["softkey-pages"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/71"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/71", "https://github.com/rwjblue/ft-891-patches/issues/69", "https://github.com/rwjblue/ft-891-patches/pull/80"]

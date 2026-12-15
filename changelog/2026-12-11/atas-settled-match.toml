@@ -1,4 +1,0 @@
-section = "Added"
-summary = "ATAS Tune 0.2 checks settled SWR even after a reverse retry or final nudge. It rejects low-power readings and won’t save a failed 40-step search. Simulator only."
-mods = ["atas-tune"]
-links = ["https://github.com/rwjblue/ft-891-patches/issues/47", "https://github.com/rwjblue/ft-891-patches/pull/64"]
