@@ -54,7 +54,8 @@ in the client manifest, not as overlapping physical RAM allocations. The
 - [Mode & Sideband Select](mode-select/README.md) lets either dial choose a
   mode, band or global SSB sideband. Press MULTI or wait to accept.
 - [Favorites](menu-favorites/README.md) recalls three Menu or F-LIST items
-  with **F + A/B/C**. Read or replace a shortcut over CAT with `FK` v1.
+  with **F + A/B/C**. Use `FK` v1 over CAT for Shift favorites and,
+  without pages or per-mode keys, the plain A/B/C functions.
   Edit KEYER TYPE, global SSB BFO and all six HF and 50 MHz
   power settings (`16-01`–`16-06`) directly on RX.
   Turn MULTI to adjust and save. [Soft-key pages](softkey-pages/README.md) uses
@@ -132,7 +133,7 @@ conflict is declared, not that every combination has been tested.
 | [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | `0.2.0` | Known issue | MAIN: 1628 | 7 | 3 | key-bus | — |
 | [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | `1.1.0` | Simulator tested | MAIN: 1140 | 1 | 0 | — | — |
 | [`lifecycle-bus`](lifecycle-bus/patch.toml) · [test](lifecycle-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 158 | 2 | 0 | — | — |
-| [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.2.0` | Simulator tested | MAIN: 3285 | 10 | 4 | key-bus, display-bus | — |
+| [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.3.0` | Simulator tested | MAIN: 3559 | 10 | 4 | key-bus, display-bus | — |
 | [`mode-select`](mode-select/patch.toml) · [test](mode-select/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 626 | 1 | 0 | key-bus | — |
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 258 | 0 | 0 | — | — |
 | [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.3.1` | Simulator tested | MAIN: 1540 | 7 | 848 | function-pages | — |

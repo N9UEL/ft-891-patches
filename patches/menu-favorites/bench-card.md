@@ -2,6 +2,19 @@
 
 Use this checklist when testing `patches/menu-favorites` on a physical FT-891 running stock MAIN `01-10` (decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`).
 
+## 1.3 · Plain A/B/C — future receive-only qualification, not performed
+
+- [ ] Use the CAT precautions below. Record A/B/C and F+A/B/C separately.
+  On one global set, check `FAV,007`, `KEYS,007`, then `END`. On a separate
+  build with pages or per-mode keys, expect `END` immediately after `FAV`
+  and `RESOURCE` on `FK01R,KEYS,B;`. Do not write to a missing bank.
+- [ ] On the global layout only, follow the [plain B exchange](README.md#changing-a-plain-key-over-cat).
+  Verify TNR without pressing it, no tuning or TX, unchanged A/C and Shift
+  labels, and the same read and label after a cold restart. Check C separately
+  with a receive-only function; verify the last F-LIST page is unchanged.
+- [ ] Replace B by holding it on WIDTH in F-LIST. Verify `FUNC:10` after
+  exit. Restore the original assignments and verify again after restart.
+
 ## 1.2 · FK v1 — future receive-only qualification, not performed
 
 - [ ] Record build, CAT rate and original assignments and power settings. Use

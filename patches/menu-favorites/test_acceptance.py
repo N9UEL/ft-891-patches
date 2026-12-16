@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from tools.acceptance import (
+    MAIN_SOFT_KEY_ASSIGNMENTS,
     OP_OFF_TOAST_CENTER,
     EmbeddedMainStack,
     RadioTestCase,
@@ -19,6 +20,7 @@ from tools.acceptance import (
 FIXTURES = Path(__file__).parents[2] / "tests/fixtures/fk-v1"
 VECTORS = json.loads((FIXTURES / "vectors.json").read_text())
 STOCK = tomllib.loads((FIXTURES / "actions.toml").read_text())["stock"]
+FRAM_KEYS = 0x16E
 FRAM_FAV_BASE = 0x5800
 POWER_TITLES = (
     "HF SSB PWR",
@@ -556,8 +558,9 @@ class FavoritesCATTests(RadioTestCase):
         cursor = self.ram(0xFF8CD6, 2)
         original = self.sim.fram_bytes()
         writes = self.sim.status().fram_write_count
-        for i, reply in enumerate(exchange["resources"]):
-            self.assert_cat(f"FK01C,{i:02};", reply)
+        self.assert_cat("FK01C,00;", exchange["resources"][0])
+        self.assert_cat("FK01C,01;", "FK01C,01,KEYS,007,02;")
+        self.assert_cat("FK01C,02;", "FK01C,02,END;")
         for slot in "ABC":
             self.assert_cat(f"FK01A,FAV,{slot},000;", f"FK01A,FAV,{slot},000,END;")
         self.assert_cat(*exchange["probe"])
@@ -592,6 +595,78 @@ class FavoritesCATTests(RadioTestCase):
         self.assert_toast("HF PWR", board="panel")
         self.assert_wdt_healthy()
 
+    def test_fk_keys_live_labels_unchanged_write_panel_rebind_and_restart(self):
+        self.assert_cat(*VECTORS["exchange"]["change"])
+        image = bytearray(self.sim.fram_bytes())
+        writes = self.sim.status().fram_write_count
+        for letter, code in zip("ABC", (9, 13, 8), strict=True):
+            self.assert_cat(
+                f"FK01A,KEYS,{letter},000;", f"FK01A,KEYS,{letter},000,END;"
+            )
+            self.assert_cat(
+                f"FK01R,KEYS,{letter};", f"FK01V,KEYS,{letter},FUNC:{code:02};"
+            )
+        self.assert_cat("FK01Q,KEYS,B,FUNC:00;", "FK01Q,KEYS,B,FUNC:00,Y;")
+        self.assert_cat("FK01W,KEYS,B,FUNC:13;", "FK01V,KEYS,B,FUNC:13;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.assert_softkeys("SFT", "SCP", "NB", board="panel")
+        for letter, code in (("B", 0), ("A", 10), ("C", 3)):
+            reply = f"FK01V,KEYS,{letter},FUNC:{code:02};"
+            for _ in range(2):
+                self.assert_cat(f"FK01W,KEYS,{letter},FUNC:{code:02};", reply)
+                self.assert_cat(f"FK01R,KEYS,{letter};", reply)
+            image[FRAM_KEYS + "ABC".index(letter)] = code
+            writes += 2  # one stock word, never a second save for the same ID
+            self.assertEqual(self.sim.status().fram_write_count, writes)
+            self.assertEqual(self.sim.fram_bytes(), image)
+            self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, image[FRAM_KEYS : FRAM_KEYS + 4])
+        self.assert_softkeys("WDH", "TNR", "MON", board="panel")
+        self.assert_cat(*VECTORS["exchange"]["verify"])
+        with self.hold("F"):
+            self.assert_softkeys(
+                "KEY", "HFP", "BFO", inverted=(True,) * 3, board="panel"
+            )
+        self.power_cycle()
+        self.assert_softkeys("WDH", "TNR", "MON", board="panel")
+        self.assert_cat("FK01R,KEYS,B;", "FK01V,KEYS,B,FUNC:00;")
+        self.tap("F")
+        self.tap("F")  # second F-LIST grid
+        self.turn_multi(6)  # MOX is assignable on a plain button, not F+B
+        self.assert_in_flist()
+        self.assert_cat("FK01W,KEYS,B,FUNC:10;", "FK01E,BUSY;")
+        self.long_hold("B")
+        self.assert_cat("FK01R,KEYS,B;", "FK01V,KEYS,B,FUNC:18;")
+        self.assert_cat("FK01W,KEYS,C,FUNC:08;", "FK01V,KEYS,C,FUNC:08;")
+        self.assert_fram(FRAM_KEYS, bytes((10, 18, 8, 1)))  # C shares the page byte
+        self.power_cycle()
+        self.assert_softkeys("WDH", "MOX", "NB", board="panel")
+        self.assert_cat("FK01R,KEYS,B;", "FK01V,KEYS,B,FUNC:18;")
+        self.assert_cat(*VECTORS["exchange"]["verify"])
+        self.assert_wdt_healthy()
+
+    def test_fk_keys_all_stock_ids_without_invocation(self):
+        # MAIN saves the ID before testing whether it runs in this mode.
+        # Plain buttons have matching releases, unlike FAV.
+        active = self.ram(0xFF241C)
+        image = bytearray(self.sim.fram_bytes())
+        for code in STOCK["functions"].values():
+            value = f"FUNC:{code:02}"
+            reply = f"FK01V,KEYS,A,{value};"
+            self.assert_cat(
+                f"FK01Q,KEYS,A,{value};", f"FK01Q,KEYS,A,{value},Y;", wait_ms=30
+            )
+            self.assert_cat(f"FK01W,KEYS,A,{value};", reply, wait_ms=30)
+            self.assert_cat("FK01R,KEYS,A;", reply, wait_ms=30)
+            image[FRAM_KEYS] = code
+            self.assertEqual(self.sim.fram_bytes(), image)
+            self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, bytes((code, 13, 8)))
+            self.assert_ram(0xFF241C, active)
+            self.assert_ram(0xFF23FC, b"\0")
+            self.assertFalse(self.dsp().tx_active)
+        self.assert_on_operating_screen()
+        self.assert_wdt_healthy()
+
     def test_fk_corrupt_record_uses_panel_defaults_without_repair(self):
         image = bytearray(self.sim.fram_bytes())
         record = b"F\x9f\xca\x03"  # one invalid slot invalidates the whole panel record
@@ -620,7 +695,7 @@ class FavoritesCATTests(RadioTestCase):
         self.chord("F", "B", pre_ms=150)
         self.assert_cat("FK01R,FAV,B;", "FK01V,FAV,B,FUNC:10;")
         for bank, *_, request, reply in VECTORS["bindings"]:
-            if bank == "favorites":
+            if bank in {"favorites", "plain"}:
                 self.assert_cat(request, reply)
             else:
                 self.assert_cat(request, "FK01E,RESOURCE;")
@@ -668,11 +743,18 @@ class FavoritesCATTests(RadioTestCase):
             ("FK0;", "VERSION"),
             ("FK0XW,FAV,A,FUNC:10;", "VERSION"),
             ("FK01C,0;", "FORMAT"),
-            ("FK01C,02;", "CURSOR"),
+            ("FK01C,03;", "CURSOR"),
             ("FK01A,FAV,B,001;", "CURSOR"),
             ("FK01A,FAV,B,100;", "CURSOR"),
             ("FK01A,FAV,P1B,999;", "SLOT"),
-            ("FK01A,KEYS,P1B,999;", "RESOURCE"),
+            ("FK01A,KEYS,P1B,999;", "SLOT"),
+            ("FK01A,KEYS,B,001;", "CURSOR"),
+            ("FK01R,KEYS,D;", "SLOT"),
+            ("FK01R,KEYS,CWA;", "SLOT"),
+            ("FK01R,KEYS1,A;", "RESOURCE"),
+            ("FK01W,KEYS,A,FUNC:18,;", "FORMAT"),
+            ("FK01W,KEYS,A,FUNC:1;", "FORMAT"),
+            ("FK01W,KEYS,A,MENU:123;", "FORMAT"),
             ("FK01R,FAV,;", "FORMAT"),
             ("FK01R,FAV,A,;", "FORMAT"),
             ("FK01W,FAV,A,MENU:1603,;", "FORMAT"),
@@ -702,7 +784,18 @@ class FavoritesCATTests(RadioTestCase):
         ):
             self.assert_cat(f"FK01Q,FAV,B,{action};", f"FK01Q,FAV,B,{action},N;")
             self.assert_cat(f"FK01W,FAV,B,{action};", "FK01E,VALUE;")
+        for action in (
+            "MENU:1603",
+            "PAGE:MODS",
+            "TOOL:QTUNE",
+            "TOOL:SWEEP",
+            "FUNC:43",
+            "FUNC:99",
+        ):
+            self.assert_cat(f"FK01Q,KEYS,B,{action};", f"FK01Q,KEYS,B,{action},N;")
+            self.assert_cat(f"FK01W,KEYS,B,{action};", "FK01E,VALUE;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, bytes((9, 13, 8)))
         self.assert_ram(0xFF9000, bytes(6))
         self.assert_cat(*VECTORS["exchange"]["before"])
         self.assertFalse(self.dsp().tx_active)
@@ -716,6 +809,10 @@ class FavoritesCATTests(RadioTestCase):
                 "R,FAV,B",
                 "W,FAV,B,MENU:1603",
                 "W,KEYS,D,FUNC:18",
+                "W,KEYS,A,FUNC:18",
+                "Q,KEYS,C,FUNC:10",
+                "A,KEYS,C,000",
+                "R,KEYS,A",
             ):
                 self.assert_cat(f"FK01{body};", "FK01E,BUSY;")
             self.assert_cat("FK02W,INVALID;", "FK01E,VERSION;")
@@ -772,6 +869,54 @@ class FavoritesCATTests(RadioTestCase):
         self.assert_wdt_healthy()
 
 
+class OwnedLayout:
+    def assert_no_global_keys(self):
+        image = self.sim.fram_bytes()
+        live = self.ram(MAIN_SOFT_KEY_ASSIGNMENTS, 4)
+        writes = self.sim.status().fram_write_count
+        for i, reply in enumerate(VECTORS["exchange"]["resources"]):
+            self.assert_cat(f"FK01C,{i:02};", reply)
+        self.assert_cat("FK01C,02;", "FK01E,CURSOR;")
+        for body in (
+            "A,KEYS,A,000",
+            "Q,KEYS,B,FUNC:00",
+            "R,KEYS,C",
+            "W,KEYS,A,FUNC:10",
+            "W,KEYS,P1A,MENU:1603",
+            "R,PAGES,P1A",
+            "R,MODEKEYS,CWA",
+        ):
+            self.assert_cat(f"FK01{body};", "FK01E,RESOURCE;")
+        self.assert_cat("FK01W,KEYS,B,FUNC:0;", "FK01E,FORMAT;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, live)
+        self.assert_cat(*VECTORS["exchange"]["change"])
+        self.assert_cat(*VECTORS["exchange"]["verify"])
+        self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, live)
+
+
+class PagedCATTests(OwnedLayout, RadioTestCase):
+    patches = (*FavoritesCATTests.patches, "softkey-pages")
+
+    def test_fk_keys_absent_on_both_pages(self):
+        self.assert_no_global_keys()
+        self.chord("F", "CLAR")
+        self.assert_softkeys("WDH", "DNR", "MON", board="panel")
+        self.assert_no_global_keys()
+
+
+class ModeKeysCATTests(OwnedLayout, RadioTestCase):
+    patches = FavoritesCATTests.patches
+    upstream_patches = ("ft891_modekeys",)
+
+    def test_fk_keys_absent_with_community_modekeys(self):
+        self.assert_no_global_keys()
+        self.cat("MD03;")
+        self.assert_cat("MD0;", "MD03;")
+        self.assert_no_global_keys()
+
+
 class FavoritesCATBusTests(RadioTestCase):
     patches = (
         *FavoritesCATTests.patches,
@@ -782,10 +927,14 @@ class FavoritesCATBusTests(RadioTestCase):
     )
 
     def test_fk_rejects_write_during_quick_tune(self):
+        self.assert_cat("FK01C,01;", "FK01C,01,KEYS,007,02;")
+        self.assert_cat("FK01Q,KEYS,B,TOOL:QTUNE;", "FK01Q,KEYS,B,TOOL:QTUNE,N;")
+        self.assert_cat("FK01W,KEYS,B,TOOL:QTUNE;", "FK01E,VALUE;")
         self.cat("FA014200000;MD02;")
         self.assert_cat(*VECTORS["exchange"]["before"])
         self.start_quick_tune()
         self.assert_cat(VECTORS["exchange"]["change"][0], "FK01E,BUSY;")
+        self.assert_cat("FK01W,KEYS,B,FUNC:00;", "FK01E,BUSY;")
         self.assert_ram(0xFF9034, b"\x03")  # FK did not cancel the bus owner.
         self.tap("F")
         self.assert_ram(0xFF9034, b"\0")

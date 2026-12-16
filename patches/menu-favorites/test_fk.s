@@ -26,6 +26,14 @@ busy_during_load: .space 1
 drop_write: .space 1
 io_port2: .space 1
 
+keys_saves: .space 1
+	.align 4
+	.global key_bus_f_clar, soft_key_assignments, mode_task_call, mode_task
+key_bus_f_clar: .space 4
+mode_task_call: .space 4
+soft_key_assignments: .space 4
+keys_fram: .space 4
+
 	.section .rodata
 fk_pairs:
 	.asciz "FK01C,00;", "FK01C,00,FAV,007,01;"
@@ -51,6 +59,44 @@ fk_pairs:
 	.asciz "FK02W,INVALID;", "FK01E,VERSION;"
 	.asciz "FKW,FAV,A,FUNC:10;", "FK01E,VERSION;"
 	.asciz "FK00C,00;", "FK01E,VERSION;"
+	.byte 0
+fk_owned:
+	.asciz "FK01C,01;", "FK01C,01,END;"
+	.asciz "FK01C,02;", "FK01E,CURSOR;"
+	.asciz "FK01W,KEYS,B,FUNC:00;", "FK01E,RESOURCE;"
+	.byte 0
+fk_plain:
+	.asciz "FK01C,00;", "FK01C,00,FAV,007,01;"
+	.asciz "FK01C,01;", "FK01C,01,KEYS,007,02;"
+	.asciz "FK01C,02;", "FK01C,02,END;"
+	.asciz "FK01C,03;", "FK01E,CURSOR;"
+	.asciz "FK01A,KEYS,A,000;", "FK01A,KEYS,A,000,END;"
+	.asciz "FK01A,KEYS,C,001;", "FK01E,CURSOR;"
+	.asciz "FK01Q,KEYS,B,FUNC:00;", "FK01Q,KEYS,B,FUNC:00,Y;"
+	.asciz "FK01R,KEYS,B;", "FK01V,KEYS,B,FUNC:13;"
+	.asciz "FK01W,KEYS,B,FUNC:00;", "FK01V,KEYS,B,FUNC:00;"
+	.asciz "FK01W,KEYS,B,FUNC:00;", "FK01V,KEYS,B,FUNC:00;"
+	.asciz "FK01W,KEYS,A,FUNC:18;", "FK01V,KEYS,A,FUNC:18;"
+	.asciz "FK01W,KEYS,C,FUNC:42;", "FK01V,KEYS,C,FUNC:42;"
+	.asciz "FK01W,KEYS,C,FUNC:43;", "FK01E,VALUE;"
+	.asciz "FK01W,KEYS,A,MENU:1603;", "FK01E,VALUE;"
+	.asciz "FK01W,KEYS,P1A,FUNC:10;", "FK01E,SLOT;"
+	.asciz "FK01R,K,A;", "FK01E,RESOURCE;"
+	.asciz "FK01R,FAVX,A;", "FK01E,RESOURCE;"
+	.asciz "FK01W,KEYS,A,FUNC:10X;", "FK01E,FORMAT;"
+	.asciz "FK01Q,KEYS,B,TOOL:QTUNE;", "FK01Q,KEYS,B,TOOL:QTUNE,N;"
+	.asciz "FK01R,FAV,B;", "FK01V,FAV,B,MENU:1603;"
+	.byte 0
+fk_plain_invalid:
+	.asciz "FK01R,KEYS,A;", "FK01E,SAVE;"
+	.asciz "FK01W,KEYS,A,FUNC:10;", "FK01E,SAVE;"
+	.byte 0
+fk_plain_busy:
+	.asciz "FK01W,KEYS,C,FUNC:10;", "FK01E,BUSY;"
+	.byte 0
+fk_plain_failed:
+	.asciz "FK01W,KEYS,C,FUNC:10;", "FK01E,SAVE;"
+	.asciz "FK01R,KEYS,C;", "FK01V,KEYS,C,FUNC:42;"
 	.byte 0
 fk_busy:
 	.asciz "FK01W,FAV,A,FUNC:00;", "FK01E,BUSY;"
@@ -81,7 +127,41 @@ tx_call:
 	bset #0, @bad_operation:24
 	rts
 
+.Lkeys_read:
+	mov.w @keys_fram:24, r0
+	cmp.w #0x16e, r1
+	beq .Lkeys_copy
+	cmp.w #0x170, r1
+	bne .Lstub_bad_fram:16
+	mov.w @keys_fram+2:24, r0
+.Lkeys_copy:
+	mov.w r0, @er3
+	bra .Lread_clobber:16
+
+	.global fram_save_setting_16e, fram_save_setting_170
+fram_save_setting_16e:
+	mov.l #soft_key_assignments, er1
+	mov.l #keys_fram, er2
+	bra .Lkeys_save
+fram_save_setting_170:
+	mov.l #soft_key_assignments+2, er1
+	mov.l #keys_fram+2, er2
+.Lkeys_save:
+	mov.b @keys_saves:24, r0l
+	inc.b r0l
+	mov.b r0l, @keys_saves:24
+	btst #0, @drop_write:24
+	bne .Lread_clobber:16
+	mov.w @er1, r0
+	mov.w r0, @er2
+	bra .Lread_clobber:16
+
+mode_task:
+	rts
+
 test_fk:
+	mov.l #mode_task, er0
+	mov.l er0, @mode_task_call:24
 	mov.b #0xff, r0l
 	mov.b r0l, @io_port2:24
 	mov.b #18, r6l                 ; return failing case number
@@ -134,20 +214,75 @@ test_fk:
 	bclr #1, @pending_owner:24
 	bclr #7, @io_port2:24
 	mov.l #fk_busy, er4
-	bsr .Lcases
+	bsr .Lcases:16
 	bne .Lfk_bad
 	bset #7, @io_port2:24
 	bset #0, @drop_write:24
 	mov.l #fk_failed, er4
-	bsr .Lcases
+	bsr .Lcases:16
 	bne .Lfk_bad
 	bclr #0, @drop_write:24
 	mov.b @bad_operation:24, r0l
 	bne .Lfk_bad
-	sub.b r0l, r0l
-	rts
+	bra .Ltest_keys
 .Lfk_bad:
 	mov.b r6l, r0l
+	rts
+
+.Ltest_keys:
+	; Pages alone, then modekeys alone, then the global layout.
+	mov.l #fk_owned, er4
+	bsr .Lcases:16
+	bne .Lfk_bad
+	mov.l #0xffffffff, er0
+	mov.l er0, @key_bus_f_clar:24
+	mov.l er0, @mode_task_call:24
+	mov.l #fk_owned, er4
+	bsr .Lcases:16
+	bne .Lfk_bad
+	mov.l #mode_task, er0
+	mov.l er0, @mode_task_call:24
+	mov.l #0x090d0803, er0
+	mov.l er0, @soft_key_assignments:24
+	mov.l er0, @keys_fram:24
+	mov.l #fk_plain, er4
+	bsr .Lcases:16
+	bne .Lfk_bad
+	bset #0, @busy_during_load:24
+	mov.l #fk_plain_busy, er4
+	bsr .Lcases:16
+	bne .Lfk_bad:16
+	bclr #0, @busy_during_load:24
+	bclr #0, @tx_rx_seq_state:24
+	; Stale neighbor: no save. Dropped write: no phantom live binding.
+	bclr #0, @keys_fram+3:24
+	mov.l #fk_plain_failed, er4
+	bsr .Lcases:16
+	bne .Lfk_bad:16
+	bset #0, @keys_fram+3:24
+	bset #0, @drop_write:24
+	mov.l #fk_plain_failed, er4
+	bsr .Lcases:16
+	bne .Lfk_bad:16
+	bclr #0, @drop_write:24
+	mov.b @keys_saves:24, r0l
+	cmp.b #4, r0l
+	bne .Lfk_bad:16
+	mov.l @keys_fram:24, er0
+	cmp.l #0x12002a03, er0
+	bne .Lfk_bad:16
+	mov.l @soft_key_assignments:24, er1
+	cmp.l er1, er0
+	bne .Lfk_bad:16
+	mov.b #0xff, r0l
+	mov.b r0l, @soft_key_assignments:24
+	mov.l #fk_plain_invalid, er4
+	bsr .Lcases:16
+	bne .Lfk_bad:16
+	mov.b @soft_key_assignments:24, r0l
+	cmp.b #0xff, r0l
+	bne .Lfk_bad:16
+	sub.b r0l, r0l
 	rts
 
 .Lcases:

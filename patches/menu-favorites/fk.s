@@ -1,11 +1,11 @@
 ; MAIN 01-10, FK v1. Stock owns framing, case folding, queue and transmission.
 ; Parse the counted parameters, never a sentinel in the 60-byte staging slot.
-; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot or pending
-; destination error. R2L = cursor or proposed entry (ff means ineligible).
+; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot (0..2 FAV, 80..82 KEYS)
+; or pending destination error. R2L = cursor or proposed entry (ff means ineligible).
 	.h8300sx
 	.text
 	.align 2
-	.global _fav_fk
+	.global _fav_fk, fk_idle
 _fav_fk:
 	stm.l er4-er6, @-er7
 	mov.b @cat_cmd_param_len:24, r0l
@@ -46,17 +46,27 @@ _fav_fk:
 	bcs .Lformat:16
 	mov.b #0xfe, r4h              ; RESOURCE before SLOT, both after BUSY
 	cmp.b #3, r3h
-	bne .Loperation
+	blo .Loperation
+	sub.b r3l, r3l
 	mov.l @cat_cmd_buffer+6:24, er0
-	cmp.l #0x4641562c, er0         ; FAV,
+	cmp.l #0x4641562c, er0         ; FAV, including the delimiter
+	beq .Lletter
+	cmp.b #4, r3h
 	bne .Loperation
+	cmp.l #0x4b455953, er0         ; KEYS
+	bne .Loperation
+	jsr @fk_keys_available:24
+	bne .Loperation
+	mov.b #0x80, r3l
+.Lletter:
 	mov.b #0xff, r4h
 	cmp.b #1, r1l
 	bne .Loperation
-	mov.b @cat_cmd_buffer+10:24, r0l
+	mov.b @(-1:16, er6), r0l
 	add.b #-'A', r0l
 	cmp.b #2, r0l
 	bhi .Loperation
+	or.b r3l, r0l
 	mov.b r0l, r4h
 .Loperation:
 	cmp.b #'R', r4l
@@ -102,9 +112,11 @@ _fav_fk:
 	mov.b r0l, r3h
 	bsr .Lpair:16
 	bcs .Lformat:16
+	btst #7, r4h                  ; no numbered Menu on stock letters
+	bne .Lcomplete:16
 	dec.b r3h
 	cmp.b #18, r3h
-	bhs .Lcomplete
+	bhs .Lcomplete:16
 	dec.b r0l
 	mov.l #.Lcounts, er1
 	sub.b r3l, r3l
@@ -127,9 +139,16 @@ _fav_fk:
 	bne .Lformat:16
 	bsr .Lpair:16
 	bcs .Lformat:16
+	btst #7, r4h
+	beq .Lfav_func
+	cmp.b #42, r0l                ; F-LIST saves before checking mode validity
+	bhi .Lcomplete
+	bra .Leligible
+.Lfav_func:
 	jsr @fav_function_allowed:24
 	bcc .Lcomplete
 	add.b #0xc0, r0l
+.Leligible:
 	mov.b r0l, r2l
 	bra .Lcomplete
 .Ldynamic:
@@ -150,7 +169,7 @@ _fav_fk:
 .Lcomplete:
 	cmp.l er5, er6
 	bne .Lformat:16
-	bsr .Lidle:16
+	bsr fk_idle:16
 	beq .Lbusy:16
 	mov.l er5, er1                ; append to the validated request
 	cmp.b #'C', r4l
@@ -158,6 +177,13 @@ _fav_fk:
 	mov.l #.Lresource_row, er0
 	cmp.b #0, r2l
 	beq .Lappend:16
+	jsr @fk_keys_available:24
+	bne .Lfav_only
+	mov.l #.Lkeys_row, er0
+	cmp.b #1, r2l
+	beq .Lappend:16
+	dec.b r2l                     ; KEYS adds one row before END
+.Lfav_only:
 	cmp.b #1, r2l
 	bne .Lcursor:16
 	bra .Lend
@@ -186,17 +212,29 @@ _fav_fk:
 	mov.b r4h, r1l
 	mov.b #0xff, r1h              ; read only
 	cmp.b #'R', r4l
-	beq .Lload
+	beq .Lowner
 	cmp.b #0xff, r2l
 	beq .Ldenied:16
 	mov.b r2l, r1h
+.Lowner:
+	btst #7, r1l
+	beq .Lload
+	and.b #0x7f, r1l
+	jsr @fk_keys_binding:24
+	cmp.b #0xfe, r0l
+	beq .Lbusy:16
+	cmp.b #42, r0l
+	bhi .Lsave_error:16
+	add.b #0xc0, r0l              ; use FAV's function tag only for formatting
+	mov.l #cat_cmd_buffer+12, er1
+	bra .Lreport_key
 .Lload:
 	jsr @fav_read_slot:24
 	cmp.b #0xff, r1h
 	beq .Lreport
 	cmp.b r1h, r0l
 	beq .Lreport                  ; including an unpersisted default
-	bsr .Lidle:16                 ; recheck after any SPI load
+	bsr fk_idle:16                ; recheck after any SPI load
 	beq .Lbusy:16
 	mov.w r1, @-er7
 	jsr @save_slot:24
@@ -218,11 +256,12 @@ _fav_fk:
 	bne .Luncertain:16
 .Lreport:
 	; R and W share one formatter, starting from the effective slot byte.
-	mov.b #'V', r1h
-	mov.b r1h, @cat_cmd_buffer+4:24
-	mov.b #',', r1h
-	mov.b r1h, @cat_cmd_buffer+11:24
-	mov.l #cat_cmd_buffer+12, er1
+	mov.l #cat_cmd_buffer+11, er1
+.Lreport_key:
+	mov.b #'V', r0h
+	mov.b r0h, @cat_cmd_buffer+4:24
+	mov.b #',', r0h
+	mov.b r0h, @er1+
 	mov.b r0l, r2l
 	cmp.b #0x9e, r2l
 	bhi .Lfunction
@@ -257,6 +296,7 @@ _fav_fk:
 .Luncertain:
 	sub.w r0, r0                  ; next access must load, not trust this cache
 	mov.w r0, @fav_ram_magic:24
+.Lsave_error:
 	mov.l #.Lsave_msg, er0
 	bra .Lerror
 .Lversion:
@@ -374,7 +414,7 @@ _fav_fk:
 ; Same RX and modal-screen policy as the live editor. Also reject its own
 ; focus, stock adjustments, competing keys and pending requests before TX.
 ; Preserve R1..R6; Z set means busy.
-.Lidle:
+fk_idle:
 	jsr @live_rx:24
 	beq .Lnot_idle:16
 	jsr @live_active:24
@@ -438,6 +478,7 @@ _fav_fk:
 .Lmenu_name:    .asciz "MENU:"
 .Lfunc_name:    .asciz "FUNC:"
 .Lresource_row: .asciz ",FAV,007,01;"
+.Lkeys_row:     .asciz ",KEYS,007,02;"
 .Llist_end:     .asciz ",END;"
 .Lyes:          .asciz ",Y;"
 .Lno:           .asciz ",N;"

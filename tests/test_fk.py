@@ -64,7 +64,7 @@ class FKTests(unittest.TestCase):
             [tuple(example[key]) for key in ("probe", "before", "change", "verify")],
         )
         for bank, *_, request, reply in vectors["bindings"]:
-            if bank == "favorites":
+            if bank in {"favorites", "plain"}:
                 self.assertIn((request, reply), pairs)
         for kind in ("write", "request"):
             self.assertIn((vectors["limits"][kind], "FK01E,RESOURCE;"), pairs)

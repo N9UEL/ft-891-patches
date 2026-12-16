@@ -145,13 +145,15 @@ multi_knob_finish:
 softkey_focus_timer_tick:
 	rts
 
-; --- FRAM stubs: verify r1 == 0x5800, r2 == 4, copy 4 bytes, clobber er0..er3 ---
+; --- FRAM stubs: verify the stock pair or 4-byte FAV record; clobber er0..er3 ---
 	.global fram_read_block
 fram_read_block:
 	btst #0, @busy_during_load:24
 	beq .Lread
 	bset #0, @tx_rx_seq_state:24
 .Lread:
+	cmp.w #2, r2
+	beq .Lkeys_read:16
 	cmp.w	#0x5800, r1
 	bne	.Lstub_bad_fram:16
 	cmp.w	#4, r2
@@ -171,6 +173,7 @@ fram_read_block:
 	add.l	#1, er3
 	mov.b	@er1+, r0l
 	mov.b	r0l, @er3
+.Lread_clobber:
 	mov.l	#0xdead0001, er0
 	mov.l	#0xdead0002, er1
 	mov.l	#0xdead0003, er2
