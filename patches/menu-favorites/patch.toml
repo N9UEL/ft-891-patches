@@ -1,6 +1,6 @@
 name = "FT-891 Customizable Menu & F-LIST Favorites ([F]+[A]/[B]/[C])"
-version = "1.1.0"
-note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, edit 04-01 KEYER TYPE, global 11-07 SSB BFO, or any of the six HF and 50 MHz power settings (16-01 through 16-06) in a live overlay. Turning MULTI saves each change to that specific setting."
+version = "1.2.0"
+note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, edit 04-01 KEYER TYPE, global 11-07 SSB BFO, or any of the six HF and 50 MHz power settings (16-01 through 16-06) in a live overlay. Turning MULTI saves each change to that specific setting. CAT FK v1 reads and replaces these shortcuts on idle RX without invoking them."
 requires = ["key-bus", "display-bus"]
 
 [testing]
@@ -30,7 +30,7 @@ release = "01-10"
 address = 0x40600
 sources = ["entry.s", "menu_abbr_table.s"]
 over = "erased"
-size = 1404
+size = 1400
 
 [[target.main.place]]
 address = 0x43ffc
@@ -43,6 +43,18 @@ address = 0x44000
 sources = ["live.s"]
 over = "erased"
 size = 620
+
+[[target.main.place]]
+address = 0x45800
+sources = ["fk.s"]
+over = "erased"
+size = 1261
+
+# cat_handler_table[36], replacing only the stock FK rejection.
+[[target.main.ptr]]
+address = 0x019444
+symbol = "_fav_fk"
+over = "stock"
 
 # key-bus modal_key[2], after profiles and quick-tune
 [[target.main.ptr]]
@@ -153,6 +165,17 @@ symbol = "_fav_f_preview"
 over = "erased"
 
 [target.main.symbols]
+cat_cmd_buffer = 0xff81c8
+cat_cmd_param_len = 0xff8204
+cat_send_reply = 0x01936a
+key_dispatch_state = 0xff2408
+debounced_key_matrix = 0xff2410
+wait_tuner_flags = 0xff2027
+atas_active_and_tx_flags = 0xff2054
+scan_status_flags = 0xff2026
+panel_test_mode_flags = 0xff2033
+tx_abi = 0x42500
+tx_call = 0x42504
 live_focus = 0xff9060
 live_ticks = 0xff9062
 live_box = 0xff2510
@@ -170,8 +193,11 @@ multi_knob_prev_raw = 0xff2421
 tx_rx_seq_state = 0xff23fc
 mox_flags = 0xff2018
 cw_spot_flags = 0xff2019
+cw_mem_play_rec_flags = 0xff202e
+dvs_status_flags = 0xff2040
 cat_control_flags = 0xff2034
 io_phdr = 0xfffba4
+io_port2 = 0xffff41
 tuner_active_flags = 0xff202b
 vfo_temp_and_tx_flags = 0xff201a
 fram_read_block = 0x00379c

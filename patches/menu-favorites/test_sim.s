@@ -148,6 +148,10 @@ softkey_focus_timer_tick:
 ; --- FRAM stubs: verify r1 == 0x5800, r2 == 4, copy 4 bytes, clobber er0..er3 ---
 	.global fram_read_block
 fram_read_block:
+	btst #0, @busy_during_load:24
+	beq .Lread
+	bset #0, @tx_rx_seq_state:24
+.Lread:
 	cmp.w	#0x5800, r1
 	bne	.Lstub_bad_fram:16
 	cmp.w	#4, r2
@@ -182,6 +186,8 @@ fram_write_block:
 	mov.b	@fram_write_calls:24, r0l
 	inc.b	r0l
 	mov.b	r0l, @fram_write_calls:24
+	btst #0, @drop_write:24
+	bne .Ldrop
 	mov.l	#sim_fram, er1
 	mov.b	@er3+, r0l
 	mov.b	r0l, @er1
@@ -194,6 +200,7 @@ fram_write_block:
 	add.l	#1, er1
 	mov.b	@er3+, r0l
 	mov.b	r0l, @er1
+.Ldrop:
 	mov.l	#0xbeef0001, er0
 	mov.l	#0xbeef0002, er1
 	mov.l	#0xbeef0003, er2
@@ -320,6 +327,11 @@ reset_state:
 
 	.global _main
 _main:
+	jsr @test_fk
+	mov.b r0l, r0l
+	beq .Lpanel
+	rts
+.Lpanel:
 	mov.l	#0xffffffff, er0
 	mov.l	er0, @sim_fram:24
 	sub.w	r0, r0
@@ -773,3 +785,5 @@ _main:
 .Lfail_17:
 	mov.b	#17, r0l
 	rts
+
+	.include "patches/menu-favorites/test_fk.s"

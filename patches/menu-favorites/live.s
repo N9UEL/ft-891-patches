@@ -9,6 +9,7 @@
 	.global _fav_live_tick
 	.global _fav_live_key
 	.global _fav_live_frame
+	.global live_rx, live_active
 
 ; Optional caller ABI (FPW1): r0l = validated menu index, clobbers er0-er3.
 ; Call only for a recognized RX gesture. Caller owns key suppression/beep.

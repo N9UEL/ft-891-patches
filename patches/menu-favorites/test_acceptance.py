@@ -2,8 +2,23 @@
 
 from __future__ import annotations
 
-from tools.acceptance import OP_OFF_TOAST_CENTER, EmbeddedMainStack, RadioTestCase
+import hashlib
+import json
+import tomllib
+import unittest
+from pathlib import Path
 
+from tools.acceptance import (
+    OP_OFF_TOAST_CENTER,
+    EmbeddedMainStack,
+    RadioTestCase,
+    _apply_region_checked,
+    patch_regions,
+)
+
+FIXTURES = Path(__file__).parents[2] / "tests/fixtures/fk-v1"
+VECTORS = json.loads((FIXTURES / "vectors.json").read_text())
+STOCK = tomllib.loads((FIXTURES / "actions.toml").read_text())["stock"]
 FRAM_FAV_BASE = 0x5800
 POWER_TITLES = (
     "HF SSB PWR",
@@ -529,3 +544,296 @@ class MenuFavoritesAcceptanceTests(LiveFavorites, RadioTestCase):
                     self.assertFalse(self.ram(0xFF2023)[0] & 8)
                 self.ptt(False)
                 self.assert_on_operating_screen()
+
+
+class FavoritesCATTests(RadioTestCase):
+    patches = ("key-bus", "display-bus", "menu-favorites")
+
+    def test_fk_example_no_invocation_unchanged_write_and_restart(self):
+        exchange = VECTORS["exchange"]
+        self.assert_cat("AI;", "AI0;")
+        settings = self.ram(0xFF8DCC, 6)
+        cursor = self.ram(0xFF8CD6, 2)
+        original = self.sim.fram_bytes()
+        writes = self.sim.status().fram_write_count
+        for i, reply in enumerate(exchange["resources"]):
+            self.assert_cat(f"FK01C,{i:02};", reply)
+        for slot in "ABC":
+            self.assert_cat(f"FK01A,FAV,{slot},000;", f"FK01A,FAV,{slot},000,END;")
+        self.assert_cat(*exchange["probe"])
+        self.assert_cat(*exchange["before"])
+        self.assert_cat("FK01W,FAV,B,MENU:1601;", exchange["before"][1])
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), original)
+        self.assert_cat(*exchange["change"])
+        self.assert_cat(*exchange["verify"])
+        self.assert_cat(*exchange["change"])
+        self.assertEqual(self.sim.status().fram_write_count, writes + 4)
+        record = b"F\x0c\x86\x62"
+        self.assertEqual(
+            self.sim.fram_bytes(),
+            original[:FRAM_FAV_BASE] + record + original[FRAM_FAV_BASE + 4 :],
+        )
+        self.assert_ram(0xFF9002, record)
+        self.assert_ram(0xFF8DCC, settings)
+        self.assert_ram(0xFF8CD6, cursor)
+        self.assert_ram(0xFF9060, bytes(4))
+        self.assert_on_operating_screen()
+        self.assertFalse(self.dsp().tx_active)
+        with self.hold("F"):
+            self.assert_softkeys(
+                "KEY", "HFP", "BFO", inverted=(True, True, True), board="panel"
+            )
+        self.power_cycle()
+        self.assert_cat(*exchange["verify"])
+        self.assert_ram(0xFF8DCC, settings)
+        self.assert_fram(FRAM_FAV_BASE, record)
+        self.chord("F", "B")
+        self.assert_toast("HF PWR", board="panel")
+        self.assert_wdt_healthy()
+
+    def test_fk_corrupt_record_uses_panel_defaults_without_repair(self):
+        image = bytearray(self.sim.fram_bytes())
+        record = b"F\x9f\xca\x03"  # one invalid slot invalidates the whole panel record
+        image[FRAM_FAV_BASE : FRAM_FAV_BASE + 4] = record
+        self.sim.load_fram(bytes(image))
+        self.power_cycle()
+        writes = self.sim.status().fram_write_count
+        self.assert_cat(*VECTORS["exchange"]["before"])
+        self.assert_cat("FK01W,FAV,B,MENU:1601;", "FK01V,FAV,B,MENU:1601;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assert_fram(FRAM_FAV_BASE, record)
+        with self.hold("F"):
+            self.assert_softkeys("KEY", "PWR", "BFO", inverted=(True, True, True))
+
+    def test_fk_panel_rebinds_visible_without_restart(self):
+        self.assert_cat(*VECTORS["exchange"]["change"])
+        self.long_hold("F", hold_ms=2250)
+        self.turn_multi(3)
+        self.assert_in_menu("02-01", editing=False)
+        self.long_hold("B")
+        self.tap("F")
+        self.assert_cat("FK01R,FAV,B;", "FK01V,FAV,B,MENU:0201;")
+        self.tap("F")
+        self.assert_cat("FK01W,FAV,B,FUNC:00;", "FK01E,BUSY;")
+        self.turn_multi(10)
+        self.chord("F", "B", pre_ms=150)
+        self.assert_cat("FK01R,FAV,B;", "FK01V,FAV,B,FUNC:10;")
+        for bank, *_, request, reply in VECTORS["bindings"]:
+            if bank == "favorites":
+                self.assert_cat(request, reply)
+            else:
+                self.assert_cat(request, "FK01E,RESOURCE;")
+        self.assert_fram(FRAM_FAV_BASE, b"F\xca\x86\xe4")
+        with self.hold("F"):
+            self.assert_softkey(0, "WDH", inverted=True, board="panel")
+        self.assertFalse(self.dsp().tx_active)
+
+    def test_fk_transport_and_stock_gates(self):
+        for request, reply in VECTORS["transport"]:
+            self.assert_cat(request, reply)
+        self.assert_cat("FK01C,00;ID;", "FK01C,00,FAV,007,01;ID0650;")
+        self.assert_cat("FK02W,FAV,B,MENU:1603;ID;", "FK01E,VERSION;ID0650;")
+        for direction, request, code in VECTORS["reject"]:
+            if (
+                direction == "request"
+                and request.isupper()
+                and request.endswith(";")
+                and request.count(";") == 1
+            ):
+                self.assert_cat(request, f"FK01E,{code};")
+        # A long gap expires the partial frame in stock RX. A split within
+        # the inter-byte timeout goes through as one write, never two.
+        for gap, reply in ((50, "?;"), (5, VECTORS["exchange"]["change"][1])):
+            self.sim.cat_write("FK01W,FAV,B,ME")
+            self.advance(gap)
+            self.assertEqual(self.sim.cat_read(), b"")
+            self.assert_fram(FRAM_FAV_BASE, b"\xff" * 4)
+            self.assert_cat("NU:1603;", reply)
+        self.cat("ST1;")
+        self.cat("TS1;")
+        self.assert_cat("TS;", "TS1;")
+        self.assert_cat("FK02W,INVALID;", "?;")
+        self.cat("TS0;")
+        self.cat("AI1;")
+        self.assert_cat("AI;", "AI1;")
+        self.assert_cat(*VECTORS["exchange"]["verify"])
+        self.assert_cat("AI;", "AI1;")  # the client, not FK, enforces AI0
+        self.assert_wdt_healthy()
+
+    def test_fk_errors_do_not_mutate_or_persist_defaults(self):
+        writes = self.sim.status().fram_write_count
+        for request, code in (
+            ("FK;", "VERSION"),
+            ("FK0;", "VERSION"),
+            ("FK0XW,FAV,A,FUNC:10;", "VERSION"),
+            ("FK01C,0;", "FORMAT"),
+            ("FK01C,02;", "CURSOR"),
+            ("FK01A,FAV,B,001;", "CURSOR"),
+            ("FK01A,FAV,B,100;", "CURSOR"),
+            ("FK01A,FAV,P1B,999;", "SLOT"),
+            ("FK01A,KEYS,P1B,999;", "RESOURCE"),
+            ("FK01R,FAV,;", "FORMAT"),
+            ("FK01R,FAV,A,;", "FORMAT"),
+            ("FK01W,FAV,A,MENU:1603,;", "FORMAT"),
+            ("FK01W,FAV,B,FUNC:5;", "FORMAT"),
+            ("FK01W,KEYS,D,MENU:1X01;", "FORMAT"),
+            ("FK01Q,FAV,D,TOOL:1;", "FORMAT"),
+            ("FK01Q,FAV,D,TOOL:A_A;", "FORMAT"),
+            ("FK01R,FAV,AAAAAAA;", "FORMAT"),
+            ("FK01R,ABCDEFGHI,A;", "FORMAT"),
+            ("FK01W,FAV,B,ITEM:1603;", "FORMAT"),
+            ("FK01W,FAV,D,FUNC:18;", "SLOT"),
+            (VECTORS["limits"]["write"], "RESOURCE"),
+            (VECTORS["limits"]["request"], "RESOURCE"),
+            (VECTORS["blocked"]["request"], "RESOURCE"),
+        ):
+            self.assert_cat(request, f"FK01E,{code};")
+        for action in (
+            "MENU:0001",
+            "MENU:0100",
+            "MENU:1624",
+            "MENU:1901",
+            "FUNC:43",
+            "FUNC:99",
+            "PAGE:MODS",
+            "TOOL:ABCDEFGHIJKLMNOPQR",
+            *(f"FUNC:{i:02}" for i in STOCK["fav_excluded"]),
+        ):
+            self.assert_cat(f"FK01Q,FAV,B,{action};", f"FK01Q,FAV,B,{action},N;")
+            self.assert_cat(f"FK01W,FAV,B,{action};", "FK01E,VALUE;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assert_ram(0xFF9000, bytes(6))
+        self.assert_cat(*VECTORS["exchange"]["before"])
+        self.assertFalse(self.dsp().tx_active)
+
+    def test_fk_busy_all_operations_and_precedence(self):
+        def busy():
+            for body in (
+                "C,00",
+                "Q,FAV,B,FUNC:10",
+                "A,FAV,B,000",
+                "R,FAV,B",
+                "W,FAV,B,MENU:1603",
+                "W,KEYS,D,FUNC:18",
+            ):
+                self.assert_cat(f"FK01{body};", "FK01E,BUSY;")
+            self.assert_cat("FK02W,INVALID;", "FK01E,VERSION;")
+            self.assert_cat("FK01W,KEYS,D,MENU:;", "FK01E,FORMAT;")
+
+        with self.hold("F"):
+            busy()
+        self.long_hold("F", hold_ms=2250)
+        self.tap("MULTI")
+        self.assert_in_menu(editing=True)
+        busy()
+        self.tap("MULTI")
+        self.tap("F")
+        self.chord("F", "B")
+        self.assert_toast("HF SSB PWR", board="panel")
+        busy()
+        self.tap("MULTI")
+        self.cat("FA014200000;")
+        self.ptt(True)
+        self.assertTrue(self.ram(0xFF2011)[0] & 0x80)
+        busy()
+        self.ptt(False)
+        self.cat("MD03;CS1;")
+        self.assert_cat("CS;", "CS1;")
+        self.assert_ram(0xFF23FC, b"\0")  # Spot is active without TX sequencing.
+        busy()
+        self.cat("CS0;")
+        self.assert_fram(FRAM_FAV_BASE, b"\xff" * 4)
+        self.assert_cat(*VECTORS["exchange"]["before"])
+
+    def test_fk_all_assignable_wire_ids_match_panel_bytes(self):
+        menus = [
+            f"MENU:{section:02}{row:02}"
+            for section, count in enumerate(STOCK["menu_counts"], 1)
+            for row in range(1, count + 1)
+        ]
+        entries = dict(enumerate(menus))
+        entries.update(
+            {
+                0xC0 + n: f"FUNC:{n:02}"
+                for n in STOCK["functions"].values()
+                if n not in STOCK["fav_excluded"]
+            }
+        )
+        for entry, action in entries.items():
+            self.assert_cat(
+                f"FK01Q,FAV,A,{action};", f"FK01Q,FAV,A,{action},Y;", wait_ms=10
+            )
+            self.assert_cat(
+                f"FK01W,FAV,A,{action};", f"FK01V,FAV,A,{action};", wait_ms=10
+            )
+            self.assert_fram(FRAM_FAV_BASE, bytes((0x46, entry, 0x84, 0x62)))
+        self.assert_on_operating_screen()
+        self.assert_wdt_healthy()
+
+
+class FavoritesCATBusTests(RadioTestCase):
+    patches = (
+        *FavoritesCATTests.patches,
+        "lifecycle-bus",
+        "function-pages",
+        "tx-bus",
+        "quick-tune",
+    )
+
+    def test_fk_rejects_write_during_quick_tune(self):
+        self.cat("FA014200000;MD02;")
+        self.assert_cat(*VECTORS["exchange"]["before"])
+        self.start_quick_tune()
+        self.assert_cat(VECTORS["exchange"]["change"][0], "FK01E,BUSY;")
+        self.assert_ram(0xFF9034, b"\x03")  # FK did not cancel the bus owner.
+        self.tap("F")
+        self.assert_ram(0xFF9034, b"\0")
+        self.assert_cat(*VECTORS["exchange"]["before"])
+        self.assert_fram(FRAM_FAV_BASE, b"\xff" * 4)
+        self.assert_wdt_healthy()
+
+
+class FavoritesCATStackTests(EmbeddedMainStack, RadioTestCase):
+    patches = (*EmbeddedMainStack.patches, "tx-bus")
+
+    @classmethod
+    def stack_snapshot(cls, session):
+        # Scope also patches DSP, which RadioSim doesn't execute. Exercise
+        # just its pinned MAIN parser hook alongside VS and the other mods.
+        path = session.flash_patches_dir / "ft891_scope.patch.json"
+        if not path.exists():
+            raise unittest.SkipTest(
+                "needs ft891_scope from the pinned 891flash revision"
+            )
+        raw = path.read_bytes()
+        if (
+            hashlib.sha256(raw).hexdigest()
+            != "d3cf30e08302a36b897b13a05209b2b19b15077a1ac0302317909ff47fcec816"
+        ):
+            raise ValueError(
+                "unexpected scope fixture; use the data/891flash.toml revision"
+            )
+        scope = {"targets": {"main": json.loads(raw)["targets"]["main"]}}
+        regions = patch_regions(scope, {"main": session.stock_main}, "scope")["main"]
+        main, _ = session.build_stack(cls.patches, cls.upstream_patches)
+        image = bytearray(cls.fill_slots(main))
+        written = bytearray(
+            a != b for a, b in zip(image, session.stock_main, strict=True)
+        )
+        for region in regions:
+            _apply_region_checked(image, written, region, board="main", owner="scope")
+        return session.snapshot_images(bytes(image), session.stock_panel)[0]
+
+    def test_fk_coexists_with_id_ex_vs_zs(self):
+        for request, reply in VECTORS["transport"]:
+            self.assert_cat(request, reply)
+        for pair in (VECTORS["exchange"]["change"], VECTORS["exchange"]["verify"]):
+            self.assert_cat("ID;", "ID0650;")
+            self.assert_cat("EX1601;", "EX1601050;")
+            self.assert_cat("VS;", self.vs_reply, wait_ms=250)
+            self.assert_cat("ZS300;", "ZS00;")
+            self.assert_cat(*pair)
+        with self.hold("F"):
+            self.assert_softkey(1, "HFP", inverted=True, board="panel")
+        self.assert_wdt_healthy()

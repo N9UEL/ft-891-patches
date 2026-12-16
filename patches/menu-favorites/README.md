@@ -6,6 +6,9 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
+> **1.2 adds [CAT configuration](#changing-a-favorite-over-cat) in the simulator only.**
+> No hardware qualification or website bundle is implied.
+>
 > **1.1 is simulator-only.** It moves the live RX editor display to the shared
 > Display Bus without changing controls or settings. The observations below
 > do not qualify 1.1 on a radio.
@@ -63,6 +66,34 @@ If external FRAM (`0x5800`) has not been initialized yet, the defaults below liv
 - **Bind an `F-LIST` function:** Short-tap **`[F]`** to open **`F-LIST`**, highlight a supported function, and promptly press **`[F]` + `[A]` / `[B]` / `[C]`** until the confirmation beep plays (`F-LIST` closes automatically). Inside `F-LIST`, `[F]` still has the stock 1.0 s long-hold threshold. Stock long-hold `[A]`/`[B]`/`[C]` inside `F-LIST` still assigns normal soft keys as usual.
 - All three bindings persist in external SPI FRAM across power cycles.
 
+### Changing a favorite over CAT
+
+To point **F+B** at **16-03** without opening the editor, use one exclusive
+CAT connection on idle receive. Close popups, release the keys and leave TX
+Watch off. Check `AI;` returns `AI0;` first. Stop if not; FK never changes AI.
+Send one request at a time and wait for its exact reply. With the default B:
+
+| Request | Reply |
+| --- | --- |
+| `FK01C,00;` | `FK01C,00,FAV,007,01;` |
+| `FK01C,01;` | `FK01C,01,END;` |
+| `FK01Q,FAV,B,MENU:1603;` | `FK01Q,FAV,B,MENU:1603,Y;` |
+| `FK01R,FAV,B;` | `FK01V,FAV,B,MENU:1601;` |
+| **After confirmation:** `FK01W,FAV,B,MENU:1603;` | `FK01V,FAV,B,MENU:1603;` |
+| `FK01R,FAV,B;` | `FK01V,FAV,B,MENU:1603;` |
+
+Now hold F to see **HFP** over B. Power values, plain keys, F+A and F+C
+stay put. A panel assignment shows up on the next read. Skip the write if
+already set. Stop on any error, unexpected traffic or timeout. An uncertain
+write (including `FK01E,SAVE;`) is not a rollback. Reconnect, discover and
+read again instead of retrying.
+
+Only `FAV` is available. `FK01A,FAV,B,000;` returns `FK01A,FAV,B,000,END;`:
+there are no dynamic actions. Use `MENU:` with four digits or `FUNC:` with
+two (e.g. WIDTH is `FUNC:10`). `Q` returns `N` for unavailable actions,
+including functions 18, 19, 41 and 42. See the pinned [CAT protocol](https://github.com/rwjblue/ft-891-firmware-study/blob/74e7f6ae43f3d5d3b197432273822bd266babcce/docs/configuration-protocol.md)
+and [preset IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/74e7f6ae43f3d5d3b197432273822bd266babcce/docs/configuration-presets.md).
+
 ### Shift-layer label reference
 
 Favorites ignore Shift chords during TX. `MOX`, `TXW` and manual ATAS up/down need a matching key release, so binding or recalling them gives an error beep. Rebind any old slots for these functions. MULTI follows the recalled function’s toast or DSP bar (`WDH`, `SFT`, `NCH`, `CNT`).
@@ -72,7 +103,7 @@ Every one of the 159 numbered Menu items has a **globally unique 3-character mne
 ## Stacking & compatibility
 
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch).
-- **Requires:** [`key-bus`](../key-bus/README.md) and [`display-bus`](../display-bus/README.md) 0.1. Build from stock with both providers; do not overlay 1.0 or older.
+- **Requires:** [`key-bus`](../key-bus/README.md) and [`display-bus`](../display-bus/README.md) 0.1. Build from stock with both providers; do not overlay an older version.
 - **Conflicts:** None.
 - **Stacks cleanly with:** [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 
@@ -90,16 +121,51 @@ Every one of the 159 numbered Menu items has a **globally unique 3-character mne
 
 Optional MAIN interface: check `FPW1` at `0x43FFC` before calling `0x44000` with a validated numbered index in r0l from a normal RX gesture. Clobbers er0–er3. The caller handles the key event and beep.
 
+### FK dispatch and persistence
+
+[The handler](fk.s) replaces only the rejected FK pointer at `0x19444`.
+Stock normalizes case and can reject TX Watch traffic or a 55-byte request
+with `?;` before dispatch. Check version before syntax, including the 46-byte
+v1 limit. Validate the counted fields before checking idle RX, destination,
+cursor and eligibility. The longest FAV reply is a 38-byte negative probe,
+within the 56-byte limit. Reuse the 60-byte staging slot and stock reply
+routine at `0x1936A`.
+
+CW Spot, keyer playback (including gaps) and DVS recording or playback
+are busy even when the TX sequencer is idle. FK checks the same playback
+bits as [MAIN 01-10 at `0x07804`](https://github.com/rwjblue/ft-891-firmware-study/blob/74e7f6ae43f3d5d3b197432273822bd266babcce/data/map/MAIN-01-10/vfo-mode-actions.tsv).
+
+Reads share the panel cache and defaults. Only changed writes recheck idle,
+call the panel save routine and compare the full FRAM record with the live
+one using bytes 48–51 of the staging slot. Format the reply from a fresh
+slot read. A mismatch invalidates the cache and reports `SAVE`. No new
+persistent format, RAM allocation, key events or editor calls.
+
 ### Resource footprint
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
-| MAIN hooks | `0x00B940`, `0x02A940` | Encoder route and tick. Display Bus slot 0 (`0x44300`) supplies the live toast. |
-| MAIN flash cave | `0x40600`–`0x40B7B`, `0x43FFC`–`0x44273` (2036 B total) | High erased arena. |
+| MAIN hooks | `0x00B940`, `0x02A940`, `0x019444` | Encoder route, tick and FK handler pointer. Display Bus slot 0 (`0x44300`) supplies the live toast. |
+| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45CEC` (3285 B total) | FK uses 1261 B. Sharing panel helpers saves 4 B versus 1.1. |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |
+
+Checked against the [upstream ledgers](https://github.com/fventuri/891flash/tree/11da338bff1df5ffe2d9f53857d32d0bd5aa17b4/docs),
+local manifests and a stock MAIN image. The new cave starts after the
+Soft-Key Paging region ending at `0x456F8` (exclusive).
 
 ### Build & verify
 
 After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-cpu-simulator), run `mise -E h8 run verify-all menu-favorites` from the repo root. See [private builds](../../CONTRIBUTING.md#build-one-patch) and [the bench card](bench-card.md).
+
+[Offline fixtures](../../tests/fixtures/fk-v1) are exact copies of the
+[study v1 inputs](https://github.com/rwjblue/ft-891-firmware-study/tree/74e7f6ae43f3d5d3b197432273822bd266babcce/data/configuration/v1).
+The H8SX harness injects a dropped save and a late busy transition.
+With that study revision and the [pinned 891flash inputs](../../data/891flash.toml),
+run `mise -E h8 run test-acceptance menu-favorites -k test_fk` with private
+stock. RadioSim exercised all 159 Menu and 39 assignable function codes,
+write counts, panel rebinding, restart, AI, TX Watch, 54/55-byte framing,
+ID, EX, VS and the scope **MAIN** ZS parser, not scope DSP. A split write
+completed with a 5 ms simulated gap; at 50 ms the partial request expired.
+These timings are not serial-port guarantees.

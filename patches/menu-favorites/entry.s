@@ -24,6 +24,7 @@
 	.global _fav_multi_press
 	.global _fav_f_chord
 	.global _fav_f_preview
+	.global fav_read_slot, save_slot, fav_function_allowed
 
 ; ---------------------------------------------------------------------------
 ; Internal helper: key_to_slot
@@ -148,6 +149,18 @@ ensure_loaded:
 .Lel_done:
 	rts
 
+; Input: r1l = slot 0..2. Return the effective entry in r0l for both panel
+; recall and FK. Preserve r1 (including a proposed entry in r1h).
+fav_read_slot:
+	jsr	@ensure_loaded:24
+
+	mov.b	r1l, r0l
+	extu.w	r0
+	extu.l	er0
+	add.l	#fav_ram_slots, er0
+	mov.b	@er0, r0l
+	rts
+
 ; ---------------------------------------------------------------------------
 ; Internal helper: save_slot
 ;   Input: r1l = slot index (0..2), r1h = validated encoded entry byte
@@ -268,14 +281,7 @@ fav_chord_body:
 	bne	.Lret_pass:16
 
 	; --- Recall from normal operating screen ---
-	jsr	@ensure_loaded:24
-
-	mov.b	r1l, r0l
-	extu.w	r0
-	extu.l	er0
-	add.l	#fav_ram_slots, er0
-	mov.b	@er0, r0l
-
+	jsr	@fav_read_slot:24
 	cmp.b	#0xc0, r0l
 	bhs	.Lfc_recall_flist:8
 
@@ -284,17 +290,19 @@ fav_chord_body:
 
 	; A favorite has no matching hold/release. Reject MOX, TXW and both
 	; manual ATAS directions, including old bindings still in FRAM.
-	.macro reject_momentary
+	; Shared with FK Q/W. Carry set for assignable IDs, preserve r0l.
+fav_function_allowed:
 	cmp.b	#18, r0l
-	beq	.Lfc_error:16
+	beq	.Lchecked:8
 	cmp.b	#19, r0l
-	beq	.Lfc_error:16
+	beq	.Lchecked:8
 	cmp.b	#41, r0l
-	bhs	.Lfc_error:16
-	.endm
+.Lchecked:
+	rts
 .Lfc_recall_flist:
 	add.b	#0x40, r0l		; -0xc0 mod 256
-	reject_momentary
+	jsr	@fav_function_allowed:24
+	bcc	.Lfc_error:16
 	mov.w	r0, @-er7		; stock calls can clobber er4..er6
 	mov.b	r0l, @active_function_id:24
 
@@ -364,7 +372,8 @@ fav_chord_body:
 	mov.w	@er7+, r1
 	cmp.b	#0x2a, r0l
 	bhi	.Lret_pass:8
-	reject_momentary
+	jsr	@fav_function_allowed:24
+	bcc	.Lfc_error:16
 	or.b	#0xc0, r0l		; tag as F-LIST entry
 	mov.b	r0l, r1h
 	jsr	@save_slot:24

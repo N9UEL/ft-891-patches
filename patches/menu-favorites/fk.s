@@ -1,0 +1,451 @@
+; MAIN 01-10, FK v1. Stock owns framing, case folding, queue and transmission.
+; Parse the counted parameters, never a sentinel in the 60-byte staging slot.
+; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot or pending
+; destination error. R2L = cursor or proposed entry (ff means ineligible).
+	.h8300sx
+	.text
+	.align 2
+	.global _fav_fk
+_fav_fk:
+	stm.l er4-er6, @-er7
+	mov.b @cat_cmd_param_len:24, r0l
+	cmp.b #2, r0l
+	blo .Lversion:16
+	mov.w @cat_cmd_buffer+2:24, r1
+	cmp.w #0x3031, r1
+	bne .Lversion:16
+	cmp.b #43, r0l                 ; 46 including FK and ';'
+	bhi .Lformat:16
+	cmp.b #6, r0l
+	blo .Lformat:16
+	extu.w r0
+	extu.l er0
+	mov.l #cat_cmd_buffer+2, er5
+	add.l er0, er5
+	mov.l #cat_cmd_buffer+4, er6
+	mov.b @er6+, r4l
+	mov.b @er6+, r0l
+	cmp.b #',', r0l
+	bne .Lformat:16
+	cmp.b #'C', r4l
+	bne .Ldestination
+	bsr .Lpair:16
+	bcs .Lformat:16
+	mov.b r0l, r2l
+	bra .Lcomplete:16
+
+.Ldestination:
+	mov.b #8, r1h
+	bsr .Lidentifier:16
+	bcs .Lformat:16
+	bsr .Lcomma:16
+	bne .Lformat:16
+	mov.b r1l, r3h
+	mov.b #6, r1h
+	bsr .Lidentifier:16
+	bcs .Lformat:16
+	mov.b #0xfe, r4h              ; RESOURCE before SLOT, both after BUSY
+	cmp.b #3, r3h
+	bne .Loperation
+	mov.l @cat_cmd_buffer+6:24, er0
+	cmp.l #0x4641562c, er0         ; FAV,
+	bne .Loperation
+	mov.b #0xff, r4h
+	cmp.b #1, r1l
+	bne .Loperation
+	mov.b @cat_cmd_buffer+10:24, r0l
+	add.b #-'A', r0l
+	cmp.b #2, r0l
+	bhi .Loperation
+	mov.b r0l, r4h
+.Loperation:
+	cmp.b #'R', r4l
+	beq .Lcomplete:16
+	bsr .Lcomma:16
+	bne .Lformat:16
+	cmp.b #'A', r4l
+	bne .Lvalue
+	mov.b @er6+, r2l
+	add.b #-'0', r2l
+	cmp.b #9, r2l
+	bhi .Lformat:16
+	bsr .Lpair:16
+	bcs .Lformat:16
+	or.b r0l, r2l                 ; only 000 is at the empty list's end
+	bra .Lcomplete:16
+
+.Lvalue:
+	cmp.b #'W', r4l
+	beq .Lkind
+	cmp.b #'Q', r4l
+	bne .Lformat:16
+.Lkind:
+	mov.b #0xff, r2l
+	mov.l er5, er0
+	sub.l er6, er0
+	cmp.b #6, r0l
+	blo .Lformat:16
+	; Match four letters bytewise: the field can start at an odd address.
+	mov.b @er6+, r0h
+	mov.b @er6+, r0l
+	mov.b @er6+, r1h
+	mov.b @er6+, r1l
+	mov.b @er6+, r3l
+	cmp.b #':', r3l
+	bne .Lformat:16
+	cmp.w #0x4d45, r0             ; MENU
+	bne .Lfunc
+	cmp.w #0x4e55, r1
+	bne .Lformat:16
+	bsr .Lpair:16
+	bcs .Lformat:16
+	mov.b r0l, r3h
+	bsr .Lpair:16
+	bcs .Lformat:16
+	dec.b r3h
+	cmp.b #18, r3h
+	bhs .Lcomplete
+	dec.b r0l
+	mov.l #.Lcounts, er1
+	sub.b r3l, r3l
+.Lsection:
+	mov.b @er1+, r0h
+	dec.b r3h
+	bmi .Lrow
+	add.b r0h, r3l
+	bra .Lsection
+.Lrow:
+	cmp.b r0h, r0l
+	bhs .Lcomplete
+	add.b r0l, r3l
+	mov.b r3l, r2l
+	bra .Lcomplete
+.Lfunc:
+	cmp.w #0x4655, r0             ; FUNC
+	bne .Ldynamic
+	cmp.w #0x4e43, r1
+	bne .Lformat:16
+	bsr .Lpair:16
+	bcs .Lformat:16
+	jsr @fav_function_allowed:24
+	bcc .Lcomplete
+	add.b #0xc0, r0l
+	mov.b r0l, r2l
+	bra .Lcomplete
+.Ldynamic:
+	cmp.w #0x5041, r0             ; PAGE or TOOL: valid syntax, never eligible
+	bne .Ltool
+	cmp.w #0x4745, r1
+	bne .Lformat:16
+	bra .Lid
+.Ltool:
+	cmp.w #0x544f, r0
+	bne .Lformat:16
+	cmp.w #0x4f4c, r1
+	bne .Lformat:16
+.Lid:
+	mov.b #18, r1h
+	bsr .Lidentifier:16
+	bcs .Lformat:16
+.Lcomplete:
+	cmp.l er5, er6
+	bne .Lformat:16
+	bsr .Lidle:16
+	beq .Lbusy:16
+	mov.l er5, er1                ; append to the validated request
+	cmp.b #'C', r4l
+	bne .Lslot
+	mov.l #.Lresource_row, er0
+	cmp.b #0, r2l
+	beq .Lappend:16
+	cmp.b #1, r2l
+	bne .Lcursor:16
+	bra .Lend
+.Lslot:
+	cmp.b #0xfe, r4h
+	beq .Lresource:16
+	cmp.b #0xff, r4h
+	beq .Lbad_slot:16
+	cmp.b #'A', r4l
+	bne .Lbinding
+	cmp.b #0, r2l
+	bne .Lcursor:16
+.Lend:
+	mov.l #.Llist_end, er0
+	bra .Lappend:16
+.Lbinding:
+	cmp.b #'Q', r4l
+	bne .Lread_write
+	mov.l #.Lyes, er0
+	cmp.b #0xff, r2l
+	bne .Lappend:16
+	mov.l #.Lno, er0
+	bra .Lappend:16
+
+.Lread_write:
+	mov.b r4h, r1l
+	mov.b #0xff, r1h              ; read only
+	cmp.b #'R', r4l
+	beq .Lload
+	cmp.b #0xff, r2l
+	beq .Ldenied:16
+	mov.b r2l, r1h
+.Lload:
+	jsr @fav_read_slot:24
+	cmp.b #0xff, r1h
+	beq .Lreport
+	cmp.b r1h, r0l
+	beq .Lreport                  ; including an unpersisted default
+	bsr .Lidle:16                 ; recheck after any SPI load
+	beq .Lbusy:16
+	mov.w r1, @-er7
+	jsr @save_slot:24
+	; Read the entire record into unused staging bytes, not the live cache.
+	mov.w #0x5800, r1
+	mov.w #4, r2
+	mov.l #cat_cmd_buffer+48, er3
+	mov.l @fav_ram_buf:24, er0
+	not.l er0
+	mov.l er0, @er3               ; even a partial read must not reuse old bytes
+	jsr @fram_read_block:24
+	mov.w @er7+, r1
+	mov.l @cat_cmd_buffer+48:24, er0
+	mov.l @fav_ram_buf:24, er2
+	cmp.l er2, er0
+	bne .Luncertain:16
+	jsr @fav_read_slot:24
+	cmp.b r1h, r0l
+	bne .Luncertain:16
+.Lreport:
+	; R and W share one formatter, starting from the effective slot byte.
+	mov.b #'V', r1h
+	mov.b r1h, @cat_cmd_buffer+4:24
+	mov.b #',', r1h
+	mov.b r1h, @cat_cmd_buffer+11:24
+	mov.l #cat_cmd_buffer+12, er1
+	mov.b r0l, r2l
+	cmp.b #0x9e, r2l
+	bhi .Lfunction
+	mov.l #.Lmenu_name, er0
+	bsr .Lcopy:16
+	mov.l #.Lcounts, er3
+	sub.b r0l, r0l
+.Lsplit:
+	inc.b r0l
+	mov.b @er3+, r2h
+	cmp.b r2h, r2l
+	blo .Lmenu_pair
+	sub.b r2h, r2l
+	bra .Lsplit
+.Lmenu_pair:
+	bsr .Ldigits:16
+	inc.b r2l
+	bra .Llast_pair
+.Lfunction:
+	add.b #0x40, r2l
+	cmp.b #42, r2l
+	bhi .Luncertain
+	mov.l #.Lfunc_name, er0
+	bsr .Lcopy:16
+.Llast_pair:
+	mov.b r2l, r0l
+	bsr .Ldigits:16
+	mov.b #';', r0l
+	mov.b r0l, @er1+
+	bra .Lsend:16
+
+.Luncertain:
+	sub.w r0, r0                  ; next access must load, not trust this cache
+	mov.w r0, @fav_ram_magic:24
+	mov.l #.Lsave_msg, er0
+	bra .Lerror
+.Lversion:
+	mov.l #.Lversion_msg, er0
+	bra .Lerror
+.Lformat:
+	mov.l #.Lformat_msg, er0
+	bra .Lerror
+.Lbusy:
+	mov.l #.Lbusy_msg, er0
+	bra .Lerror
+.Lresource:
+	mov.l #.Lresource_msg, er0
+	bra .Lerror
+.Lbad_slot:
+	mov.l #.Lslot_msg, er0
+	bra .Lerror
+.Lcursor:
+	mov.l #.Lcursor_msg, er0
+	bra .Lerror
+.Ldenied:
+	mov.l #.Lvalue_msg, er0
+.Lerror:
+	mov.l #0x464b3031, er1         ; always FK01, even on VERSION
+	mov.l er1, @cat_cmd_buffer:24
+	mov.l #cat_cmd_buffer+4, er1
+.Lappend:
+	bsr .Lcopy
+.Lsend:
+	mov.l er1, er0
+	sub.l #cat_cmd_buffer, er0     ; R0L = length including semicolon
+	ldm.l @er7+, er4-er6
+	jmp @cat_send_reply:24
+
+.Lcopy:
+	mov.b @er0+, r3l
+	beq .Ldone
+	mov.b r3l, @er1+
+	bra .Lcopy
+.Ldigits:
+	extu.w r0                     ; dividend is 0..99
+	mov.b #10, r3l
+	divxu.b r3l, r0
+	add.b #'0', r0l
+	add.b #'0', r0h
+	mov.b r0l, @er1+
+	mov.b r0h, @er1+
+.Ldone:
+	rts
+
+; Consume comma with at least one byte following. Z = success.
+.Lcomma:
+	cmp.l er5, er6
+	beq .Lmissing
+	mov.b @er6+, r0l
+	cmp.l er5, er6
+	beq .Lmissing
+	cmp.b #',', r0l
+	rts
+.Lmissing:
+	mov.b #1, r0l
+	rts
+
+; Exactly two decimal digits, carry set on error.
+.Lpair:
+	mov.l er5, er0
+	sub.l er6, er0
+	cmp.b #2, r0l
+	blo .Linvalid
+	mov.b @er6+, r0l
+	add.b #-'0', r0l
+	cmp.b #9, r0l
+	bhi .Linvalid
+	mov.b #10, r0h
+	mulxu.b r0h, r0
+	mov.b @er6+, r0h
+	add.b #-'0', r0h
+	cmp.b #9, r0h
+	bhi .Linvalid
+	add.b r0h, r0l                ; cannot carry
+	rts
+
+; Identifier until comma or end. R1H = limit, R1L = length, carry = error.
+.Lidentifier:
+	sub.b r1l, r1l
+.Lnext:
+	mov.b @er6, r0l
+	cmp.b #',', r0l
+	beq .Lfinish_id
+	cmp.b #'A', r0l
+	blo .Lnumber
+	cmp.b #'Z', r0l
+	bhi .Linvalid
+	bra .Laccept
+.Lnumber:
+	cmp.b #0, r1l
+	beq .Linvalid
+	add.b #-'0', r0l
+	cmp.b #9, r0l
+	bhi .Linvalid
+.Laccept:
+	inc.b r1l
+	cmp.b r1h, r1l
+	bhi .Linvalid
+	adds #1, er6
+	cmp.l er5, er6
+	blo .Lnext
+.Lfinish_id:
+	cmp.b #1, r1l
+	rts
+.Linvalid:
+	orc #1, ccr
+	rts
+
+; Same RX and modal-screen policy as the live editor. Also reject its own
+; focus, stock adjustments, competing keys and pending requests before TX.
+; Preserve R1..R6; Z set means busy.
+.Lidle:
+	jsr @live_rx:24
+	beq .Lnot_idle:16
+	jsr @live_active:24
+	bne .Lnot_idle:16
+	mov.b @key_dispatch_state:24, r0l
+	bne .Lnot_idle:16
+	mov.l @debounced_key_matrix:24, er0
+	bne .Lnot_idle:16
+	mov.b @io_port2:24, r0l       ; MIC/DATA PTT or TX-REQ before stock poll
+	and.b #0xd0, r0l
+	cmp.b #0xd0, r0l
+	bne .Lnot_idle:16
+	mov.w @softkey_focus_timer:24, r0
+	bne .Lnot_idle:16
+	; The TX sequencer may be idle during keyer gaps, DVS arming or Spot.
+	mov.b @cw_mem_play_rec_flags:24, r0l
+	and.b #0x60, r0l
+	bne .Lnot_idle:16
+	mov.b @dvs_status_flags:24, r0l
+	and.b #0xc0, r0l
+	bne .Lnot_idle:16
+	btst #2, @cw_spot_flags:24
+	bne .Lnot_idle:16
+	btst #3, @panel_test_mode_flags:24
+	bne .Lnot_idle
+	btst #7, @scan_status_flags:24
+	bne .Lnot_idle
+	mov.b @wait_tuner_flags:24, r0l
+	and.b #0xc0, r0l
+	bne .Lnot_idle
+	mov.b @atas_active_and_tx_flags:24, r0l
+	and.b #0x70, r0l
+	bne .Lnot_idle
+	btst #0, @vfo_temp_and_tx_flags:24
+	bne .Lnot_idle
+	mov.w @tx_abi:24, r0          ; optional TX Bus, including request before poll
+	cmp.w #0x5401, r0
+	bne .Lready
+	mov.w #0x0100, r0             ; status only: Quick Tune
+	jsr @tx_call:24
+	mov.b r0l, r0l
+	bne .Lnot_idle
+	mov.w @tx_abi+2:24, r0
+	cmp.w #0x5301, r0
+	bne .Lready
+	mov.w #0x0200, r0             ; status only: Sweep extension
+	jsr @tx_call:24
+	mov.b r0l, r0l
+	bne .Lnot_idle
+.Lready:
+	mov.b #1, r0l
+	rts
+.Lnot_idle:
+	sub.b r0l, r0l
+	rts
+
+	.section .rodata
+; Section sizes in the pinned v1 registry. Both directions use this order.
+.Lcounts:
+	.byte 3,7,2,11,20,7,13,12,6,11,9,4,2,7,18,23,1,3
+.Lmenu_name:    .asciz "MENU:"
+.Lfunc_name:    .asciz "FUNC:"
+.Lresource_row: .asciz ",FAV,007,01;"
+.Llist_end:     .asciz ",END;"
+.Lyes:          .asciz ",Y;"
+.Lno:           .asciz ",N;"
+.Lversion_msg:  .asciz "E,VERSION;"
+.Lformat_msg:   .asciz "E,FORMAT;"
+.Lbusy_msg:     .asciz "E,BUSY;"
+.Lresource_msg: .asciz "E,RESOURCE;"
+.Lslot_msg:     .asciz "E,SLOT;"
+.Lcursor_msg:   .asciz "E,CURSOR;"
+.Lvalue_msg:    .asciz "E,VALUE;"
+.Lsave_msg:     .asciz "E,SAVE;"

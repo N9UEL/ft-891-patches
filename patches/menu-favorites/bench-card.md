@@ -2,6 +2,19 @@
 
 Use this checklist when testing `patches/menu-favorites` on a physical FT-891 running stock MAIN `01-10` (decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`).
 
+## 1.2 · FK v1 — future receive-only qualification, not performed
+
+- [ ] Record build, CAT rate and original assignments and power settings. Use
+  exclusive CAT with TX Watch off, no PTT and `AI;` → `AI0;`. Stop on any
+  error, timeout, wrong version or unsolicited data; don't retry a write.
+- [ ] Follow the [F+B exchange](README.md#changing-a-favorite-over-cat).
+  Verify HFP on Shift preview, unchanged F+A/F+C, plain keys, Menu cursor
+  and power. Check the read and preview again after a cold restart.
+- [ ] Rebind B from the panel. Verify CAT reads it immediately after exit.
+  Restore the original binding, verify after restart and record serial timing
+  at each supported rate. Recheck stock ID/EX and any installed VS/ZS.
+  Record results in [#147](https://github.com/rwjblue/ft-891-patches/issues/147).
+
 ## 1.1 · simulator only
 
 Re-run the receive-only edit, timeout and focus checks with Display Bus 0.1
