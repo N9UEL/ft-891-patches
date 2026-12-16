@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "SWR Hold: See the highest valid indicated SWR for ten seconds after returning to receive, regardless of the selected meter. Simulator only."
+mods = ["swr-hold"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/143"]

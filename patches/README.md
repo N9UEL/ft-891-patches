@@ -73,6 +73,8 @@ in the client manifest, not as overlapping physical RAM allocations. The
   restore stock before service alignment. Don't combine with IF-SHIFT Preserve.
 - [DATA wide default](data-wide-default/README.md) changes the normal DATA
   default from 500 to 3000 Hz without changing the 300 Hz narrow default.
+- [SWR Hold](swr-hold/README.md) shows the last transmission’s peak
+  indicated SWR for ten seconds after returning to RX.
 - [Dual TX meters](dual-tx-meter/README.md) puts two readings on the display
   when transmitting. It changes **both MAIN and PANEL**.
 - [Manual SWR Plot](swr-plot/README.md) records indicated SWR from your
@@ -133,6 +135,7 @@ conflict is declared, not that every combination has been tested.
 | [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.2.0` | Simulator tested | MAIN: 454 | 0 | 0 | key-bus, function-pages, tx-bus, display-bus | — |
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
+| [`swr-hold`](swr-hold/patch.toml) · [test](swr-hold/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 520 | 10 | 0 | badge-bus, swr-meter | — |
 | [`swr-meter`](swr-meter/patch.toml) · [test](swr-meter/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 104 | 0 | 0 | — | — |
 | [`swr-plot`](swr-plot/patch.toml) · [test](swr-plot/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 750 | 4 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay | — |
 | [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.3.0` | Simulator tested | PANEL: 1794 | 0 | 0 | — | — |

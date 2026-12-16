@@ -1,0 +1,59 @@
+name = "FT-891 SWR Hold"
+version = "0.1.0"
+note = "See the highest valid indicated SWR for ten seconds after returning to receive, regardless of the selected meter. Simulator tested only."
+requires = ["badge-bus", "swr-meter"]
+
+[testing]
+status = "cpu"
+
+[[allocations.main_ram]]
+start = 0xff8f44
+end = 0xff8f4e
+note = "Volatile SWR Hold history, identity and time remaining."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x4d200
+sources = ["entry.s"]
+over = "erased"
+size = 520
+
+[[target.main.hook]]
+address = 0x2b3f6
+insn = "jsr"
+symbol = "_meter"
+
+[[target.main.hook]]
+address = 0x15c2
+insn = "jsr"
+symbol = "_observe"
+
+[[target.main.ptr]]
+address = 0x4d000
+symbol = "_badge"
+over = "erased"
+
+[target.main.symbols]
+state = 0xff8f44
+stock_meter = 0x2b904
+stock_task = 0x2e64e
+elapsed_ms = 0xff23c6
+wait_flags = 0xff2011
+rx_hz = 0xff23a2
+rx_mode = 0xff23aa
+vfo = 0xff8cd0
+mode_flags = 0xff2023
+seq = 0xff23fc
+phdr = 0xfffba4
+swr_sample = 0x48600
+power_group = 0xff23af
+swr_flags = 0xff2013
+atas = 0xff2054
+tuner = 0xff2027
+forward = 0xff243b
+reflected = 0xff243c
+scale_low = 0xff8c77
+scale_mid = 0xff8c7b
+scale_high = 0xff8c7f
