@@ -41,7 +41,7 @@ class ScanStack(RadioTestCase):
         self.sim.load_fram(bytes(fram))
         self.power_cycle()
 
-    def select_sweep(self, setup="FA014200000;MD02;"):
+    def setup_vfo(self, setup):
         # A CAT command sent while boot is settling can be lost. Verify
         # the setup before opening MODS, including on refusal paths.
         expected = setup.split(";")[0] + ";"
@@ -51,6 +51,9 @@ class ScanStack(RadioTestCase):
                 break
         else:
             self.fail(f"Could not establish {setup}")
+
+    def select_sweep(self, setup="FA014200000;MD02;"):
+        self.setup_vfo(setup)
         self.highlight_mod(b"SWEEP")
         self.assert_ram(BUS, bytes(1))
 
@@ -188,6 +191,164 @@ class ScanStack(RadioTestCase):
         self.assertEqual(self.hz(), center)
         self.ptt(False)
         self.assert_wdt_healthy()
+
+
+class FrontPanelScan(ScanStack):
+    def check_pass(self, center, *, dirty=False):
+        self.highlight_mod(b"SWEEP")
+        self.assertEqual(self.hz(), center)
+        original = self.operating_state()
+        writes = self.sim.status().fram_write_count
+        if dirty:
+            self.assertEqual(self.ram(0xFF200D)[0] & 0xC0, 0x40)
+        self.start()
+        if dirty:
+            # Plain VFO: the stock save writes the band pair and a 90-byte record.
+            self.assertEqual(self.sim.status().fram_write_count - writes, 92)
+            self.assertEqual(
+                self.sim.fram_bytes()[0x9F6:0x9FA], center.to_bytes(4, "big")
+            )
+        saved = self.sim.fram_bytes()
+        writes = self.sim.status().fram_write_count
+        self.set_meters(fwd_power=100, rev_power=20, settle_ms=0)
+        points = []
+        keyed_ms = 0
+        checked = []
+        for _ in range(1200):
+            self.advance(10)
+            if self.gate():
+                self.assert_ram(BUS, b"\x07")
+                if not keyed_ms:
+                    points.append(self.hz())
+                keyed_ms += 10
+                if keyed_ms == 60:
+                    self.assertIn(self.dsp().tx_mode_name, ("CW-U", "CW-L"))
+                    self.assert_ram(0xFF2401, b"\x20")
+                    self.assert_ram(0xFF2403, b"\x20")
+                    checked.append(self.hz())
+            else:
+                keyed_ms = 0
+            if self.ram(PHASE) == RESULT:
+                break
+        low = ((center + 500) // 1000) * 1000 - 100_000
+        self.assertEqual(points, list(range(low, low + 200001, 5000)))
+        self.assertEqual(checked, points)
+        self.assert_ram(PHASE, RESULT)
+        self.advance(350)
+        self.assertEqual(self.hz(), center)
+        self.assertEqual(self.operating_state(), original)
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), saved)
+        self.assert_wdt_healthy()
+
+    def test_tuned_lsb(self):
+        self.setup_vfo("FA007158990;MD01;")
+        self.turn_vfo(1)
+        self.check_pass(7_159_000, dirty=True)
+
+    def test_panel_cw_to_lsb(self):
+        self.cat("MD03;", wait_ms=350)
+        self.cat("FA007158300;", wait_ms=350)
+        self.assertEqual(self.ram(0xFF200D)[0] & 0xC0, 0)
+        self.long_hold("BAND", hold_ms=1200, settle_ms=350)
+        for _ in range(16):
+            self.sim.turn_main_dial(-5, step_ms=0)
+            self.advance(35)  # scroll the stock MODE picker, not the VFO
+        self.advance(3200)
+        self.assert_ram(0xFF20CA, b"\x00")
+        self.check_pass(7_159_000, dirty=True)
+
+    def test_tuned_cw(self):
+        self.cat("MD03;", wait_ms=350)
+        self.cat("FA007158995;", wait_ms=350)
+        self.turn_vfo(1)
+        self.assert_ram(0xFF20CA, b"\x02")
+        self.check_pass(7_159_000, dirty=True)
+
+    def test_reboot_mid_pass_keeps_dial_frequency(self):
+        self.setup_vfo("FA007158990;MD01;")
+        self.turn_vfo(1)
+        self.highlight_mod(b"SWEEP")
+        self.start(repeat=True)
+        self.set_meters(fwd_power=100, rev_power=20, settle_ms=0)
+        self.wait_until(self.gate, poll_ms=5)
+        self.assertEqual(self.hz(), 7_059_000)
+        self.power_cycle()
+        self.assert_released()
+        self.assertFalse(self.gate())
+        self.assertEqual(self.hz(), 7_159_000)
+
+    def test_active_b(self):
+        self.cat("FA007155000;FB007159000;", wait_ms=500)
+        fram = bytearray(self.sim.fram_bytes())
+        fram[0x153] |= 0x80  # stock RX selector, not the split bit
+        self.sim.load_fram(fram)
+        self.power_cycle()
+        self.assertEqual(self.ram(0xFF8CD3)[0] & 0x90, 0x80)
+        self.assertEqual(self.hz(), 7_159_000)
+        self.turn_vfo(1)
+        self.assertEqual(self.ram(0xFF200D)[0] & 0x30, 0x10)
+        self.check_pass(7_159_010)
+        self.assertEqual(
+            self.sim.fram_bytes()[0x17AC:0x17B0], (7_159_010).to_bytes(4, "big")
+        )
+
+    def test_switching_receiver_does_not_park_a_scan_point(self):
+        self.select_sweep()
+        records = self.ram(0xFF20CA, 180)
+        self.start()
+        self.wait_until(self.gate, poll_ms=5)
+        self.assertNotEqual(self.hz(), 14_200_000)
+        self.snapshot_ram((0xFF8CD3, b"\x80"))
+        self.advance(500)
+        self.assert_released()
+        self.assertFalse(self.gate())
+        self.assert_ram(0xFF20CA, records)
+
+    def test_pending_full_and_frequency_saved_only_at_home(self):
+        self.select_sweep()
+        self.snapshot_ram((0xFF200D, b"\xd0"))  # A full + frequency, B frequency
+        self.start()
+        self.assertEqual(self.ram(0xFF200D)[0] & 0xF0, 0x10)
+        self.wait_until(self.gate, poll_ms=5)
+        self.tap("F")
+        self.stopped()
+        self.assertEqual(self.ram(0xFF200D)[0] & 0xF0, 0x10)
+
+    def test_dual_full_record_save_is_not_consumed(self):
+        self.select_sweep()
+        self.snapshot_ram((0xFF200D, b"\xa0"))
+        fram = self.sim.fram_bytes()
+        self.tap("MULTI")
+        self.stopped()
+        self.assertEqual(self.ram(0xFF200D)[0] & 0xF0, 0xA0)
+        self.assertEqual(self.sim.fram_bytes(), fram)
+
+    def test_new_dial_save_before_release_cancels(self):
+        self.select_sweep()
+        self.press("MULTI", settle_ms=110)
+        self.snapshot_ram((0xFF200D, b"\x40"))
+        self.release("MULTI", settle_ms=1)
+        self.stopped()
+        self.assertEqual(self.ram(0xFF200D)[0] & 0x40, 0x40)
+
+    def test_simplex_modes(self):
+        boot = self.sim.snapshot()
+        for md, mode in (
+            ("7", 3),
+            ("5", 4),
+            ("4", 5),
+            ("6", 6),
+            ("9", 7),
+            ("8", 8),
+            ("C", 9),
+        ):
+            with self.subTest(md=md):
+                self.sim.restore(boot)
+                self.cat(f"MD0{md};", wait_ms=350)
+                self.cat("FA014200370;", wait_ms=350)
+                self.assert_ram(0xFF20CA, bytes([mode]))
+                self.check_pass(14_200_370)
 
 
 class AutomaticScan(ScanStack):
@@ -476,7 +637,6 @@ class AutomaticScan(ScanStack):
         for setup in (
             "FA014050000;MD02;",
             "FA014300000;MD02;",
-            "FA014200000;MD04;",
             "FA014200000;MD02;ST1;",
         ):
             with self.subTest(setup=setup):
@@ -580,6 +740,25 @@ class StackedScan(ScanStack):
 
     def test_full_stack(self):
         self.sweep(14_200_000, 2)
+
+    def test_repeat_after_front_panel_tuning(self):
+        self.setup_vfo("FA007158990;MD01;")
+        self.turn_vfo(1)
+        self.assertEqual(self.hz(), 7_159_000)
+        self.highlight_mod(b"SWEEP")
+        self.start(repeat=True)
+        saved = self.sim.fram_bytes()
+        writes = self.sim.status().fram_write_count
+        self.set_meters(fwd_power=100, rev_power=20, settle_ms=0)
+        self.wait_until(lambda: self.ram(PHASE) == REST, poll_ms=10, timeout_ms=12000)
+        self.assertEqual(self.hz(), 7_159_000)
+        self.wait_until(self.gate, poll_ms=5)
+        self.assertEqual(self.hz(), 7_059_000)
+        self.tap("MULTI")
+        self.assert_ram(PHASE, RESULT)
+        self.assertEqual(self.hz(), 7_159_000)
+        self.assertEqual(self.sim.fram_bytes(), saved)
+        self.assertEqual(self.sim.status().fram_write_count, writes)
 
     def test_busy_lease_preserved(self):
         self.cat("FA014200000;MD02;")

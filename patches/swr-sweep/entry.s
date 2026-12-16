@@ -1,7 +1,7 @@
 ; MAIN 01-10. All times count foreground pulses, never assume RX on timeout.
 ; Scratch 0..43 trace, 44 lower kHz, 46 candidate, 47 consecutive count,
 ; 48 original Hz, 52 expected VFO Hz, 56 mode, 57 MODS cursor, 58 deadline.
-; 60 repeat flag. Frozen review never owns a lease.
+; 60 repeat flag, 61 active VFO selector. Frozen review never owns a lease.
 	.h8300sx
 	.text
 	.global _scan_tool, _scan_key, _scan_turn, _scan_event
@@ -16,6 +16,7 @@
 	.equ STOP, 9
 	.equ REST, 10
 	.equ NEXT, 11
+	.equ FREQ, 74               ; frequency within the 90-byte stock VFO record
 	.equ POINTS, 41
 	.equ PASS_TICKS, 1000
 	.equ REST_TICKS, 150
@@ -212,13 +213,17 @@ _scan_turn:
 	beq .Ldeny:16
 	bsr .Lrx:16
 	beq .Ldeny:16
+	; A full stock flush clears BOTH full-record flags. Never lose a
+	; pending save on the other VFO when both records need a full save.
 	mov.b @motion:24, r0l
-	and.b #0xf0, r0l           ; no deferred dial save
-	bne .Ldeny:16
-	mov.b @mode:24, r0l
-	cmp.b #1, r0l               ; LSB or USB
+	and.b #0xa0, r0l
+	cmp.b #0xa0, r0l
+	beq .Ldeny:16
+	bsr .Lvfo_record:16
+	mov.b @er2, r0l
+	cmp.b #9, r0l               ; simplex SSB, CW, AM, FM, RTTY or DATA
 	bhi .Ldeny:16
-	mov.l @vfo:24, er0
+	mov.l @(FREQ,er2), er0
 	mov.l @rx_hz:24, er1
 	cmp.l er1, er0
 	bne .Ldeny:16
@@ -248,10 +253,14 @@ _scan_turn:
 	cmp.l #2, er0
 	bne .Ldeny
 	mov.w r2, @(44,er1)
-	mov.l @vfo:24, er0
+	bsr .Lvfo_record:16
+	mov.b @split:24, r0l
+	and.b #0x80, r0l
+	mov.b r0l, @(61,er1)
+	mov.l @(FREQ,er2), er0
 	mov.l er0, @(48,er1)
 	mov.l er0, @(52,er1)
-	mov.b @mode:24, r0l
+	mov.b @er2, r0l
 	mov.b r0l, @(56,er1)
 	mov.b @fp_cursor:24, r0l
 	mov.b r0l, @(57,er1)
@@ -263,6 +272,18 @@ _scan_turn:
 	mov.b r0l, @ticks:24
 	mov.b #RELEASE, r0l
 	mov.b r0l, @phase:24
+	; Settle an existing dial save while still at the operator's exact
+	; frequency. Never write dirty flags ourselves or flush a scan point.
+	bsr .Lpending:16
+	beq .Larmed
+	jsr @load_rx:24
+	jsr @flush_vfo:24
+	; A full flush can leave the mode/frequency bit pending.
+	bsr .Lpending:16
+	beq .Larmed
+	jsr @load_rx:24
+	jsr @flush_vfo:24
+.Larmed:
 	rts
 .Ldeny:
 	jmp @beep_error:24
@@ -275,7 +296,24 @@ _scan_turn:
 	mov.l er0, @lease:24
 	jmp @inspect:24
 
-; VFO A only, simplex, no overlays, competing controls or warnings.
+; ER2 = selected record, R3L = its stock persistence bits. Never use a
+; pointer from scratch. Inactive VFO saves do not cover temporary points.
+.Lvfo_record:
+	mov.l #mode, er2
+	mov.b #0xc0, r3l
+	btst #7, @split:24
+	beq .Lselected
+	add.l #90, er2
+	mov.b #0x30, r3l
+.Lselected:
+	rts
+.Lpending:
+	bsr .Lvfo_record
+	mov.b @motion:24, r0l
+	and.b r3l, r0l
+	rts
+
+; Simplex, no overlays, competing controls or warnings.
 .Lcommon:
 	; Both simulated windows use the groups 1..3 correction byte.
 	mov.b @power_group:24, r0l
@@ -289,10 +327,11 @@ _scan_turn:
 	mov.b @memory:24, r0l
 	cmp.b #0x80, r0l
 	bne .Lunsafe:16
-	mov.b @split:24, r0l
-	and.b #0x90, r0l
+	btst #4, @split:24
 	bne .Lunsafe:16
-	btst #7, @clar:24
+	bsr .Lvfo_record:16
+	mov.b @(2,er2), r0l
+	btst #7, r0l
 	bne .Lunsafe:16
 	btst #7, @link_flags:24
 	beq .Lunsafe:16
@@ -417,11 +456,18 @@ _scan_event:
 	mov.b @dial:24, r1l
 	cmp.b r0l, r1l
 	bne .Labort:16
-	mov.b @mode:24, r0l
+	mov.b @split:24, r0l
+	and.b #0x80, r0l
+	mov.b @(61,er4), r1l
+	cmp.b r0l, r1l
+	bne .Labort:16
+	bsr .Lpending:16           ; never begin or continue with a new dirty record
+	bne .Labort:16
+	mov.b @er2, r0l
 	mov.b @(56,er4), r1l
 	cmp.b r0l, r1l
 	bne .Labort:16
-	mov.l @vfo:24, er0
+	mov.l @(FREQ,er2), er0
 	mov.l @(52,er4), er1
 	cmp.l er0, er1
 	bne .Labort:16
@@ -516,7 +562,8 @@ _scan_event:
 	mov.l er0, @(52,er4)
 	; Change only the RAM frequency field. No direct synthesizer writes,
 	; CAT commands, band changes or persistent VFO-dirty requests.
-	mov.l er0, @vfo:24
+	bsr .Lvfo_record:16
+	mov.l er0, @(FREQ,er2)
 	jsr @mark_dirty:24
 	mov.b #3, r0l
 	bra .Ltimer:16
@@ -685,9 +732,6 @@ _scan_event:
 	mov.l @(52,er4), er1
 	cmp.l er1, er0
 	bne .Lnot_home
-	mov.b @motion:24, r0l
-	and.b #0xf0, r0l            ; no pending dial save at handoff
-	bne .Lnot_home
 	mov.b @fp_active:24, r0l
 	bne .Lnot_home
 	mov.b @(57,er4), r0l
@@ -778,7 +822,14 @@ _scan_event:
 .Lrecover:
 	bsr .Lcount:16
 	bne .Ldone:16
-	mov.l @vfo:24, er0
+	; Only restore the record we borrowed. A change of RX selector must
+	; not leave a temporary point parked in the now-inactive record.
+	mov.l #mode, er2
+	mov.b @(61,er4), r3l
+	beq .Loriginal_a
+	add.l #90, er2
+.Loriginal_a:
+	mov.l @(FREQ,er2), er0
 	mov.l @(52,er4), er1
 	cmp.l er1, er0
 	bne .Ldrop:16             ; operator changed the frequency: don't undo it
@@ -786,10 +837,14 @@ _scan_event:
 	cmp.l er1, er0
 	beq .Lverify
 	mov.l er1, @(52,er4)
-	mov.l er1, @vfo:24
+	mov.l er1, @(FREQ,er2)
 	jsr @mark_dirty:24
 	bra .Lwait_rx
 .Lverify:
+	mov.b @split:24, r0l
+	and.b #0x90, r0l
+	cmp.b r3l, r0l
+	bne .Ldrop                ; no review if RX changed or split took over
 	mov.l @rx_hz:24, er0
 	cmp.l er1, er0
 	bne .Lwait_rx

@@ -147,10 +147,20 @@ calibration and detector inputs, not the answers or the next frequency.
 - **Start:** on MODS → SWEEP, click MULTI for one pass (RUN). Hold for
   about a second and release for repeat (RPT). No second click. The
   opening press never keys. Reject a hold of two seconds or more, busy
-  scratch, erased scale, SPLIT or an unsupported setup. The two simulated windows use VFO A simplex SSB with
-  the center rounded to the nearest kHz, 7.101–7.199 or 14.101–14.249 MHz.
+  scratch, erased scale, SPLIT or an unsupported setup. Either simplex VFO
+  can be active in SSB, CW, AM, FM, RTTY or DATA. Both effective frequencies
+  must match the selected VFO. Centers rounded to the nearest kHz must be
+  7.101–7.199 or 14.101–14.249 MHz.
   These are test cases, **not** permission to transmit. The same stock
   band check runs for every point. No changes to transmit coverage.
+- **Save before moving:** MAIN can leave a frequency save pending after a
+  single dial step. On a valid press with scratch acquired, load the active
+  RX record and run the stock flush only if that record is dirty. A full
+  flush can leave a frequency save pending, so allow one more stock flush
+  at home. Refuse two simultaneous full saves because stock clears both
+  full-record bits together. Preserve an inactive frequency save. Every
+  active tick checks the captured selector, mode and active dirty bits;
+  a change aborts rather than saving a temporary point or starting again.
 - **Acquire:** 41 slots from −100 to +100 kHz, 5 kHz apart. Between points
   withdraw the request, wait for the sequencer, gate, TX indication and power
   lock to clear, then check the effective RX and TX frequencies. Never advance

@@ -55,11 +55,9 @@ memory: .space 1
 	.global split
 split: .space 1
 	.global mode
-mode: .space 2
-	.global clar
-clar: .space 1
+mode: .space 74
 	.global vfo
-vfo: .space 4
+vfo: .space 106
 	.global motion
 motion: .space 1
 	.global synth
@@ -144,6 +142,12 @@ confirm:
 	mov.b r3l, @provider_phase:24
 	mov.l #1, er0
 	rts
+	.global load_rx, flush_vfo
+load_rx:
+	rts
+flush_vfo:
+	bclr #6, @motion:24
+	rts
 build_frame:
 swr_sample:
 tx_call:
@@ -171,6 +175,7 @@ _main:
 	jsr @_scan_tool:24
 	mov.l @lease:24, er0
 	bne .Lbad:16
+	bset #6, @motion:24
 	mov.l #0x54015301, er0
 	mov.l er0, @tx_abi:24
 	mov.b #7, r0l

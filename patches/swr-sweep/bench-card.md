@@ -1,6 +1,6 @@
 # SWR Sweep · verification
 
-**Version 0.2 has no hardware results.** Do not use it on-air. SWEEP
+**Version 0.3 has no hardware results.** Do not use it on-air. SWEEP
 changes frequency and requests TX automatically on release of MULTI.
 Repeat does not stop after three passes: the RX rests do not establish a
 safe duty cycle or guarantee cooling. Never leave a sweep unattended or
@@ -14,7 +14,10 @@ With the [local prerequisites](../../CONTRIBUTING.md), run:
 - `mise -E h8 run verify-all tx-bus quick-tune swr-sweep swr-meter swr-replay`
 - `mise -E h8 run test-acceptance swr-sweep tx-bus quick-tune test_swr_stop`
 
-Check 41 points and exact VFO restoration on 20 m and 40 m. Repeat
+Check 41 points and exact VFO restoration on 20 m and 40 m. Include
+ordinary dial steps, a front-panel CW → LSB change, both simplex VFOs and
+the supported mode families. Check that a pending save records only the
+starting frequency and a simulated mid-pass reset returns to it. Repeat
 past three passes and past the former whole-session lease, verifying
 new tokens only after RX rest at the original frequency. Check pause,
 cursor, explicit restart, F exit, busy scratch, release timeout, competing

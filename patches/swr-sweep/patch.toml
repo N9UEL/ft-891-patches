@@ -1,5 +1,5 @@
 name = "FT-891 SWR Sweep"
-version = "0.2.0"
+version = "0.3.0"
 note = "Experimental MAIN + PANEL. SWEEP automatically transmits on 41 frequencies per pass. Click MULTI for one pass or hold and release to repeat until stopped. Bench only; not RF validated."
 requires = ["key-bus", "function-pages", "lifecycle-bus", "scratch-bus", "swr-meter", "swr-replay", "tx-bus"]
 
@@ -59,7 +59,7 @@ release = "01-10"
 address = 0x4c000
 sources = ["entry.s"]
 over = "erased"
-size = 2845
+size = 2959
 
 [[target.main.hook]]
 address = 0x021ffc
@@ -125,8 +125,8 @@ scope_state = 0xff8a57
 memory = 0xff8cd0
 split = 0xff8cd3
 mode = 0xff20ca
-clar = 0xff20cc
-vfo = 0xff2114
+load_rx = 0x003a52
+flush_vfo = 0x002c2c
 motion = 0xff200d
 synth = 0xff2012
 rx_hz = 0xff23a2

@@ -1,3 +1,3 @@
 audience = "developer"
 section = "Added"
-summary = "Exercise the installable SWR Sweep and TX Bus manifests in RadioSim. Repeat eight forward 41-point passes past the old lease lifetime. Check each new token after exact frequency restoration and RX rest, interrupted handoffs, stalled progress and zero new FRAM writes. Verify reflected detector clipping aborts instead of continuing with gaps."
+summary = "Exercise the installable SWR Sweep and TX Bus manifests in RadioSim. Repeat eight forward 41-point passes past the old lease lifetime. Check each new token after exact frequency restoration and RX rest, interrupted handoffs, stalled progress and zero new FRAM writes during passes. Exercise a pending stock VFO save before moving, CW to LSB from the front panel and a simulated reset during a pass. Verify reflected detector clipping aborts instead of continuing with gaps."

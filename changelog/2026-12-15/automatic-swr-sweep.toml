@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "SWR Sweep is an optional MAIN + PANEL bench candidate. SWEEP automatically transmits on 41 frequencies per pass. Click MULTI for one pass or hold and release to repeat until stopped, with an RX rest between passes. Click to freeze the graph and tap F to exit. Simulator tested only, not for on-air or unattended use."
+summary = "SWR Sweep is an optional MAIN + PANEL bench candidate. Version 0.3 handles pending dial saves and supports either simplex VFO in SSB, CW, AM, FM, RTTY and DATA. SWEEP automatically transmits on 41 frequencies per pass. Click MULTI for one pass or hold and release to repeat until stopped, with an RX rest between passes. Click to freeze the graph and tap F to exit. Simulator tested only, not for on-air or unattended use."
 mods = ["swr-sweep"]
 links = ["https://github.com/rwjblue/ft-891-patches/issues/101"]
