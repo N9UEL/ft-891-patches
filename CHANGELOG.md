@@ -2,11 +2,24 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-15
+
+### Added
+
+- SWR Sweep is an optional MAIN + PANEL bench candidate. SWEEP automatically transmits on 41 frequencies per pass. Click MULTI for one pass or hold and release to repeat until stopped, with an RX rest between passes. Click to freeze the graph and tap F to exit. Simulator tested only, not for on-air or unattended use. [#101](https://github.com/rwjblue/ft-891-patches/issues/101)
+- Open MODS → PLOT to record indicated SWR at 41 frequencies spaced 5 kHz apart. You control tuning and transmission. Turn MULTI to inspect readings or hold it in the plot to clear. Requires MAIN and PANEL. Simulator tested only.
+
+### Changed
+
+- Menu Favorites 1.1 uses Display Bus 0.1 for its live editor. The shortcuts and saved settings are unchanged. Build with Key Bus and Display Bus from stock MAIN. Tested in the simulator only. [#129](https://github.com/rwjblue/ft-891-patches/issues/129)
+- Quick Tune 2.2 shows seconds remaining beside live SWR and briefly explains why its request stopped, without covering stock warnings. The first MULTI press, 5 W request cap and 10 s limit are unchanged. Build with TX Bus 0.3 and Display Bus 0.1 from stock MAIN, not over an earlier install. Tested in the simulator only. [#129](https://github.com/rwjblue/ft-891-patches/issues/129)
+
 ## 2026-12-14
 
 ### Changed
 
 - In the simulator, open Profiles 0.3 from MODS → PROFL instead of F + QMB. See all four slots together, turn MULTI to choose, then tap to load or hold to save. Existing version 2 profiles still work. Profiles now requires Function Pages. [#118](https://github.com/rwjblue/ft-891-patches/pull/118)
+- Quick Tune 2 replaces F + A/B with MODS → QTUNE. Press MULTI once to request a carrier immediately, without confirmation. Press it again to stop. Requires Function Pages 0.4, Key Bus 1.1 and Lifecycle Bus. Simulator tested only. [#120](https://github.com/rwjblue/ft-891-patches/pull/120)
 
 ## 2026-12-13
 

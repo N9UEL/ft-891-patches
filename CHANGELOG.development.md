@@ -2,13 +2,25 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-15
+
+### Added
+
+- Check synthetic SWR detector pairs in the MAIN CPU simulator. The ATAS and sweep replay host models now share the ratio calculation without changing either radio image.
+- Exercise the installable SWR Sweep and TX Bus manifests in RadioSim. Repeat eight forward 41-point passes past the old lease lifetime. Check each new token after exact frequency restoration and RX rest, interrupted handoffs, stalled progress and zero new FRAM writes. Verify reflected detector clipping aborts instead of continuing with gaps.
+- Check the stock 5 W CW setting floor in RadioSim and show why foreground cancellation cannot enforce a 100 ms SWR Sweep carrier limit. Even after an interrupt clears the simulated gate, held PTT can key it again.
+
+### Changed
+
+- TX Bus owns Quick Tune’s guarded request, timeout and power lock. Its Quick Tune-only feedback query exposes live ticks and recent stops without changing ABI 1 or Sweep timing. Cancellation still withdraws only the mod request; stock PTT and ATAS keep their own controls.
+
 ## 2026-12-14
 
 ### Added
 
 - Test an optional MODS page after the last enabled F-LIST page in the simulator. Key Bus 1.1 handles MULTI turns, repeats and releases. Profiles registers PROFL. [#112](https://github.com/rwjblue/ft-891-patches/pull/112) [#118](https://github.com/rwjblue/ft-891-patches/pull/118)
 - Test shared MAIN lifecycle callbacks and an exclusive 96-byte workspace in simulation. The link audit rejects callbacks outside the dispatcher’s range.
-- Replay synthetic SWR traces on MAIN and PANEL through the shared MODS grid in RadioSim. Turn MULTI to inspect readings. Dismissal releases the workspace and interruptions discard the trace. There’s no radio entry point or transmission. [#110](https://github.com/rwjblue/ft-891-patches/pull/110) [#114](https://github.com/rwjblue/ft-891-patches/pull/114) [#115](https://github.com/rwjblue/ft-891-patches/pull/115) [#116](https://github.com/rwjblue/ft-891-patches/pull/116) [#119](https://github.com/rwjblue/ft-891-patches/pull/119)
+- Replay synthetic SWR traces on MAIN and PANEL through the shared MODS grid in RadioSim. Turn MULTI to inspect readings. The browser fixture shares Key Bus and can show SWEEP alongside PROFL. Dismissal releases the workspace and interruptions discard the trace. There’s no radio entry point or transmission. [#110](https://github.com/rwjblue/ft-891-patches/pull/110) [#114](https://github.com/rwjblue/ft-891-patches/pull/114) [#115](https://github.com/rwjblue/ft-891-patches/pull/115) [#116](https://github.com/rwjblue/ft-891-patches/pull/116) [#119](https://github.com/rwjblue/ft-891-patches/pull/119)
 
 ### Changed
 
