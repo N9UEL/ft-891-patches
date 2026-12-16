@@ -870,20 +870,25 @@ class FavoritesCATTests(RadioTestCase):
 
 
 class OwnedLayout:
-    def assert_no_global_keys(self):
+    def assert_no_global_keys(self, *, pages=False):
         image = self.sim.fram_bytes()
         live = self.ram(MAIN_SOFT_KEY_ASSIGNMENTS, 4)
         writes = self.sim.status().fram_write_count
-        for i, reply in enumerate(VECTORS["exchange"]["resources"]):
+        resources = VECTORS["exchange"]["resources"]
+        if pages:
+            resources = [resources[0], "FK01C,01,PAGES,03F,02;", "FK01C,02,END;"]
+        else:
+            self.assert_cat("FK01R,PAGES,P1A;", "FK01E,RESOURCE;")
+            self.assert_cat("FK01W,PAGES,P2B,MENU:1603;", "FK01E,RESOURCE;")
+        for i, reply in enumerate(resources):
             self.assert_cat(f"FK01C,{i:02};", reply)
-        self.assert_cat("FK01C,02;", "FK01E,CURSOR;")
+        self.assert_cat(f"FK01C,{len(resources):02};", "FK01E,CURSOR;")
         for body in (
             "A,KEYS,A,000",
             "Q,KEYS,B,FUNC:00",
             "R,KEYS,C",
             "W,KEYS,A,FUNC:10",
             "W,KEYS,P1A,MENU:1603",
-            "R,PAGES,P1A",
             "R,MODEKEYS,CWA",
         ):
             self.assert_cat(f"FK01{body};", "FK01E,RESOURCE;")
@@ -900,9 +905,25 @@ class PagedCATTests(OwnedLayout, RadioTestCase):
     patches = (*FavoritesCATTests.patches, "softkey-pages")
 
     def test_fk_keys_absent_on_both_pages(self):
-        self.assert_no_global_keys()
+        self.assert_no_global_keys(pages=True)
         self.chord("F", "CLAR")
         self.assert_softkeys("WDH", "DNR", "MON", board="panel")
+        self.assert_no_global_keys(pages=True)
+
+
+class LegacyPagesCATTests(OwnedLayout, RadioTestCase):
+    patches = PagedCATTests.patches
+
+    @classmethod
+    def stack_snapshot(cls, session):
+        # Simulate a panel-only owner, including SKA1 but no FKP1 API.
+        main, panel = session.build_stack(cls.patches)
+        image = bytearray(main)
+        assert main[0x461FC:0x46200] == b"FKP1"
+        image[0x461F8:0x46200] = b"\xff" * 8
+        return session.snapshot_images(bytes(image), panel)[0]
+
+    def test_fk_old_pages_suppress_both_plain_resources(self):
         self.assert_no_global_keys()
 
 

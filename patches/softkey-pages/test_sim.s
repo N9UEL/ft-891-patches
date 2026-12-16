@@ -83,6 +83,10 @@ skp_shift: .space 1
 skp_hint: .space 1
 	.align 4
 sim_records: .space 24
+	.global cat_cmd_buffer, fk_idle, fk_stock_binding
+cat_cmd_buffer: .space 60
+faults: .space 1
+fk_case: .space 1
 	.global fp_marker, fp_action, held_keys, panel_link, scan_flags, quick_flags
 fp_marker: .space 4
 held_keys: .space 4
@@ -153,8 +157,26 @@ panel_format_function_label:
 
 	.global fram_read_block
 fram_read_block:
+	btst #0, @faults:24
+	beq .Lnot_busy
+	bset #0, @tx_rx_seq_state:24
+.Lnot_busy:
+	cmp.w #0x5b8c, r1
+	bne .Lp1a
+	cmp.w #4, r2
+	bne .Lbad_fram:16
+	mov.l #sim_records+12, er1
+	mov.b #4, r0h
+	bra .Lfr_loop
+.Lp1a:
 	cmp.w	#0x5b80, r1
 	bne	.Lold_read:8
+	cmp.w #4, r2
+	bne .Lrecords
+	mov.l #sim_records, er1
+	mov.b #4, r0h
+	bra .Lfr_loop
+.Lrecords:
 	cmp.w	#24, r2
 	bne	.Lbad_fram:16
 	mov.l	#sim_records, er1
@@ -179,6 +201,19 @@ fram_read_block:
 
 	.global fram_write_block
 fram_write_block:
+	btst #1, @faults:24
+	bne .Ldrop
+	cmp.w #0x580c, r1           ; P2A only, bank already initialized
+	bne .Lblock
+	cmp.w #1, r2
+	bne .Lbad_fram:16
+	mov.b @er3, r0l
+	mov.b r0l, @sim_fram+5:24
+	btst #2, @faults:24
+	beq .Ldrop
+	bset #0, @tx_rx_seq_state:24
+	rts
+.Lblock:
 	cmp.w	#0x5b80, r1
 	bne	.Lold_write:8
 	cmp.w	#4, r2
@@ -204,6 +239,7 @@ fram_write_block:
 	mov.b	r0l, @er1+
 	dec.b	r0h
 	bne	.Lfw_loop:16
+.Ldrop:
 	rts
 
 .Lbad_fram:
@@ -505,8 +541,7 @@ _main:
 	mov.b @record_writes:24, r0l
 	cmp.b #3, r0l               ; menu save, stock restore, MODS save
 	bne .Lfail_6:16
-	sub.b	r0l, r0l
-	rts
+	bra .Ltest_pages:16
 
 tap_a:
 	mov.w	#2, r0
@@ -531,4 +566,78 @@ tap_a:
 	rts
 .Lfail_5:
 	mov.b	#5, r0l
+	rts
+
+; Stubs for the two handler services. Only inactive functions and Menu
+; overrides here: no access to a live stock pair is permitted.
+fk_stock_binding:
+	mov.b #0xff, r0l
+	rts
+fk_idle:
+	mov.b @tx_rx_seq_state:24, r0l
+	xor.b #1, r0l
+	rts
+.Ltest_pages:
+	.macro binding request, expected
+	mov.b @fk_case:24, r0l
+	inc.b r0l
+	mov.b r0l, @fk_case:24
+	mov.w #\request, r1
+	jsr @fk_pages_binding:24
+	cmp.b #\expected, r0l
+	bne .Lfail_7:16
+	.endm
+	binding 0xff00, 0xff        ; damaged M in cache is not its hidden ID
+	binding 0x8600, 0xff        ; stale overlay disagrees with FRAM
+	bclr #0, @skp_records+3:24
+	binding 0xff00, 0xa0        ; known dynamic suffix, no invocation
+	bset #0, @faults:24
+	binding 0x8600, 0xfe        ; late busy after SPI preflight
+	bclr #0, @tx_rx_seq_state:24
+	binding 0xc003, 0xfe
+	bclr #0, @tx_rx_seq_state:24
+	bclr #0, @faults:24
+	mov.b @record_writes:24, r0l
+	cmp.b #3, r0l
+	bne .Lfail_7:16
+	bset #1, @faults:24
+	binding 0x8600, 0xff        ; dropped override write, invalidate cache
+	binding 0xff00, 0xa0
+	binding 0xc003, 0xff        ; dropped bank byte cannot appear live
+	bclr #1, @faults:24
+	binding 0xc003, 0xc0
+	binding 0xff03, 0xc0
+	; A valid but stale bank must not overwrite a neighbor or change owner.
+	bset #0, @sim_fram+1:24
+	binding 0xc103, 0xff
+	bclr #0, @sim_fram+1:24
+	; Busy between saving the new hidden ID and clearing the override:
+	; SAVE, not BUSY or success. Keep the actual shortcut intact.
+	mov.l #0x4d03a25d, er0
+	mov.l er0, @sim_records+12:24
+	mov.l er0, @skp_records+12:24
+	bset #2, @faults:24
+	binding 0xc103, 0xff
+	bclr #2, @faults:24
+	bclr #0, @tx_rx_seq_state:24
+	binding 0xff03, 0xa0
+	mov.b @sim_fram+5:24, r0l
+	cmp.b #1, r0l
+	bne .Lfail_7:16
+	mov.l @sim_records+12:24, er0
+	cmp.l #0x4d03a25d, er0
+	bne .Lfail_7:16
+	binding 0x8600, 0x86
+	binding 0x8600, 0x86
+	mov.b @record_writes:24, r0l
+	cmp.b #4, r0l
+	bne .Lfail_7
+	mov.b @invocations:24, r0l
+	cmp.b #1, r0l
+	bne .Lfail_7
+	sub.b r0l, r0l
+	rts
+.Lfail_7:
+	mov.b @fk_case:24, r0l
+	add.b #7, r0l
 	rts

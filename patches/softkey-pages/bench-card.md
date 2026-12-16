@@ -22,6 +22,22 @@ That trial didn't cover exact defaults, release behavior, rebinding or persisten
 - [ ] Confirmed `891flash` (`ft891patch`) accepts stacking `key-bus` + `softkey-pages` (+ `menu-favorites` / `idle-multi`) and manually excluded `ft891_modekeys.patch.json`. `891flash` does not enforce the `conflicts` metadata; the two patches can overwrite each other’s assignments.
 - [ ] Noted current `[A]`/`[B]`/`[C]` soft keys before flashing; flashed via `891flash` and confirmed clean power-on boot.
 
+## 1.2 · FK v1 — future receive-only qualification, not performed
+
+- [ ] Record build digests, CAT rate, active page, all six assignments, Shift
+  favorites and power values. Use exclusive CAT, idle RX, TX Watch off and
+  `AI0`. No PTT, carrier or tool presses. Stop on unexpected traffic, errors
+  or timeout; don't automatically retry a write.
+- [ ] With Menu Favorites 1.4, check the [P2C exchange](README.md#configure-either-page-over-cat).
+  Require `PAGES,03F`, no `KEYS`. Verify P1 stays visible, no menu opens,
+  power stays put and only P2C changes. Recheck after a flip and cold restart.
+- [ ] On the active page, replace a numbered shortcut with the underlying
+  receive-only function. Verify the label and exact read-back, then rebind
+  in F-LIST and verify again before switching. Repeat on the other page.
+  Check Shift independently. Read existing MODS IDs without invoking them.
+- [ ] Restore all original assignments and the original page. Recheck after
+  restart. Record serial timing and any uncertain saves separately.
+
 ## RX-only retest · 0.3 ([#71](https://github.com/rwjblue/ft-891-patches/issues/71))
 
 - [ ] Record exact artifact digests, original page, both sets of assignments, Shift slots and both HF watt settings. Stay on receive, no PTT or carrier tests.

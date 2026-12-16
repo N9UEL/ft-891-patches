@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "Menu Favorites 1.3 lets a CAT client read and replace Shift favorites and, without pages or per-mode keys, plain A/B/C functions. FK v1 changes one binding on idle receive without running it or changing power. Build from stock MAIN with Key Bus and Display Bus. Simulator tested only."
-mods = ["menu-favorites"]
+summary = "Menu Favorites 1.4 lets a CAT client read and replace Shift favorites and, without pages or per-mode keys, global A/B/C functions. With Soft-key pages 1.2, configure a function or numbered Menu shortcut on either page instead, without switching pages. Assign MODS shortcuts on the panel. FK v1 changes one binding on idle receive without running it or changing power. Build from stock MAIN with Key Bus and Display Bus. Simulator tested only."
+mods = ["menu-favorites", "softkey-pages"]
 links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/551", "https://github.com/rwjblue/ft-891-patches/issues/147", "https://github.com/rwjblue/ft-891-firmware-study/blob/74e7f6ae43f3d5d3b197432273822bd266babcce/docs/configuration-protocol.md"]

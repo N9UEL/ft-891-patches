@@ -508,3 +508,51 @@ class StackedAssignments(Assignments, RadioTestCase):
         self.power_cycle()
         self.assert_softkeys("SFT", "SCP", "MODS", board="panel")
         self.assert_wdt_healthy()
+
+    def test_fk_pages_panel_shortcuts_are_readable_not_invoked_or_queued(self):
+        self.cat("FA014200000;MD02;")
+        self.highlight_mod(b"QTUNE")
+        self.bind_mod(1, "A", 0xA1)
+        self.prompt()
+        self.bind_mod(1, "C", 0xA0)
+        self.inert("F", 1200)
+        self.chord("F", "CLAR")
+        self.highlight_mod(b"SWEEP")
+        self.bind_mod(2, "C", 0xA2)
+        self.inert("F", 1200)
+
+        def exchange(request, reply):
+            self.sim.cat_write(request)
+            self.watch_rx(80)
+            self.assertEqual(self.sim.cat_read(), reply.encode())
+
+        before = bytearray(self.sim.fram_bytes())
+        writes = self.sim.status().fram_write_count
+        for slot, value in (
+            ("P1A", "TOOL:QTUNE"),
+            ("P1C", "PAGE:MODS"),
+            ("P2C", "TOOL:SWEEP"),
+        ):
+            exchange(f"FK01R,PAGES,{slot};", f"FK01V,PAGES,{slot},{value};")
+            exchange(f"FK01Q,PAGES,{slot},{value};", f"FK01Q,PAGES,{slot},{value},N;")
+            exchange(f"FK01W,PAGES,{slot},{value};", "FK01E,VALUE;")
+        exchange("FK01A,PAGES,P1A,000;", "FK01A,PAGES,P1A,000,END;")
+        exchange("FK01W,PAGES,P2B,TOOL:QTUNE;", "FK01E,VALUE;")
+        exchange("FK01W,PAGES,P2B,FUNC:15;", "FK01V,PAGES,P2B,FUNC:15;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), before)
+        exchange("FK01W,PAGES,P2B,FUNC:18;", "FK01V,PAGES,P2B,FUNC:18;")
+        before[0x16F] = 18
+        self.assertEqual(self.sim.fram_bytes(), before)
+        exchange("FK01W,PAGES,P1A,FUNC:09;", "FK01V,PAGES,P1A,FUNC:09;")
+        before[RECORDS : RECORDS + 4] = b"\xff" * 4
+        exchange("FK01W,PAGES,P2C,MENU:1603;", "FK01V,PAGES,P2C,MENU:1603;")
+        before[RECORDS + 20 : RECORDS + 24] = b"K\x05\x86\x79"
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.watch_rx(500)
+        self.assert_softkeys("WDH", "MOX", "HFP", board="panel")
+        self.power_cycle()
+        self.watch_rx(500)
+        exchange("FK01R,PAGES,P1C;", "FK01V,PAGES,P1C,PAGE:MODS;")
+        self.assert_softkeys("WDH", "MOX", "HFP", board="panel")
+        self.assert_wdt_healthy()

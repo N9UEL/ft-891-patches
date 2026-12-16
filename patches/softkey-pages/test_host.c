@@ -226,6 +226,37 @@ static void test_mod_records(void) {
     assert(!s.fram_write_calls);
 }
 
+static void test_fk_absolute_slots(void) {
+    SoftkeyPagesState s = make_state();
+    skp_ensure_loaded(&s);
+    for (unsigned page = 0; page < 2; ++page) {
+        s.ram_buf[1] = (uint8_t)page;
+        for (unsigned slot = 0; slot < 6; ++slot) {
+            s.ram_buf[slot + 2] = (uint8_t)(slot + 20);
+            uint8_t *r = s.records[slot];
+            r[1] = (uint8_t)slot;
+            for (unsigned id = 0; id <= 255; ++id) {
+                r[0] = 0xff;
+                s.soft_key_assignments[slot % 3] = (uint8_t)id;
+                unsigned source = slot / 3 == page ? id : slot + 20;
+                assert(skp_fk_read(&s, slot) == (source <= 42 ? 0xc0 + source : 0xff));
+                r[0] = 'M';
+                r[2] = (uint8_t)id;
+                r[3] = (uint8_t)~id;
+                assert(skp_fk_read(&s, slot) == (id >= 0xa0 && id <= 0xa4 ? id : 0xff));
+                r[3] ^= 1;
+                assert(skp_fk_read(&s, slot) == 0xff);
+                r[0] = 'K';
+                r[3] ^= 1;
+                if (id <= 158) assert(skp_fk_read(&s, slot) == id);
+            }
+            assert(s.ram_buf[1] == page);
+        }
+    }
+    assert(skp_fk_read(&s, 6) == 0xff);
+    assert(!s.fram_write_calls && !s.save_16e_calls && !s.save_170_calls);
+}
+
 static void test_prompt_guards(void) {
     SoftkeyPagesState s = make_state();
     skp_ensure_loaded(&s);
@@ -259,6 +290,7 @@ int main(void) {
     test_confirmed_menu_records();
     test_prompt_guards();
     test_mod_records();
-    puts("softkey-pages host C tests: 8/8 passed");
+    test_fk_absolute_slots();
+    puts("softkey-pages host C tests: 9/9 passed");
     return 0;
 }

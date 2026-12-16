@@ -105,10 +105,8 @@ static inline void skp_ensure_loaded(SoftkeyPagesState *s) {
     s->ram_magic = SKP_RAM_MAGIC;
 }
 
-/* Input here is a local ABC slot 0..2, after key-bus and screen guards. */
-static inline uint8_t skp_override(const SoftkeyPagesState *s, unsigned int key) {
-    if (key >= 3u || s->ram_buf[1] > 1u) return 0xffu;
-    unsigned int n = s->ram_buf[1] * 3u + key;
+static inline uint8_t skp_slot_override(const SoftkeyPagesState *s, unsigned int n) {
+    if (n >= 6u) return 0xffu;
     const uint8_t *r = s->records[n];
     if (r[0] == 'M') {
         if (r[1] != n || r[2] < 0xa0u || r[2] == 0xffu || (r[2] ^ r[3]) != 0xffu)
@@ -118,6 +116,23 @@ static inline uint8_t skp_override(const SoftkeyPagesState *s, unsigned int key)
     if (r[0] != 'K' || r[1] != n || r[2] > 158u || (r[2] ^ r[3]) != 0xffu)
         return 0xffu;
     return r[2];
+}
+
+/* Panel input is a local ABC slot, FK names an absolute slot. */
+static inline uint8_t skp_override(const SoftkeyPagesState *s, unsigned int key) {
+    if (key >= 3u || s->ram_buf[1] > 1u) return 0xffu;
+    return skp_slot_override(s, s->ram_buf[1] * 3u + key);
+}
+
+/* FKP1 excludes the picker. Dynamic IDs are readable, never writable. */
+static inline uint8_t skp_fk_read(const SoftkeyPagesState *s, unsigned int slot) {
+    if (slot >= 6u || !skp_buf_is_valid(s->ram_buf)) return 0xffu;
+    uint8_t entry = skp_slot_override(s, slot);
+    if (entry != 0xffu)
+        return entry == 0x9fu || entry > 0xa4u ? 0xffu : entry;
+    uint8_t id = slot / 3u == s->ram_buf[1] ? s->soft_key_assignments[slot % 3u]
+                                           : s->ram_buf[slot + 2u];
+    return id <= SKP_FLIST_MAX_ID ? (uint8_t)(0xc0u + id) : 0xffu;
 }
 
 static inline bool skp_browse_tap(SoftkeyPagesState *s, unsigned int key, uint8_t menu) {

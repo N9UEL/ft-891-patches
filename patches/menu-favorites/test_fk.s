@@ -33,6 +33,9 @@ key_bus_f_clar: .space 4
 mode_task_call: .space 4
 soft_key_assignments: .space 4
 keys_fram: .space 4
+	.global fk_pages_marker, fk_pages_binding
+page_owner: .space 4
+fk_pages_marker: .space 4
 
 	.section .rodata
 fk_pairs:
@@ -64,6 +67,22 @@ fk_owned:
 	.asciz "FK01C,01;", "FK01C,01,END;"
 	.asciz "FK01C,02;", "FK01E,CURSOR;"
 	.asciz "FK01W,KEYS,B,FUNC:00;", "FK01E,RESOURCE;"
+	.asciz "FK01W,PAGES,P1B,MENU:1603;", "FK01E,RESOURCE;"
+	.byte 0
+fk_paged:
+	.asciz "FK01C,01;", "FK01C,01,PAGES,03F,02;"
+	.asciz "FK01C,02;", "FK01C,02,END;"
+	.asciz "FK01C,03;", "FK01E,CURSOR;"
+	.asciz "FK01W,KEYS,B,FUNC:00;", "FK01E,RESOURCE;"
+	.asciz "FK01Q,PAGES,P1A,FUNC:18;", "FK01Q,PAGES,P1A,FUNC:18,Y;"
+	.asciz "FK01Q,PAGES,P1B,TOOL:PROFL;", "FK01Q,PAGES,P1B,TOOL:PROFL,N;"
+	.asciz "FK01W,PAGES,P1B,TOOL:PROFL;", "FK01E,VALUE;"
+	.asciz "FK01A,PAGES,P1A,000;", "FK01A,PAGES,P1A,000,END;"
+	.asciz "FK01A,PAGES,P2B,001;", "FK01E,CURSOR;"
+	.asciz "FK01W,PAGES,P1B,MENU:1603;", "FK01V,PAGES,P1B,MENU:1603;"
+	.asciz "FK01W,PAGES,P2C,FUNC:42;", "FK01V,PAGES,P2C,FUNC:42;"
+	.asciz "FK01R,PAGES,P2D;", "FK01E,SLOT;"
+	.asciz "FK01R,PAGEX,P2A;", "FK01E,RESOURCE;"
 	.byte 0
 fk_plain:
 	.asciz "FK01C,00;", "FK01C,00,FAV,007,01;"
@@ -159,8 +178,21 @@ fram_save_setting_170:
 mode_task:
 	rts
 
+; Check the parser passed absolute slots and tagged values. Storage and
+; faults exercise the real owner in softkey-pages/test_sim.s.
+fk_pages_binding:
+	cmp.w #0x8601, r1
+	beq .Lpage_ok
+	cmp.w #0xea05, r1
+	beq .Lpage_ok
+	mov.b #0xff, r0l
+	rts
+.Lpage_ok:
+	mov.b r1h, r0l
+	rts
+
 test_fk:
-	mov.l #mode_task, er0
+	mov.l #0x5e000000+mode_task, er0
 	mov.l er0, @mode_task_call:24
 	mov.b #0xff, r0l
 	mov.b r0l, @io_port2:24
@@ -230,24 +262,48 @@ test_fk:
 	rts
 
 .Ltest_keys:
-	; Pages alone, then modekeys alone, then the global layout.
+	; Legacy pages, wrong owner, unknown ABI and a redirected mode task
+	; must suppress BOTH layouts. Only the exact owner can expose PAGES.
+	mov.l #0x40d88, er0
+	mov.l er0, @key_bus_f_clar:24
+	.macro no_layout
 	mov.l #fk_owned, er4
 	bsr .Lcases:16
-	bne .Lfk_bad
+	bne .Lfk_bad:16
+	.endm
+	no_layout
+	mov.l #0x464b5031, er0
+	mov.l er0, @fk_pages_marker:24
+	no_layout
+	mov.l @key_bus_f_clar:24, er0
+	mov.l er0, @page_owner:24
+	bset #1, @fk_pages_marker+3:24
+	no_layout
+	bclr #1, @fk_pages_marker+3:24
+	bset #0, @mode_task_call:24
+	no_layout
+	bclr #0, @mode_task_call:24
+	mov.l #fk_paged, er4
+	bsr .Lcases:16
+	bne .Lfk_bad:16
 	mov.l #0xffffffff, er0
+	mov.l er0, @mode_task_call:24
+	no_layout
+	mov.l #0xffffffff, er0
+	mov.l er0, @fk_pages_marker:24
 	mov.l er0, @key_bus_f_clar:24
 	mov.l er0, @mode_task_call:24
 	mov.l #fk_owned, er4
 	bsr .Lcases:16
-	bne .Lfk_bad
-	mov.l #mode_task, er0
+	bne .Lfk_bad:16
+	mov.l #0x5e000000+mode_task, er0
 	mov.l er0, @mode_task_call:24
 	mov.l #0x090d0803, er0
 	mov.l er0, @soft_key_assignments:24
 	mov.l er0, @keys_fram:24
 	mov.l #fk_plain, er4
 	bsr .Lcases:16
-	bne .Lfk_bad
+	bne .Lfk_bad:16
 	bset #0, @busy_during_load:24
 	mov.l #fk_plain_busy, er4
 	bsr .Lcases:16

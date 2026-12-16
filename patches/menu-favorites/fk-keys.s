@@ -4,6 +4,15 @@
 	.align 2
 	.global fk_keys_available, fk_keys_binding
 
+; FKP1 services for the optional page owner (only entered from this handler).
+; 46000: same idle gate; 46004: stock word check/save, preserving owner state.
+	jmp @fk_idle:24
+	stm.l er4-er6, @-er7
+	mov.b #1, r2l                 ; check pair before exposing a hidden ID
+	bsr .Lstock:16
+	ldm.l @er7+, er4-er6
+	rts
+
 ; Z set for a global layout. Soft-key pages owns F+CLAR even on P1;
 ; 891flash modekeys redirects the main loop's mode-task call on every mode.
 ; Check installed code, not the current labels, VS or stale FRAM records.
@@ -11,15 +20,82 @@ fk_keys_available:
 	mov.l @key_bus_f_clar:24, er0
 	cmp.l #0xffffffff, er0
 	bne .Llayout
+	mov.l @fk_pages_marker:24, er0
+	cmp.l #0xffffffff, er0
+	bne .Llayout
+.Lmode:
 	mov.l @mode_task_call:24, er0
-	and.l #0xffffff, er0
-	cmp.l #mode_task, er0
+	cmp.l #0x5e000000+mode_task, er0 ; exact stock JSR, not only its operand
 .Llayout:
+	rts
+
+; FKP1 must belong to the installed F+CLAR handler. Never fall back to
+; KEYS for a legacy page owner, an unknown ABI or per-mode switching.
+.Lpages_available:
+	mov.l @fk_pages_marker:24, er0
+	cmp.l #0x464b5031, er0
+	bne .Llayout
+	mov.l @key_bus_f_clar:24, er0
+	cmp.l #0xffffffff, er0
+	beq .Lmissing
+	mov.l @fk_pages_marker-4:24, er3
+	cmp.l er3, er0
+	beq .Lmode
+.Lmissing:
+	mov.b #1, r0l
+	rts
+
+	.global fk_layout_row, fk_pages_slot
+fk_layout_row:
+	bsr fk_keys_available:16
+	bne .Ltry_pages
+	mov.l #.Lkeys_row, er0
+	rts
+.Ltry_pages:
+	bsr .Lpages_available:16
+	bne .Lnone
+	mov.l #.Lpages_row, er0
+	rts
+.Lnone:
+	sub.l er0, er0
+	rts
+
+; Called only for five-character resources, with ER0 holding the first four.
+fk_pages_slot:
+	cmp.l #0x50414745, er0
+	bne .Lreturn_slot
+	mov.b @cat_cmd_buffer+10:24, r0l
+	cmp.b #'S', r0l
+	bne .Lreturn_slot
+	bsr .Lpages_available:16
+	bne .Lreturn_slot
+	mov.b #0xff, r4h
+	cmp.b #3, r1l
+	bne .Lreturn_slot
+	mov.b @cat_cmd_buffer+12:24, r0l
+	cmp.b #'P', r0l
+	bne .Lreturn_slot
+	mov.b @cat_cmd_buffer+14:24, r0l
+	add.b #-'A', r0l
+	cmp.b #2, r0l
+	bhi .Lreturn_slot
+	mov.b @cat_cmd_buffer+13:24, r0h
+	cmp.b #'1', r0h
+	beq .Lfirst
+	cmp.b #'2', r0h
+	bne .Lreturn_slot
+	add.b #3, r0l
+.Lfirst:
+	or.b #0x40, r0l
+	mov.b r0l, r4h
+.Lreturn_slot:
 	rts
 
 ; R1L = slot, R1H = raw stock ID or ff (read). Return live ID, fe (BUSY)
 ; or ff (SAVE). FK has saved er4..er6 and no longer needs the parse state.
 fk_keys_binding:
+	sub.b r2l, r2l                ; global no-op needs no SPI access
+.Lstock:
 	mov.b r1l, r4l
 	extu.w r4
 	extu.l er4
@@ -30,13 +106,19 @@ fk_keys_binding:
 	cmp.b #0xff, r1h
 	beq .Lreturn
 	cmp.b r1h, r0l
+	bne .Lcheck_stock
+	mov.b r2l, r2l
 	beq .Lreturn
+.Lcheck_stock:
 	mov.b r0l, r6l
 	mov.b r1h, r6h
 	mov.l er4, er5
 	bclr #0, r5l                 ; A/B or C/F-LIST page
 	bsr .Lcheck_pair:16           ; don't overwrite an out-of-sync neighbor
 	bne .Lfailed
+	mov.b r6l, r0l
+	cmp.b r6h, r0l                ; verify even an unchanged ID under an override
+	beq .Lreturn
 	jsr @fk_idle:24
 	beq .Lbusy
 	mov.b r6h, @er4
@@ -80,3 +162,7 @@ fk_keys_binding:
 	mov.w @er5, r1
 	cmp.w r1, r0
 	rts
+
+	.section .rodata
+.Lkeys_row:  .asciz ",KEYS,007,02;"
+.Lpages_row: .asciz ",PAGES,03F,02;"

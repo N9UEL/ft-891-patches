@@ -23,22 +23,22 @@
 
 	.global _skp_f_chord
 	.global _skp_current_page
-	.global skp_ensure_loaded
+	.global skp_ensure_loaded, buf_is_valid, snapshot_live
 
 ; ---------------------------------------------------------------------------
 ; Internal helper: buf_is_valid
-;   Output: r0l = 1 if skp_ram_buf[0..7] has magic 'P', page <= 1, and all
+;   Input: er1 points to an eight-byte page bank.
+;   Output: r0l = 1 if the bank has magic 'P', page <= 1, and all
 ;           6 function IDs <= 42; else 0.
 ; ---------------------------------------------------------------------------
 buf_is_valid:
-	mov.b	@skp_ram_buf:24, r0l
+	mov.b	@er1+, r0l
 	cmp.b	#0x50, r0l		; 'P'
 	bne	.Lbiv_bad:8
-	mov.b	@skp_ram_buf+1:24, r0l
+	mov.b	@er1+, r0l
 	cmp.b	#1, r0l
 	bhi	.Lbiv_bad:8
 
-	mov.l	#skp_ram_buf+2, er1
 	mov.b	#6, r0h
 .Lbiv_loop:
 	mov.b	@er1+, r0l
@@ -69,6 +69,7 @@ ensure_loaded:
 	mov.l	#skp_ram_buf, er3
 	jsr	@fram_read_block:24
 
+	mov.l	#skp_ram_buf, er1
 	jsr	@buf_is_valid:24
 	cmp.b	#0, r0l
 	bne	.Lel_mark:8

@@ -6,6 +6,7 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
+> **1.4 connects the shared FK handler to [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat).** Simulator only.
 > **1.3 adds [plain A/B/C configuration](#changing-a-plain-key-over-cat) to the [FK interface](#changing-a-favorite-over-cat) introduced in 1.2.** Both are simulator-only.
 > No hardware qualification or website bundle is implied.
 >
@@ -73,8 +74,7 @@ CAT connection on idle receive. Close popups, release the keys and leave TX
 Watch off. Check `AI;` returns `AI0;` first. Stop if not; FK never changes AI.
 Send one request at a time and wait for its exact reply. Walk discovery to
 `END` and probe every proposed change before writing any. With the default
-F+B and [Soft-key pages](../softkey-pages/README.md) or community per-mode
-keys installed:
+F+B and community per-mode keys (or an older, panel-only Soft-key pages):
 
 | Request | Reply |
 | --- | --- |
@@ -124,8 +124,9 @@ after returning to idle receive.
   means assignable, not usable in the current mode. **Check the label before
   pressing a key. Some functions can transmit.**
 - No `KEYS` row? Don't infer the layout from the labels or build code.
-  On either soft-key page and with per-mode keys, direct requests return
-  `FK01E,RESOURCE;`. FK does not offer `PAGES` or `MODEKEYS` here.
+  On either soft-key page and with per-mode keys, direct `KEYS` requests
+  return `FK01E,RESOURCE;`. With [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat),
+  discovery offers `PAGES,03F` instead. There is no `MODEKEYS` provider here.
 
 ### Shift-layer label reference
 
@@ -160,7 +161,7 @@ Optional MAIN interface: check `FPW1` at `0x43FFC` before calling `0x44000` with
 Stock normalizes case and can reject TX Watch traffic or a 55-byte request
 with `?;` before dispatch. Check version before syntax, including the 46-byte
 v1 limit. Validate the counted fields before checking idle RX, destination,
-cursor and eligibility. The longest KEYS reply is a 39-byte negative probe,
+cursor and eligibility. The longest negative probe is 39 bytes for KEYS or 42 for PAGES,
 within the 56-byte limit. Reuse the 60-byte staging slot and stock reply
 routine at `0x1936A`.
 
@@ -176,8 +177,8 @@ persistent format, RAM allocation, key events or editor calls.
 
 [KEYS](fk-keys.s) shares that parser, RX gate and reply path. It needs no
 second CAT hook or dispatcher. Discovery and direct requests both require
-an unused Key Bus F+CLAR slot (`0x40210`) and the stock mode-task target
-at `0x15EE`. This excludes [Soft-key pages](../softkey-pages/patch.toml)
+an unused Key Bus F+CLAR slot (`0x40210`), an erased page API marker
+and the stock mode-task call at `0x15EE`. This excludes [Soft-key pages](../softkey-pages/patch.toml)
 and [modekeys](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/modekeys)
 regardless of the active bank or stale FRAM from a different build.
 
@@ -196,7 +197,7 @@ restores the old live ID, not necessarily the stored value.
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
 | MAIN hooks | `0x00B940`, `0x02A940`, `0x019444` | Encoder route, tick and FK handler pointer. Display Bus slot 0 (`0x44300`) supplies the live toast. |
-| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45D52`, `0x46000`–`0x460AB` (3559 B total) | FK uses 1363 + 172 B, up 274 B from 1.2. |
+| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45D80`, `0x46000`–`0x4618C` (3830 B total) | FK uses 1409 + 397 B, up 271 B from 1.3. |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |
 

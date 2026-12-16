@@ -14,6 +14,22 @@ FAVORITES = Path(__file__).parents[1] / "patches/menu-favorites"
 
 
 class FKTests(unittest.TestCase):
+    def test_pages_permanent_read_ids_match_action_owners(self):
+        # An unavailable action must retain its public identity. This table
+        # decodes old records, not picker availability or assignment policy.
+        source = (FAVORITES.parent / "softkey-pages/fk-pages.s").read_text()
+        identities = re.findall(
+            r'\.byte (0x[0-9a-f]+)\s+\.asciz ",([A-Z]+:[A-Z0-9]+);"', source
+        )
+        self.assertCountEqual(
+            [(int(code, 16), value) for code, value in identities],
+            [
+                (entry["code"], f"{entry['type'].upper()}:{entry['id']}")
+                for path in FAVORITES.parent.glob("*/patch.toml")
+                for entry in tomllib.loads(path.read_text()).get("actions", [])
+            ],
+        )
+
     def test_pinned_inputs(self):
         for name, expected in {
             "actions.toml": "844a514e37bfb378994129d30906ce547b45240275450f26657b508cc50f5cbb",
@@ -66,6 +82,8 @@ class FKTests(unittest.TestCase):
         for bank, *_, request, reply in vectors["bindings"]:
             if bank in {"favorites", "plain"}:
                 self.assertIn((request, reply), pairs)
+        blocked = vectors["blocked"]
+        self.assertIn((blocked["request"], blocked["error"]), pairs)
         for kind in ("write", "request"):
             self.assertIn((vectors["limits"][kind], "FK01E,RESOURCE;"), pairs)
         # Case folding, framing and the 55-byte rejection happen before dispatch.

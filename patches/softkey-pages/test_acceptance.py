@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import tomllib
+from pathlib import Path
+
 from tools.acceptance import (
     MAIN_SOFT_KEY_ASSIGNMENTS,
     EmbeddedMainStack,
@@ -10,6 +14,9 @@ from tools.acceptance import (
     lcd_region_diff_count,
 )
 
+FIXTURES = Path(__file__).parents[2] / "tests/fixtures/fk-v1"
+VECTORS = json.loads((FIXTURES / "vectors.json").read_text())
+STOCK = tomllib.loads((FIXTURES / "actions.toml").read_text())["stock"]
 FRAM_SKP_BASE = 0x5807
 
 
@@ -272,6 +279,12 @@ class ReportedPageTests(ReportedMainStack, CurrentPage, RadioTestCase):
 class SoftkeyPagesAcceptanceTests(CurrentPage, NumberedKeys, RadioTestCase):
     patches = ("key-bus", "softkey-pages")
 
+    def test_fk_pages_without_handler(self):
+        image = self.sim.fram_bytes()
+        self.assert_cat("FK01C,00;", "?;")
+        self.assert_cat("FK01W,PAGES,P1A,MENU:1603;", "?;")
+        self.assertEqual(self.sim.fram_bytes(), image)
+
     def test_without_live_handler_and_with_invalid_neighbors(self):
         image = bytearray(self.sim.fram_bytes())
         image[OVERRIDES : OVERRIDES + 12] = (
@@ -404,3 +417,187 @@ class SoftkeyPagesAcceptanceTests(CurrentPage, NumberedKeys, RadioTestCase):
         payload = self.operating_payload(board="panel")
         self.assertTrue(payload[6] & 0x80)
         self.assertEqual(payload[72:76], b"\xa0P1 ")
+
+
+class PagesCATTests(RadioTestCase):
+    patches = ("key-bus", "display-bus", "menu-favorites", "softkey-pages")
+
+    def check_binding(self, slot, value, *, write_bytes=0):
+        writes = self.sim.status().fram_write_count
+        reply = f"FK01V,PAGES,{slot},{value};"
+        self.assert_cat(
+            f"FK01Q,PAGES,{slot},{value};", f"FK01Q,PAGES,{slot},{value},Y;"
+        )
+        for _ in range(2):
+            self.assert_cat(f"FK01W,PAGES,{slot},{value};", reply)
+            self.assert_cat(f"FK01R,PAGES,{slot};", reply)
+        self.assertEqual(self.sim.status().fram_write_count, writes + write_bytes)
+
+    def test_fk_pages_active_and_inactive_then_restart(self):
+        image = bytearray(self.sim.fram_bytes())
+        self.check_binding("P2A", "FUNC:10")
+        self.check_binding("P1A", "FUNC:09")
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.check_binding("P1A", "FUNC:10", write_bytes=2)
+        image[0x16E] = 10
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.check_binding("P2B", "FUNC:00", write_bytes=8)
+        image[FRAM_SKP_BASE : FRAM_SKP_BASE + 8] = bytes([0x50, 0, 10, 13, 8, 10, 0, 3])
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.check_binding("P2C", "FUNC:18", write_bytes=1)
+        image[FRAM_SKP_BASE + 7] = 18
+        self.check_binding("P1B", "MENU:1603", write_bytes=4)
+        image[OVERRIDES + 4 : OVERRIDES + 8] = record(1, 0x86)
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.assert_softkeys("WDH", "HFP", "NB", board="panel")
+        self.power_cycle()
+        self.assert_softkeys("WDH", "HFP", "NB", board="panel")
+        self.chord("F", "CLAR")
+        self.assert_softkeys("WDH", "TNR", "MOX", board="panel")
+        self.check_binding("P1B", "FUNC:13", write_bytes=4)
+        self.check_binding("P2C", "MENU:1601", write_bytes=4)
+        self.check_binding("P2C", "FUNC:03", write_bytes=6)
+        self.check_binding("P1A", "FUNC:09", write_bytes=1)
+        self.assert_softkeys("WDH", "TNR", "MON", board="panel")
+        self.power_cycle()
+        self.assert_softkeys("WDH", "TNR", "MON", board="panel")
+        self.chord("F", "CLAR")
+        self.assert_softkeys("SFT", "SCP", "NB", board="panel")
+        self.assert_wdt_healthy()
+
+    def test_fk_pages_bounded_discovery_and_busy_precedence(self):
+        image = self.sim.fram_bytes()
+        writes = self.sim.status().fram_write_count
+        for slot in ("P1A", "P1B", "P1C", "P2A", "P2B", "P2C"):
+            self.assert_cat(f"FK01A,PAGES,{slot},000;", f"FK01A,PAGES,{slot},000,END;")
+            self.assert_cat(f"FK01A,PAGES,{slot},999;", "FK01E,CURSOR;")
+        blocked = VECTORS["blocked"]
+        self.assert_cat(blocked["request"], blocked["error"])
+        for action in (
+            "MENU:0001",
+            "MENU:1624",
+            "FUNC:43",
+            "FUNC:99",
+            "TOOL:NEW",
+            "PAGE:MODS",
+        ):
+            self.assert_cat(
+                f"FK01Q,PAGES,P1B,{action};", f"FK01Q,PAGES,P1B,{action},N;"
+            )
+            self.assert_cat(f"FK01W,PAGES,P1B,{action};", "FK01E,VALUE;")
+        for slot in ("A", "P1", "P1D", "P0A", "P2CC", "P3C", "A2A"):
+            self.assert_cat(f"FK01W,PAGES,{slot},FUNC:00;", "FK01E,SLOT;")
+        with self.hold("F"):
+            for body in (
+                "C,00",
+                "A,PAGES,P2C,000",
+                "R,PAGES,P1A",
+                "Q,PAGES,P1B,MENU:0101",
+                "W,PAGES,P1C,FUNC:18",
+                "W,PAGES,P2A,MENU:1603",
+                "R,PAGES,P3A",
+            ):
+                self.assert_cat(f"FK01{body};", "FK01E,BUSY;")
+            self.assert_cat("FK01W,PAGES,P3A,MENU:123;", "FK01E,FORMAT;")
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+
+    def test_fk_pages_panel_rebind_is_live_before_snapshot(self):
+        self.chord("F", "CLAR")
+        saved = self.fram(FRAM_SKP_BASE, 8)
+        self.check_binding("P2B", "MENU:1603", write_bytes=4)
+        self.tap("F")
+        self.assert_in_flist()
+        self.assert_cat("FK01W,PAGES,P1A,FUNC:18;", "FK01E,BUSY;")
+        self.long_hold("B")
+        self.assert_cat("FK01R,PAGES,P2B;", "FK01V,PAGES,P2B,FUNC:00;")
+        self.assert_fram(FRAM_SKP_BASE, saved)
+        self.check_binding("P1B", "FUNC:10", write_bytes=1)
+        self.power_cycle()
+        self.assert_cat("FK01R,PAGES,P2B;", "FK01V,PAGES,P2B,FUNC:00;")
+        self.long_hold("F", hold_ms=2250)
+        self.assert_in_menu("01-01", editing=False)
+        self.tap("B")
+        self.assert_cat("FK01W,PAGES,P2B,FUNC:10;", "FK01E,BUSY;")
+        self.tap("B")
+        self.tap("F")
+        self.assert_cat("FK01R,PAGES,P2B;", "FK01V,PAGES,P2B,MENU:0101;")
+        self.chord("F", "CLAR")
+        self.assert_cat("FK01R,PAGES,P1B;", "FK01V,PAGES,P1B,FUNC:10;")
+        self.check_binding("P2B", "FUNC:03", write_bytes=5)
+        self.assert_fram(OVERRIDES + 16, b"\xff" * 4)
+        self.chord("F", "CLAR")
+        self.assert_softkeys("WDH", "MON", "MON", board="panel")
+        self.assert_wdt_healthy()
+
+    def test_fk_pages_unavailable_unknown_and_damaged_records_on_upgrade(self):
+        image = bytearray(self.sim.fram_bytes())
+        image[FRAM_SKP_BASE : FRAM_SKP_BASE + 8] = b"P\x01\x01\x02\xff\x04\x05\x06"
+        image[OVERRIDES : OVERRIDES + 12] = b"K\x00\x86\x00M\x01\xa1\x00M\x02\xfe\x01"
+        for slot, code in enumerate((0xA0, 0xA1, 0xA2), 3):
+            image[OVERRIDES + 4 * slot : OVERRIDES + 4 * slot + 4] = bytes(
+                [ord("M"), slot, code, code ^ 255]
+            )
+        self.sim.load_fram(bytes(image))
+        self.power_cycle()
+        self.assert_softkeys("SFT", "N/A", "N/A", board="panel")
+        before = bytearray(self.sim.fram_bytes())
+        writes = self.sim.status().fram_write_count
+        self.assert_cat("FK01R,PAGES,P1A;", "FK01V,PAGES,P1A,FUNC:09;")
+        self.assert_cat("FK01R,PAGES,P1B;", "FK01E,SAVE;")
+        self.assert_cat("FK01R,PAGES,P1C;", "FK01E,SAVE;")
+        for bank, slot, _, _, request, reply in VECTORS["bindings"]:
+            if bank == "pages":
+                self.assert_cat(f"FK01R,PAGES,{slot};", reply)
+                self.assert_cat(request, "FK01E,VALUE;")
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.check_binding("P1B", "MENU:1603", write_bytes=4)
+        self.check_binding("P1C", "FUNC:08", write_bytes=4)
+        before[OVERRIDES + 4 : OVERRIDES + 12] = record(1, 0x86) + b"\xff" * 4
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.check_binding("P2C", "FUNC:00", write_bytes=12)
+        self.power_cycle()
+        self.assert_softkeys("SFT", "HFP", "NB", board="panel")
+        self.chord("F", "CLAR")
+        self.assert_softkeys("N/A", "N/A", "TNR", board="panel")
+        self.assert_wdt_healthy()
+
+    def test_fk_pages_every_stock_action_and_all_six_overrides(self):
+        menus = [
+            f"MENU:{section:02}{row:02}"
+            for section, count in enumerate(STOCK["menu_counts"], 1)
+            for row in range(1, count + 1)
+        ]
+        image = bytearray(self.sim.fram_bytes())
+        active = self.ram(0xFF241C)
+        for index, action in enumerate(menus):
+            n = index % 6
+            slot = f"P{n // 3 + 1}{'ABC'[n % 3]}"
+            self.assert_cat(
+                f"FK01Q,PAGES,{slot},{action};",
+                f"FK01Q,PAGES,{slot},{action},Y;",
+                wait_ms=80,
+            )
+            self.assert_cat(
+                f"FK01W,PAGES,{slot},{action};",
+                f"FK01V,PAGES,{slot},{action};",
+                wait_ms=80,
+            )
+            image[OVERRIDES + n * 4 : OVERRIDES + n * 4 + 4] = record(n, index)
+            self.assertEqual(self.sim.fram_bytes(), image)
+        for code in STOCK["functions"].values():
+            value = f"FUNC:{code:02}"
+            self.assert_cat(
+                f"FK01Q,PAGES,P1C,{value};", f"FK01Q,PAGES,P1C,{value},Y;", wait_ms=80
+            )
+            self.assert_cat(
+                f"FK01W,PAGES,P1C,{value};", f"FK01V,PAGES,P1C,{value};", wait_ms=80
+            )
+            image[OVERRIDES + 8 : OVERRIDES + 12] = b"\xff" * 4
+            image[0x170] = code
+            self.assertEqual(self.sim.fram_bytes(), image)
+            self.assert_ram(0xFF241C, active)
+            self.assertFalse(self.dsp().tx_active)
+        self.assert_on_operating_screen()
+        self.assert_wdt_healthy()

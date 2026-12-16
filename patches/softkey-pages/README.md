@@ -33,6 +33,45 @@ Doubles your front-panel `[A]`/`[B]`/`[C]` soft keys from **3 to 6** by letting 
 
 To undo a numbered key, open F-LIST on that page and hold the same key on the desired function. Even reassigning the original function removes the numbered shortcut. See the [mnemonics](../menu-favorites/menu-abbreviations.md). No `menu-favorites` dependency is required to assign keys or open rows.
 
+### Configure either page over CAT
+
+Use **Soft-key pages 1.2** with **[Menu Favorites 1.4](../menu-favorites/README.md#changing-a-favorite-over-cat)**,
+Key Bus and Display Bus, built together from stock MAIN. Simulator only.
+The panel still works without Favorites, but there's no FK handler then.
+Older page builds don't offer `PAGES`. Discover the layout on every connection;
+never guess from a build code or from the current labels.
+
+On idle receive with no keys held, popups or TX Watch, use an exclusive
+connection. Require `AI;` → `AI0;`. Send one command at a time. For example,
+replace the default MON on **P2C** with **16-03 HF PWR** while still on P1:
+
+| Request | Reply |
+| --- | --- |
+| `FK01C,00;` | `FK01C,00,FAV,007,01;` |
+| `FK01C,01;` | `FK01C,01,PAGES,03F,02;` |
+| `FK01C,02;` | `FK01C,02,END;` |
+| `FK01Q,PAGES,P2C,MENU:1603;` | `FK01Q,PAGES,P2C,MENU:1603,Y;` |
+| `FK01R,PAGES,P2C;` | `FK01V,PAGES,P2C,FUNC:03;` |
+| **After confirmation:** `FK01W,PAGES,P2C,MENU:1603;` | `FK01V,PAGES,P2C,MENU:1603;` |
+| `FK01R,PAGES,P2C;` | `FK01V,PAGES,P2C,MENU:1603;` |
+
+The active page, power settings and F+C stay put. Switch to P2 to see HFP.
+To restore MON, use `FUNC:03` in the same sequence. Skip unchanged writes.
+Stop on errors, timeouts or unexpected replies. After an uncertain write,
+rediscover and read again, **don't retry** or assume a rollback.
+
+- `03F` covers **P1A P1B P1C P2A P2B P2C** in that order. Choose any of the
+  [159 Menu items or 43 F-LIST functions](https://github.com/rwjblue/ft-891-firmware-study/blob/79f901ae7c87b73ec0769c35ed4bae41cf5d0cc8/docs/configuration-presets.md#actions).
+  Assignment doesn't run anything. Check labels before use: some keys can transmit.
+- Read an existing MODS shortcut by permanent ID, even if the tool is now
+  unavailable (`N/A`). **Assign tools and the grid on the panel only.** For
+  `PAGE` and `TOOL`, probes return `N` and writes `VALUE` even for the same
+  ID. `A` ends at `000`; that means no CAT picker, not an empty grid.
+- An unknown or damaged `M` record returns `SAVE` on read, not the hidden
+  function. Stop a preset apply there. A deliberate replacement with a valid
+  Menu or function can still clear it. For an invalid `K`, both the panel
+  and FK fall back to the stock function. Reads never repair FRAM.
+
 ## Stacking & compatibility
 
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch).
@@ -58,16 +97,51 @@ Two `key-bus` slots handle switching and preview. A third handles plain keys and
 
 In RadioSim with stock PANEL 01-01, identical assignments on both pages gave identical 160×48 images on 0.1. On 0.2 only the digit changed (12 pixels). Restarting on `P2` reproduced the same screen. The [acceptance tests](test_acceptance.py) check both the minimal stack and the earlier `0CC-000QW3` MAIN selection rebuilt with current sources, not the later paired installation.
 
+### FK owner and persistence
+
+The [v1 handler](../menu-favorites/fk.s) owns framing, discovery, eligibility,
+errors and the idle-RX gate. It requires `FKP1` at `0x461FC`, the preceding
+owner pointer matching Key Bus F+CLAR, and the stock mode-task call. On a
+mismatch it never calls the [page owner](fk-pages.s). A redirected mode task
+excludes both `KEYS` and `PAGES`. No hybrid or per-mode routing here.
+
+At `0x46200`, R1L names slot 0–5 and R1H holds the Menu index, `0xC0` plus
+function ID, or `0xFF` for read. R0L returns the effective encoding, `0xA0`
+with an ID suffix in ER2, `0xFE` busy or `0xFF` uncertain. Only this synchronous
+handler calls back to `0x46000` (idle) and `0x46004` (checked stock save).
+The CAT buffer tail at offsets 48–59 stages read-back. No gesture or page flip.
+
+- Active IDs come from live A/B/C, **not** the last page snapshot. As with
+  panel rebinding, only the stock word is saved; the next flip captures it.
+  An inactive edit changes one saved byte, or initializes the eight-byte bank
+  on first change. The selector doesn't move. Old valid banks need no migration.
+- A Menu edit only writes that slot's four-byte override. For a function,
+  verify the underlying ID before clearing a covering `K` or `M`, even when
+  the ID itself hasn't changed. Compare the cached bank and override with
+  FRAM before saving, recheck idle before each save and check the saved unit
+  and effective binding. A transition between two saves returns `SAVE`, not
+  `BUSY`: the hidden ID may already have changed. No multi-record atomicity.
+
 ### Resource footprint
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
 | `key-bus` pointer slots | `f_chord[4]` (`0x40210`) + `f_preview[1]` (`0x40284`) + `modal_key[3]` (`0x402AC`) — 3 × 4 B | Operating-screen CLAR stays stock. |
 | MAIN hooks | `0x022F42`, `0x022284`, `0x022402`, `0x02A93C`, `0x0055E2`, `0x005656`, `0x005684` | Badge, labels, Menu header, timer and stock assignment saves. |
-| MAIN flash cave | `0x40D00`–`0x40F07`, `0x45000`–`0x45747`, `0x45DFC`–`0x45F39` (2698 B code/tables + 4 B marker) | High erased arena. |
+| MAIN flash cave | `0x40D00`–`0x40EFF`, `0x45000`–`0x45747`, `0x45DFC`–`0x45F39`, `0x461F8`–`0x46488` (3339 B code/tables + 8 B markers + 4 B owner pointer) | High erased arena. |
 | MAIN scratch RAM | `0xFF900C`–`0xFF9015` and `0xFF9070`–`0xFF908E` (41 B) | Existing page cache, numbered records and prompt state. |
 | External SPI FRAM | `0x5807`–`0x580E` and `0x5B80`–`0x5B97` (32 B) | Original eight-byte page bank plus six independent Menu or MODS overrides. |
 
 ### Build & verify
 
 After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-cpu-simulator), run `mise -E h8 run verify-all softkey-pages` from the repo root. See [private builds](../../CONTRIBUTING.md#build-one-patch) and [the bench card](bench-card.md).
+
+For the paired provider run `mise -E h8 run verify-all menu-favorites softkey-pages`
+and, with private inputs, `mise -E h8 run test-acceptance softkey-pages menu-favorites function-pages -k test_fk`.
+The [protocol](https://github.com/rwjblue/ft-891-firmware-study/blob/79f901ae7c87b73ec0769c35ed4bae41cf5d0cc8/docs/configuration-protocol.md)
+and [pinned fixtures](../../tests/fixtures/fk-v1) define the wire IDs. The CPU
+harness injects late busy, stale data and dropped writes. RadioSim checks
+all stock IDs, panel edits, unavailable tools, unchanged neighbors and restart.
+The full stock-action loop used 80 ms per exchange; shorter simulator waits
+produced a partial reply at 15 ms and a stock `?;` at 30 ms. These are not
+hardware timing limits.

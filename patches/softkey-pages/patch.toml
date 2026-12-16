@@ -1,6 +1,6 @@
 name = "FT-891 Soft-Key Paging ([F]+[CLAR])"
-version = "1.1.0"
-note = "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Tap a key twice in Menu browse to assign a numbered item after checking the destination. Hold still binds a shared Shift favorite with menu-favorites. Stores six independent Menu or MODS overrides in 0x5b80..0x5b97. Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys."
+version = "1.2.0"
+note = "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Tap a key twice in Menu browse to assign a numbered item after checking the destination. Hold still binds a shared Shift favorite with menu-favorites. Stores six independent Menu or MODS overrides in 0x5b80..0x5b97. Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Menu Favorites 1.4 adds optional CAT FK v1 configuration of both pages without switching pages or running a key. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys."
 requires = ["key-bus"]
 conflicts = ["modekeys"]
 
@@ -36,7 +36,7 @@ release = "01-10"
 address = 0x40d00
 sources = ["entry.s"]
 over = "erased"
-size = 520
+size = 512
 
 [[target.main.place]]
 address = 0x45000
@@ -55,6 +55,23 @@ address = 0x45e00
 sources = ["mods.s"]
 over = "erased"
 size = 314
+
+# FKP1: the shared handler matches this owner against Key Bus F+CLAR.
+[[target.main.ptr]]
+address = 0x461f8
+symbol = "_skp_f_chord"
+over = "erased"
+
+[[target.main.bytes]]
+address = 0x461fc
+hex = "464b5031"
+expect = "ffffffff"
+
+[[target.main.place]]
+address = 0x46200
+sources = ["fk-pages.s"]
+over = "erased"
+size = 649
 
 # Last modal slot, after profiles, quick-tune and live power dismissal.
 [[target.main.ptr]]
@@ -112,6 +129,9 @@ insn = "jsr"
 symbol = "_skp_current_page"
 
 [target.main.symbols]
+fk_idle = 0x46000
+fk_stock_binding = 0x46004
+cat_cmd_buffer = 0xff81c8
 fp_marker = 0x4901c
 fp_action = 0x49020
 held_keys = 0xff2410

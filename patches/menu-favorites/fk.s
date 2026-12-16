@@ -1,6 +1,6 @@
 ; MAIN 01-10, FK v1. Stock owns framing, case folding, queue and transmission.
 ; Parse the counted parameters, never a sentinel in the 60-byte staging slot.
-; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot (0..2 FAV, 80..82 KEYS)
+; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot (0..2 FAV, 40..45 PAGES, 80..82 KEYS)
 ; or pending destination error. R2L = cursor or proposed entry (ff means ineligible).
 	.h8300sx
 	.text
@@ -51,6 +51,11 @@ _fav_fk:
 	mov.l @cat_cmd_buffer+6:24, er0
 	cmp.l #0x4641562c, er0         ; FAV, including the delimiter
 	beq .Lletter
+	cmp.b #5, r3h
+	bne .Lkeys
+	jsr @fk_pages_slot:24
+	bra .Loperation
+.Lkeys:
 	cmp.b #4, r3h
 	bne .Loperation
 	cmp.l #0x4b455953, er0         ; KEYS
@@ -112,7 +117,7 @@ _fav_fk:
 	mov.b r0l, r3h
 	bsr .Lpair:16
 	bcs .Lformat:16
-	btst #7, r4h                  ; no numbered Menu on stock letters
+	btst #7, r4h                  ; no numbered Menu on global letters
 	bne .Lcomplete:16
 	dec.b r3h
 	cmp.b #18, r3h
@@ -139,14 +144,17 @@ _fav_fk:
 	bne .Lformat:16
 	bsr .Lpair:16
 	bcs .Lformat:16
-	btst #7, r4h
-	beq .Lfav_func
+	cmp.b #0x40, r4h
+	blo .Lfav_func
 	cmp.b #42, r0l                ; F-LIST saves before checking mode validity
 	bhi .Lcomplete
-	bra .Leligible
+	btst #7, r4h
+	bne .Leligible
+	bra .Ltag_func
 .Lfav_func:
 	jsr @fav_function_allowed:24
 	bcc .Lcomplete
+.Ltag_func:
 	add.b #0xc0, r0l
 .Leligible:
 	mov.b r0l, r2l
@@ -177,12 +185,12 @@ _fav_fk:
 	mov.l #.Lresource_row, er0
 	cmp.b #0, r2l
 	beq .Lappend:16
-	jsr @fk_keys_available:24
-	bne .Lfav_only
-	mov.l #.Lkeys_row, er0
+	jsr @fk_layout_row:24
+	mov.l er0, er0
+	beq .Lfav_only
 	cmp.b #1, r2l
 	beq .Lappend:16
-	dec.b r2l                     ; KEYS adds one row before END
+	dec.b r2l                     ; at most one plain layout after FAV
 .Lfav_only:
 	cmp.b #1, r2l
 	bne .Lcursor:16
@@ -218,7 +226,23 @@ _fav_fk:
 	mov.b r2l, r1h
 .Lowner:
 	btst #7, r1l
+	bne .Lglobal
+	btst #6, r1l
 	beq .Lload
+	and.b #0x3f, r1l
+	jsr @fk_pages_binding:24
+	cmp.b #0xfe, r0l
+	beq .Lbusy:16
+	cmp.b #0xff, r0l
+	beq .Lsave_error:16
+	mov.l #cat_cmd_buffer+15, er1
+	cmp.b #0xa0, r0l
+	bne .Lreport_key:16
+	mov.b #'V', r0h
+	mov.b r0h, @cat_cmd_buffer+4:24
+	mov.l er2, er0                ; PAGES supplied the typed dynamic suffix
+	bra .Lappend:16
+.Lglobal:
 	and.b #0x7f, r1l
 	jsr @fk_keys_binding:24
 	cmp.b #0xfe, r0l
@@ -478,7 +502,6 @@ fk_idle:
 .Lmenu_name:    .asciz "MENU:"
 .Lfunc_name:    .asciz "FUNC:"
 .Lresource_row: .asciz ",FAV,007,01;"
-.Lkeys_row:     .asciz ",KEYS,007,02;"
 .Llist_end:     .asciz ",END;"
 .Lyes:          .asciz ",Y;"
 .Lno:           .asciz ",N;"

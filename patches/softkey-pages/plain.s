@@ -4,7 +4,7 @@
 	.section .text
 	.align 2
 	.global _skp_load_menus
-	.global record, write_record, rx_common
+	.global record, write_record, rx_common, slot_record, decode_record
 	.global _skp_labels
 	.global _skp_menu_frame
 	.global _skp_tick
@@ -49,6 +49,7 @@ record:
 	beq	.Lfirst:8
 	add.b	#3, r0l
 .Lfirst:
+slot_record:
 	extu.w	r0
 	extu.l	er0
 	mov.l	er0, er3
@@ -61,6 +62,7 @@ record:
 ; records (stay inert), or 0xff for absent/invalid legacy Menu records.
 lookup:
 	jsr	@record:24
+decode_record:
 	mov.b	@er3, r0l
 	cmp.b	#0x4d, r0l
 	beq	.Lmods:8
