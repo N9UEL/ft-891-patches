@@ -6,6 +6,7 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
+> **1.7 adds [MODS and tool configuration](../softkey-pages/README.md#assign-mods-and-tools-over-cat) on both pages with Soft-key pages 1.3.** Simulator only.
 > **1.6 adds [both Idle MULTI 0.3 bindings](../idle-multi/README.md#configure-both-dials-over-cat) on any key layout.** Simulator only.
 > **1.5 adds [per-mode key configuration](#changing-a-per-mode-key-over-cat) for community modekeys 1.0.** Simulator only.
 > **1.4 connects the shared FK handler to [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat).** Simulator only.
@@ -199,7 +200,8 @@ Stock normalizes case and can reject TX Watch traffic or a 55-byte request
 with `?;` before dispatch. Check version before syntax, including the 46-byte
 v1 limit. Validate the counted fields before checking idle RX, destination,
 cursor and eligibility. The longest negative probe reply is 39 bytes for KEYS, 42 for PAGES, 45 for MULTI or 47 for MODEKEYS,
-within the 56-byte limit. Reuse the 60-byte staging slot and stock reply
+within the 56-byte limit. A `PAGES` picker row with an 18-character ID
+uses 50 bytes. Reuse the 60-byte staging slot and stock reply
 routine at `0x1936A`.
 
 CW Spot, keyer playback (including gaps) and DVS recording or playback
@@ -251,20 +253,26 @@ from an assignment.
 owner](../idle-multi/README.md#optional-fk-owner). `Q` and `W` use its panel
 validator, not the favorite or plain-key function lists.
 
+Only `PAGES` can have dynamic choices. The [FKA1 check](fk-keys.s)
+requires the matching FKP1 owner as well. Without it, the handler never
+calls the extension: the list ends at `000`, `Q` returns `N` and `W`
+returns `VALUE` for dynamic proposals on valid destinations.
+
 ### Resource footprint
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
 | MAIN hooks | `0x00B940`, `0x02A940`, `0x019444` | Encoder route, tick and FK handler pointer. Display Bus slot 0 (`0x44300`) supplies the live toast. |
-| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45DD0`, `0x46000`–`0x4618C`, `0x46500`–`0x467A3`, `0x46800`–`0x46939` (4900 B total) | FK uses 1489 + 397 + 676 + 314 B, up 342 B from 1.5. |
+| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45DE8`, `0x46000`–`0x461CC`, `0x46500`–`0x467A3`, `0x46800`–`0x46939` (4988 B total) | FK uses 1513 + 461 + 676 + 314 B, up 88 B from 1.6. |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |
 
 Checked against the [upstream ledgers](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/docs),
 local manifests and a stock MAIN image. The four FK regions leave room for
 [the MODS shortcut work](https://github.com/rwjblue/ft-891-patches/pull/154)
-at `0x45DFC`–`0x45F39` and FKP1 at `0x461F8`–`0x46488`. No new RAM, FRAM or hooks.
+at `0x45DFC`–`0x45F39`, FKP1 at `0x461F8`–`0x464AC` and FKA1 at
+`0x46BF8`–`0x46D8F`. No new RAM, FRAM or hooks.
 
 ### Build & verify
 

@@ -88,6 +88,11 @@ cat_cmd_buffer: .space 60
 faults: .space 1
 fk_case: .space 1
 	.global fp_marker, fp_action, held_keys, panel_link, scan_flags, quick_flags
+	.global fp_tools, fp_descriptors, fp_count
+fp_tools: .space 24
+fp_descriptors: .space 56
+fp_count: .space 1
+	.align 4
 fp_marker: .space 4
 held_keys: .space 4
 panel_link: .space 1
@@ -221,6 +226,11 @@ fram_write_block:
 	mov.b @record_writes:24, r0l
 	inc.b r0l
 	mov.b r0l, @record_writes:24
+	btst #3, @faults:24         ; cache and FRAM agree on the wrong ID
+	beq .Lcopy_record
+	mov.l #0x4d00a05f, er0
+	mov.l er0, @er3
+.Lcopy_record:
 	mov.l	#sim_records, er1
 	mov.b	#4, r0h
 	bra	.Lfw_loop:8
@@ -631,10 +641,37 @@ fk_idle:
 	binding 0x8600, 0x86
 	mov.b @record_writes:24, r0l
 	cmp.b #4, r0l
-	bne .Lfail_7
+	bne .Lfail_7:16
+	; A late busy transition or a dropped M save cannot succeed. Verify
+	; decoded IDs as well as the shared a0 response tag. No retries.
+	.macro save_action request, expected
+	mov.w #\request, r1
+	jsr @fk_action_binding:24
+	cmp.b #\expected, r0l
+	bne .Lfail_7:16
+	.endm
+	bset #0, @faults:24
+	save_action 0xa100, 0xfe
+	bclr #0, @tx_rx_seq_state:24
+	bclr #0, @faults:24
+	bset #1, @faults:24
+	save_action 0xa100, 0xff
+	bclr #1, @faults:24
+	binding 0xff00, 0x86
+	save_action 0xa100, 0xa0
+	save_action 0xa100, 0xa0
+	mov.l @sim_records:24, er0
+	cmp.l #0x4d00a15e, er0
+	bne .Lfail_7:16
+	mov.b @record_writes:24, r0l
+	cmp.b #5, r0l
+	bne .Lfail_7:16
+	bset #3, @faults:24
+	save_action 0xa200, 0xff
+	bclr #3, @faults:24
 	mov.b @invocations:24, r0l
 	cmp.b #1, r0l
-	bne .Lfail_7
+	bne .Lfail_7:16
 	sub.b r0l, r0l
 	rts
 .Lfail_7:

@@ -34,6 +34,9 @@ mode_task_call: .space 4
 soft_key_assignments: .space 4
 keys_fram: .space 4
 	.global fk_pages_marker, fk_pages_binding
+	.global fk_actions_marker
+action_owner: .space 4
+fk_actions_marker: .space 4
 page_owner: .space 4
 fk_pages_marker: .space 4
 	.global modekeys_cave, modekeys_magic, modekeys_class, modekeys_current, operating_mode
@@ -144,6 +147,32 @@ fk_paged:
 	.asciz "FK01W,PAGES,P2C,FUNC:42;", "FK01V,PAGES,P2C,FUNC:42;"
 	.asciz "FK01R,PAGES,P2D;", "FK01E,SLOT;"
 	.asciz "FK01R,PAGEX,P2A;", "FK01E,RESOURCE;"
+	.byte 0
+fk_dynamic:
+	.asciz "FK01A,PAGES,P1A,000;", "FK01A,PAGES,P1A,000,PAGE:MODS,Y,001;"
+	.asciz "FK01A,PAGES,P1B,001;", "FK01A,PAGES,P1B,001,TOOL:QTUNE,Y,002;"
+	.asciz "FK01A,PAGES,P2B,002;", "FK01A,PAGES,P2B,002,TOOL:SWEEP,Y,003;"
+	.asciz "FK01A,PAGES,P1B,003;", "FK01A,PAGES,P1B,003,TOOL:PROFL,N,004;"
+	.asciz "FK01A,PAGES,P2C,004;", "FK01A,PAGES,P2C,004,TOOL:ABCDEFGHIJKLMNOPQR,Y,005;"
+	.asciz "FK01A,PAGES,P2C,005;", "FK01A,PAGES,P2C,005,END;"
+	.asciz "FK01A,PAGES,P2C,006;", "FK01E,CURSOR;"
+	.asciz "FK01A,PAGES,P2C,100;", "FK01E,CURSOR;"
+	.asciz "FK01A,PAGES,P2C,101;", "FK01E,CURSOR;"
+	.asciz "FK01A,PAGES,P2C,999;", "FK01E,CURSOR;"
+	.asciz "FK01A,PAGES,P2C,-01;", "FK01E,FORMAT;"
+	.asciz "FK01A,PAGES,P2X,999;", "FK01E,SLOT;"
+	.asciz "FK01A,FAV,A,000;", "FK01A,FAV,A,000,END;"
+	.asciz "FK01Q,PAGES,P1A,PAGE:MODS;", "FK01Q,PAGES,P1A,PAGE:MODS,Y;"
+	.asciz "FK01Q,PAGES,P1B,TOOL:PROFL;", "FK01Q,PAGES,P1B,TOOL:PROFL,N;"
+	.asciz "FK01Q,PAGES,P1B,TOOL:QTUN;", "FK01Q,PAGES,P1B,TOOL:QTUN,N;"
+	.asciz "FK01Q,PAGES,P1B,TOOL:QTUNE1;", "FK01Q,PAGES,P1B,TOOL:QTUNE1,N;"
+	.asciz "FK01Q,PAGES,P2B,TOOL:ABCDEFGHIJKLMNOPQR;", "FK01Q,PAGES,P2B,TOOL:ABCDEFGHIJKLMNOPQR,Y;"
+	.asciz "FK01W,PAGES,P1B,PAGE:QTUNE;", "FK01E,VALUE;"
+	.asciz "FK01W,PAGES,P1B,TOOL:MODS;", "FK01E,VALUE;"
+	.asciz "FK01W,PAGES,P1B,TOOL:PROFL;", "FK01E,VALUE;"
+	.asciz "FK01W,PAGES,P2A,PAGE:MODS;", "FK01V,PAGES,P2A,PAGE:MODS;"
+	.asciz "FK01W,PAGES,P2B,TOOL:QTUNE;", "FK01V,PAGES,P2B,TOOL:QTUNE;"
+	.asciz "FK01W,PAGES,P2C,TOOL:SWEEP;", "FK01V,PAGES,P2C,TOOL:SWEEP;"
 	.byte 0
 fk_plain:
 	.asciz "FK01C,00;", "FK01C,00,FAV,007,01;"
@@ -464,8 +493,25 @@ test_fk:
 	bset #0, @mode_task_call:24
 	no_layout
 	bclr #0, @mode_task_call:24
-	mov.l #fk_paged, er4
+	.macro page_cases table
+	mov.l #\table, er4
 	bsr .Lcases:16
+	bne .Lfk_bad:16
+	.endm
+	page_cases fk_paged           ; FKP1 without FKA1
+	mov.l #0x464b4131, er0
+	mov.l er0, @fk_actions_marker:24
+	page_cases fk_paged           ; wrong FKA1 owner
+	mov.l @page_owner:24, er0
+	mov.l er0, @action_owner:24
+	bset #1, @fk_actions_marker+3:24
+	page_cases fk_paged           ; incompatible extension
+	bclr #1, @fk_actions_marker+3:24
+	bset #0, @fp_count:24        ; stale count, despite a compatible marker
+	page_cases fk_paged
+	bclr #0, @fp_count:24
+	page_cases fk_dynamic
+	mov.b @bad_operation:24, r0l
 	bne .Lfk_bad:16
 	mov.l #0xffffffff, er0
 	mov.l er0, @mode_task_call:24
@@ -675,4 +721,69 @@ test_fk:
 	inc.b r6l
 	bra .Lcases
 .Lreturn_case:
+	rts
+
+; Exercise real FKA1 matching, formatting and stack use, including a
+; synthetic maximum-length ID. The page harness checks the actual saves.
+	.include "patches/softkey-pages/fk-actions.s"
+	.data
+	.align 4
+fp_marker: .ascii "FPA1"
+fp_tools: .long -1, 0x41000, 0x42000, 0x43000, -1, 0x44000
+fp_count: .byte 4
+fp_descriptors:
+	.space 8
+	.byte 0xa3, 0, 5
+	.ascii "PROFL"
+	.byte 0xfe, 1, 1
+	.ascii "X    "
+	.byte 0xa2, 1, 5
+	.ascii "SWEEP"
+	.space 8
+	.byte 0xa1, 1, 3
+	.ascii "NEW  "
+	.byte 0xa0, 1, 4
+	.ascii "MODS "
+fk_identities:
+	.byte 0xa0
+page_suffix: .asciz ",PAGE:MODS;"
+	.byte 0xa1
+quick_suffix: .asciz ",TOOL:QTUNE;"
+	.byte 0xa2
+sweep_suffix: .asciz ",TOOL:SWEEP;"
+	.byte 0xa3
+	.asciz ",TOOL:PROFL;"
+	.byte 0xfe
+	.asciz ",TOOL:ABCDEFGHIJKLMNOPQR;"
+	.byte 0
+	.text
+	.align 2
+fp_action:
+	cmp.b #0, r0h
+	bne .Lbad_operation:16
+	mov.l #fp_descriptors, er1
+.Lresolve:
+	mov.b @er1, r3l
+	cmp.b r0l, r3l
+	beq .Lresolved
+	add.l #8, er1
+	cmp.l #fp_descriptors+56, er1
+	blo .Lresolve
+	bra .Lbad_operation:16
+.Lresolved:
+	adds #2, er1
+	rts
+fk_save_action:
+	mov.b #0xa0, r0l
+	mov.l #page_suffix, er2
+	cmp.w #0xa003, r1
+	beq .Lsaved_action
+	mov.l #quick_suffix, er2
+	cmp.w #0xa104, r1
+	beq .Lsaved_action
+	mov.l #sweep_suffix, er2
+	cmp.w #0xa205, r1
+	beq .Lsaved_action
+	mov.b #0xff, r0l
+.Lsaved_action:
 	rts

@@ -242,6 +242,19 @@ def validate_allocations(patch_specs, upstream=None):
             lo, hi = arenas[key]
             if board == "main":
                 for symbol, address in target.symbols.items():
+                    # FKA1 reads this byte only after checking FPA1. The grid
+                    # need not be selected, but its ABI still owns the address.
+                    if slug == "softkey-pages" and symbol == "fp_count":
+                        grid = specs_by_slug.get("function-pages")
+                        if address != 0xFF9052 or (
+                            grid
+                            and (
+                                "main" not in grid.targets
+                                or grid.targets["main"].symbols.get(symbol) != address
+                            )
+                        ):
+                            raise ValueError(f"{label}: expected fp_count from FPA1")
+                        continue
                     if slug == "menu-favorites" and symbol in MODEKEYS_INPUTS:
                         expected, width = MODEKEYS_INPUTS[symbol]
                         if address != expected or not any(

@@ -5,9 +5,16 @@
 	.h8300sx
 	.text
 	.align 2
-	.global fk_pages_binding
+	.global fk_pages_binding, fk_save_action, fk_identities
 fk_pages_binding:
 	mov.w r1, r4
+	bra .Lload
+; FKA1 only. Keep the policy-checked code separate from FKP1's FUNC tag.
+fk_save_action:
+	mov.w r1, e4
+	mov.w r1, r4
+	mov.b #0x9f, r4h
+.Lload:
 	jsr @skp_ensure_loaded:24
 	mov.l #skp_ram_buf, er1
 	jsr @buf_is_valid:24
@@ -45,20 +52,33 @@ fk_pages_binding:
 .Lpropose:
 	bsr .Loverride:16
 	mov.b r0l, r6l
-	cmp.b #0x9e, r4h
+	mov.b #0x4b, r0h              ; K
+	cmp.b #0x9f, r4h
 	bhi .Lfunction
-	cmp.b r4h, r6l
-	beq .Leffective:16
+	blo .Lreplace
+	mov.w e4, r0
+	mov.b r0h, r4h
+	mov.b #0x4d, r0h              ; M
+.Lreplace:
+	mov.b r0h, r6h
 	jsr @fk_idle:24
 	beq .Lbusy:16
-	mov.b #0x4b, r0h
+	cmp.b r4h, r6l
+	beq .Leffective:16
+	mov.b r6h, r0h
 	mov.b r4l, r0l
 	mov.w r0, @er5
 	mov.b r4h, r0h
 	mov.b r4h, r0l
 	not.b r0l
 	mov.w r0, @(2,er5)
-	bra .Lsave_record:16
+	bsr .Lsave_record:16
+	bne .Luncertain:16
+	; Check the actual decoded code, not the shared a0 reply tag.
+	bsr .Loverride:16
+	cmp.b r4h, r0l
+	bne .Luncertain:16
+	bra .Loverlaid:16
 
 .Lfunction:
 	; Persist and verify the underlying ID *before* removing a Menu or
@@ -113,10 +133,7 @@ fk_pages_binding:
 	beq .Linterrupted
 	mov.l #0xffffffff, er0
 	mov.l er0, @er5
-.Lsave_record:
-	mov.l er5, er3
-	jsr @write_record:24
-	bsr .Lcheck_record:16
+	bsr .Lsave_record:16
 	bne .Luncertain
 .Lverify:
 	bsr .Leffective:16
@@ -159,7 +176,7 @@ fk_pages_binding:
 	bls .Lreturn
 	; Permanent identities, not an installed/assignable list. An unknown
 	; or damaged M record is inert on the panel, never its hidden FUNC.
-	mov.l #.Lidentities, er2
+	mov.l #fk_identities, er2
 .Lfind:
 	mov.b @er2+, r0h
 	beq .Lfailed
@@ -199,6 +216,9 @@ fk_pages_binding:
 	add.l #skp_ram_buf+2, er1
 	rts
 
+.Lsave_record:
+	mov.l er5, er3
+	jsr @write_record:24
 .Lcheck_record:
 	mov.l er5, er1
 	sub.l #skp_records, er1
@@ -242,7 +262,7 @@ fk_pages_binding:
 	rts
 
 	.section .rodata
-.Lidentities:
+fk_identities:
 	.byte 0xa0
 	.asciz ",PAGE:MODS;"
 	.byte 0xa1

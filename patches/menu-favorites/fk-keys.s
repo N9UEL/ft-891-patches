@@ -91,6 +91,34 @@ fk_pages_slot:
 .Lreturn_slot:
 	rts
 
+; Only a validated FKP1 slot reaches this extension. An older page owner
+; keeps its empty A list, negative probes and VALUE errors. Never pass a
+; dynamic code as a Menu index or a tagged stock ID to its binding entry.
+	.global fk_actions
+fk_actions:
+	mov.b r4h, r0l
+	and.b #0xf0, r0l
+	cmp.b #0x40, r0l
+	bne .Lskip
+	cmp.b #'A', r4l
+	beq .Lextension
+	cmp.b #'R', r4l
+	beq .Lskip
+	cmp.b #0xff, r2l              ; not an eligible stock action
+	bne .Lskip
+.Lextension:
+	mov.l @fk_actions_marker:24, er0
+	cmp.l #0x464b4131, er0
+	bne .Lskip
+	mov.l @fk_actions_marker-4:24, er0
+	mov.l @key_bus_f_clar:24, er3
+	cmp.l er3, er0
+	bne .Lskip
+	jmp @fk_page_actions:24
+.Lskip:
+	sub.b r0l, r0l
+	rts
+
 ; R1L = slot, R1H = raw stock ID or ff (read). Return live ID, fe (BUSY)
 ; or ff (SAVE). FK has saved er4..er6 and no longer needs the parse state.
 fk_keys_binding:

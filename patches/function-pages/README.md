@@ -113,7 +113,9 @@ Each owner declares `[[actions]]` in `patch.toml`. The public fields
 Use the selected manifests, not the example registry. For `pages` (`PAGES`)
 the destinations are `P1A P1B P1C P2A P2B P2C`. `PAGE:MODS` requires a
 nonempty grid; `TOOL:QTUNE` and `TOOL:SWEEP` are assignable if installed;
-`TOOL:PROFL` and `TOOL:PLOT` are not. This is panel support, not a CAT provider.
+`TOOL:PROFL` and `TOOL:PLOT` are not. [Soft-key pages 1.3 and Menu Favorites
+1.7](../softkey-pages/README.md#assign-mods-and-tools-over-cat) expose those
+same destinations and choices over FK v1. No new gesture or tool command.
 
 `code` is a permanent internal byte for the typed ID. Never recycle or
 renumber one when moving a registration, changing a label or dropping a
@@ -129,6 +131,18 @@ press. The grid checks `SKA1` at `0x45DFC` before asking `0x45E00` to save
 (R0H physical key, R0L code; returns R0H success and R0L destination).
 Both preserve ER4–6. The grid owns four more RAM bytes at `0xFF8F90` for
 press, prompt/result, destination and timeout. No new stock hooks.
+
+The [CAT picker](../softkey-pages/fk-actions.s) joins the [permanent typed
+IDs](../softkey-pages/fk-pages.s) to the installed descriptors by code.
+[Offline tests](../../tests/test_fk.py) check that mapping against every
+owner. Policy comes only from the selected build's generated rows. Walk in
+code order, skipping holes, unknown IDs, wrong kinds, malformed rows and
+ambiguous codes (even a malformed duplicate). Count valid callbacks the
+same way as INIT, including legacy tools without descriptors, and require
+a nonzero match with `fp_count`. A visible `N` row doesn't authorize a bind.
+`Y` also requires FPA1 read-only lookup to return that exact row's label.
+No callback runs during this check. Like the panel, this trusts a correctly
+linked build: descriptors and pointers are not authenticated.
 
 The local allocations in [patch.toml](patch.toml) are provisional. Check
 upstream ledgers again before distributing this or the expanded key bus.

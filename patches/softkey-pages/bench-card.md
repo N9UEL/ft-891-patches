@@ -22,6 +22,19 @@ That trial didn't cover exact defaults, release behavior, rebinding or persisten
 - [ ] Confirmed `891flash` (`ft891patch`) accepts stacking `key-bus` + `softkey-pages` (+ `menu-favorites` / `idle-multi`) and manually excluded `ft891_modekeys.patch.json`. `891flash` does not enforce the `conflicts` metadata; the two patches can overwrite each other’s assignments.
 - [ ] Noted current `[A]`/`[B]`/`[C]` soft keys before flashing; flashed via `891flash` and confirmed clean power-on boot.
 
+## 1.3 · MODS over CAT — future receive-only qualification, not performed
+
+- [ ] Use the precautions below with Menu Favorites 1.7, Function Pages 0.5
+  and installed tools. **Never press a tool shortcut or push MULTI on a tool.**
+  Record all six keys and the active page before making changes.
+- [ ] Follow the [picker example](README.md#assign-mods-and-tools-over-cat)
+  on each page. Expect just the installed choices; check `N` for PROFL/PLOT.
+  Confirm `Q` agrees. Without tools, expect `END` at `000`.
+- [ ] After confirmation assign **the grid** to an inactive letter and read
+  it back. No page flip, grid opening or TX indication. Verify after switching
+  and restarting. Replace it from the panel and reread over CAT. Recheck the
+  other letters, Shift and dials, then restore the original assignments and page.
+
 ## 1.2 · FK v1 — future receive-only qualification, not performed
 
 - [ ] Record build digests, CAT rate, active page, all six assignments, Shift

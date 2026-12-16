@@ -1,5 +1,5 @@
 """FK handler fixtures from rwjblue/ft-891-firmware-study/data/configuration/v1
-at 74e7f6ae43f3d5d3b197432273822bd266babcce. No network or study checkout.
+at 0f6151ddead0fea2de11650362de6c0d0751f483. No network or study checkout.
 """
 
 import hashlib
@@ -46,6 +46,30 @@ class FKTests(unittest.TestCase):
             [(a["start"], a["end"]) for a in dial["allocations"]["fram"]],
             [(0x5804, 0x5807)],
         )
+
+    def test_dynamic_extension_matches_installed_page_and_grid_abis(self):
+        def main(patch):
+            path = FAVORITES.parent / patch / "patch.toml"
+            return tomllib.loads(path.read_text())["target"]["main"]
+
+        handler = main("menu-favorites")["symbols"]
+        pages = main("softkey-pages")
+        grid = main("function-pages")
+        marker = handler["fk_actions_marker"]
+        self.assertIn(
+            {"address": marker, "hex": b"FKA1".hex(), "expect": "ffffffff"},
+            pages["bytes"],
+        )
+        owners = {p["address"]: p["symbol"] for p in pages["ptr"]}
+        for address in (marker, handler["fk_pages_marker"]):
+            self.assertEqual(owners[address - 4], owners[handler["key_bus_f_clar"]])
+        entry = next(p for p in pages["place"] if "fk-actions.s" in p["sources"])
+        self.assertEqual(handler["fk_page_actions"], entry["address"])
+        self.assertEqual(handler["fk_action_binding"], entry["address"] + 4)
+        for name in ("fp_count", "fp_tools", "fp_descriptors"):
+            self.assertEqual(pages["symbols"][name], grid["symbols"][name])
+        self.assertEqual(pages["symbols"]["fp_action"], grid["place"][0]["address"])
+        self.assertEqual(pages["symbols"]["cat_cmd_buffer"], handler["cat_cmd_buffer"])
 
     def test_pages_permanent_read_ids_match_action_owners(self):
         # An unavailable action must retain its public identity. This table
@@ -112,10 +136,11 @@ class FKTests(unittest.TestCase):
             pairs[3:7],
             [tuple(example[key]) for key in ("probe", "before", "change", "verify")],
         )
-        for bank, *_, request, reply in vectors["bindings"]:
-            if bank in {"favorites", "plain", "modes", "multi"}:
-                self.assertIn((request, reply), pairs)
+        for *_, request, reply in vectors["bindings"]:
+            self.assertIn((request, reply), pairs)
         blocked = vectors["blocked"]
+        for reply in blocked["probes"]:
+            self.assertIn((reply[:-3] + ";", reply), pairs)
         self.assertIn((blocked["request"], blocked["error"]), pairs)
         for kind in ("write", "request"):
             self.assertIn((vectors["limits"][kind], "FK01E,RESOURCE;"), pairs)

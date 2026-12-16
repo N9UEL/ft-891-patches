@@ -2,6 +2,12 @@
 
 Use this checklist when testing `patches/menu-favorites` on a physical FT-891 running stock MAIN `01-10` (decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`).
 
+## 1.7 · Dynamic choices — future receive-only qualification, not performed
+
+- [ ] Follow the [Soft-key pages 1.3 checklist](../softkey-pages/bench-card.md).
+  Verify the old empty picker on Shift, both dials and other key layouts.
+  Don't press assigned tool keys. No transmit or tool execution tests here.
+
 ## 1.6 · Idle MULTI — future receive-only qualification, not performed
 
 - [ ] Follow the [dial checklist](../idle-multi/bench-card.md) with Idle MULTI

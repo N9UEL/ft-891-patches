@@ -130,6 +130,31 @@ over = "erased"
                 with self.assertRaisesRegex(ValueError, "fp_active"):
                     validate_allocations([provider, client])
 
+    def test_softkey_pages_reads_only_the_optional_grid_count(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            client = self._make_patch(root, "softkey-pages", 0x46C00, 32)
+            valid = (
+                client.read_text() + "\n[target.main.symbols]\nfp_count = 0xff9052\n"
+            )
+            client.write_text(valid)
+            validate_allocations([client])
+            grid = self._make_patch(
+                root, "function-pages", 0x49000, 32, (0xFF9050, 0xFF9054)
+            )
+            grid.write_text(
+                grid.read_text() + "\n[target.main.symbols]\nfp_count = 0xff9051\n"
+            )
+            with self.assertRaisesRegex(ValueError, "fp_count"):
+                validate_allocations([client, grid])
+            for bad in (
+                valid.replace("9052", "9051"),
+                valid.replace("count", "cursor"),
+            ):
+                client.write_text(bad)
+                with self.assertRaisesRegex(ValueError, "fp_"):
+                    validate_allocations([client])
+
     def test_menu_favorites_modekeys_inputs_require_exact_upstream_storage(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

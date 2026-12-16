@@ -97,7 +97,11 @@ _fav_fk:
 	bhi .Lformat:16
 	bsr .Lpair:16
 	bcs .Lformat:16
-	or.b r0l, r2l                 ; only 000 is at the empty list's end
+	mov.b r2l, r2l               ; at most seven rows; never alias 100 to 000
+	beq .Lcursor_pair
+	mov.b #0xff, r0l
+.Lcursor_pair:
+	mov.b r0l, r2l
 	bra .Lcomplete:16
 
 .Lvalue:
@@ -171,7 +175,7 @@ _fav_fk:
 	mov.b r0l, r2l
 	bra .Lcomplete
 .Ldynamic:
-	cmp.w #0x5041, r0             ; PAGE or TOOL: valid syntax, never eligible
+	cmp.w #0x5041, r0             ; PAGE or TOOL: defer eligibility until after idle
 	bne .Ltool
 	cmp.w #0x4745, r1
 	bne .Lformat:16
@@ -209,6 +213,8 @@ _fav_fk:
 	beq .Lresource:16
 	cmp.b #0xff, r4h
 	beq .Lbad_slot:16
+	jsr @fk_actions:24            ; Z clear only for a completed A row
+	bne .Lsend:16
 	cmp.b #'A', r4l
 	bne .Lbinding
 	cmp.b #0, r2l
@@ -250,7 +256,14 @@ _fav_fk:
 	bra .Ltagged_result
 .Lpage:
 	and.b #0x3f, r1l
+	cmp.b #0x9f, r1h              ; issued only by the checked FKA1 extension
+	bne .Lpage_stock
+	mov.b r2h, r1h
+	jsr @fk_action_binding:24
+	bra .Lpage_result
+.Lpage_stock:
 	jsr @fk_pages_binding:24
+.Lpage_result:
 	mov.l #cat_cmd_buffer+15, er1
 .Ltagged_result:
 	cmp.b #0xfe, r0l

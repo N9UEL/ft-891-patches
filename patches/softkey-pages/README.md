@@ -35,10 +35,11 @@ To undo a numbered key, open F-LIST on that page and hold the same key on the de
 
 ### Configure either page over CAT
 
-Use **Soft-key pages 1.2** with **[Menu Favorites 1.4](../menu-favorites/README.md#changing-a-favorite-over-cat)**,
+Use **Soft-key pages 1.3** with **[Menu Favorites 1.7](../menu-favorites/README.md#changing-a-favorite-over-cat)**,
 Key Bus and Display Bus, built together from stock MAIN. Simulator only.
 The panel still works without Favorites, but there's no FK handler then.
-Older page builds don't offer `PAGES`. Discover the layout on every connection;
+Version 1.2 with Favorites 1.4 introduced `PAGES` for stock functions and
+numbered Menus. Discover the layout on every connection;
 never guess from a build code or from the current labels.
 
 On idle receive with no keys held, popups or TX Watch, use an exclusive
@@ -64,13 +65,41 @@ rediscover and read again, **don't retry** or assume a rollback.
   [159 Menu items or 43 F-LIST functions](https://github.com/rwjblue/ft-891-firmware-study/blob/79f901ae7c87b73ec0769c35ed4bae41cf5d0cc8/docs/configuration-presets.md#actions).
   Assignment doesn't run anything. Check labels before use: some keys can transmit.
 - Read an existing MODS shortcut by permanent ID, even if the tool is now
-  unavailable (`N/A`). **Assign tools and the grid on the panel only.** For
-  `PAGE` and `TOOL`, probes return `N` and writes `VALUE` even for the same
-  ID. `A` ends at `000`; that means no CAT picker, not an empty grid.
+  unavailable (`N/A`). A known ID on read isn't permission to assign it.
 - An unknown or damaged `M` record returns `SAVE` on read, not the hidden
   function. Stop a preset apply there. A deliberate replacement with a valid
   Menu or function can still clear it. For an invalid `K`, both the panel
   and FK fall back to the stock function. Reads never repair FRAM.
+
+### Assign MODS and tools over CAT
+
+With [Function Pages 0.5](../function-pages/README.md) and at least one
+installed tool, use `A` to see the dynamic choices for a slot. For example,
+with Quick Tune and Profiles, browse **P2B** while P1 stays visible:
+
+| Request | Reply |
+| --- | --- |
+| `FK01A,PAGES,P2B,000;` | `FK01A,PAGES,P2B,000,PAGE:MODS,Y,001;` |
+| `FK01A,PAGES,P2B,001;` | `FK01A,PAGES,P2B,001,TOOL:QTUNE,Y,002;` |
+| `FK01A,PAGES,P2B,002;` | `FK01A,PAGES,P2B,002,TOOL:PROFL,N,003;` |
+| `FK01A,PAGES,P2B,003;` | `FK01A,PAGES,P2B,003,END;` |
+| `FK01Q,PAGES,P2B,PAGE:MODS;` | `FK01Q,PAGES,P2B,PAGE:MODS,Y;` |
+| `FK01R,PAGES,P2B;` | `FK01V,PAGES,P2B,FUNC:15;` |
+| **After confirmation:** `FK01W,PAGES,P2B,PAGE:MODS;` | `FK01V,PAGES,P2B,PAGE:MODS;` |
+| `FK01R,PAGES,P2B;` | `FK01V,PAGES,P2B,PAGE:MODS;` |
+
+Start at `000` and follow each next cursor to `END`. Never infer the ID from
+its position or display label. **`Y` means assignable, not safe to run.**
+`PAGE:MODS` opens the grid only. A fresh press of an assigned `TOOL:QTUNE`
+can transmit immediately; `TOOL:SWEEP` can request a sweep. `TOOL:PROFL` and
+`TOOL:PLOT` appear with `N` when installed. Browsing and assigning don't open
+anything, run a tool or change the hidden function. The panel and CAT share
+one shortcut per letter and page. Shift and the optional MULTI dials stay separate.
+
+With older Favorites or page owners that offer only stock `PAGES` assignments,
+no compatible grid or no tools, `A` ends at `000`. `Q` returns `N` and `W`
+returns `VALUE` for unavailable actions, **even if already saved**. A legacy
+tool without an ID can populate MODS without appearing as a separate choice.
 
 ## Stacking & compatibility
 
@@ -111,12 +140,21 @@ with an ID suffix in ER2, `0xFE` busy or `0xFF` uncertain. Only this synchronous
 handler calls back to `0x46000` (idle) and `0x46004` (checked stock save).
 The CAT buffer tail at offsets 48–59 stages read-back. No gesture or page flip.
 
+[Dynamic lookup](fk-actions.s) additionally requires `FKA1` at `0x46BFC`
+with the same F+CLAR pointer at `0x46BF8`. Entry `0x46C00` handles `A` and
+checks exact typed IDs on `Q` and **every** `W`. Only a positive check can
+route a write to `0x46C04` (R1H = permanent code, R1L = slot). Never pass
+these codes to the old FKP1 entry. `R` still uses its permanent ID table,
+independent of the current grid. See the [manifest and grid checks](../function-pages/README.md#assignment-interface-and-configuration-handoff).
+
 - Active IDs come from live A/B/C, **not** the last page snapshot. As with
   panel rebinding, only the stock word is saved; the next flip captures it.
   An inactive edit changes one saved byte, or initializes the eight-byte bank
   on first change. The selector doesn't move. Old valid banks need no migration.
-- A Menu edit only writes that slot's four-byte override. For a function,
-  verify the underlying ID before clearing a covering `K` or `M`, even when
+- A Menu or MODS edit writes only that slot's four-byte override, skipping
+  identical records. Verify the saved bytes and decoded code before reporting
+  the effective ID.
+- For a function, verify the underlying ID before clearing a `K` or `M`, even when
   the ID itself hasn't changed. Compare the cached bank and override with
   FRAM before saving, recheck idle before each save and check the saved unit
   and effective binding. A transition between two saves returns `SAVE`, not
@@ -128,7 +166,7 @@ The CAT buffer tail at offsets 48–59 stages read-back. No gesture or page flip
 | --- | --- | --- |
 | `key-bus` pointer slots | `f_chord[4]` (`0x40210`) + `f_preview[1]` (`0x40284`) + `modal_key[3]` (`0x402AC`) — 3 × 4 B | Operating-screen CLAR stays stock. |
 | MAIN hooks | `0x022F42`, `0x022284`, `0x022402`, `0x02A93C`, `0x0055E2`, `0x005656`, `0x005684` | Badge, labels, Menu header, timer and stock assignment saves. |
-| MAIN flash cave | `0x40D00`–`0x40EFF`, `0x45000`–`0x45747`, `0x45DFC`–`0x45F39`, `0x461F8`–`0x46488` (3339 B code/tables + 8 B markers + 4 B owner pointer) | High erased arena. |
+| MAIN flash cave | `0x40D00`–`0x40EFF`, `0x45000`–`0x45747`, `0x45DFC`–`0x45F39`, `0x461F8`–`0x464AC`, `0x46BF8`–`0x46D8F` (3775 B code/tables + 12 B markers + 8 B owner pointers) | High erased arena. |
 | MAIN scratch RAM | `0xFF900C`–`0xFF9015` and `0xFF9070`–`0xFF908E` (41 B) | Existing page cache, numbered records and prompt state. |
 | External SPI FRAM | `0x5807`–`0x580E` and `0x5B80`–`0x5B97` (32 B) | Original eight-byte page bank plus six independent Menu or MODS overrides. |
 
@@ -138,7 +176,7 @@ After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-
 
 For the paired provider run `mise -E h8 run verify-all menu-favorites softkey-pages`
 and, with private inputs, `mise -E h8 run test-acceptance softkey-pages menu-favorites function-pages -k test_fk`.
-The [protocol](https://github.com/rwjblue/ft-891-firmware-study/blob/79f901ae7c87b73ec0769c35ed4bae41cf5d0cc8/docs/configuration-protocol.md)
+The [protocol](https://github.com/rwjblue/ft-891-firmware-study/blob/0f6151ddead0fea2de11650362de6c0d0751f483/docs/configuration-protocol.md)
 and [pinned fixtures](../../tests/fixtures/fk-v1) define the wire IDs. The CPU
 harness injects late busy, stale data and dropped writes. RadioSim checks
 all stock IDs, panel edits, unavailable tools, unchanged neighbors and restart.
