@@ -19,7 +19,7 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         "menu-favorites",
         "mode-select",
         "softkey-pages",
-        "idle-multi",
+        "shift-multi",
         "dual-tx-meter",
         "band-filters",
         "data-wide-default",
@@ -62,7 +62,7 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         # Voltmeter renders live supply voltage into Page 0 without touching stock Page 4.
         self.assert_lcd_diff_against_stock(region=(0, 0, 160, 8), min_diff_pixels=10)
 
-        # Holding [F] activates menu-favorites + softkey-pages + idle-multi previews at once!
+        # Holding [F] activates menu-favorites + softkey-pages + shift-multi previews at once!
         with self.hold("F"):
             self.assert_softkeys(
                 "KEY", "PWR", "BFO", "PG2", inverted=(True, True, True, True)
@@ -80,7 +80,7 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
 
         self.assert_on_operating_screen()
 
-    def test_profile_round_trip_with_idle_multi_and_band_filters(self):
+    def test_profile_round_trip_with_shift_multi_and_band_filters(self):
         self.set_cat("MD02;", "PC037;", "KS025;")
         self.assert_profile("MD02;", "PC037;", "KS025;")
         self.open_profiles()
@@ -111,7 +111,7 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         self.chord("F", "CLAR")
         self.assert_softkeys("WDH", "DNR", "MON")
 
-        # 2. Step TX power via idle-multi Dial 2 ([F] + turn MULTI)
+        # 2. Step TX power via Shift MULTI ([F] + turn MULTI)
         before_watts = int(self.cat("PC;")[2:5])
         with self.hold("F"):
             self.turn_multi(-2, step_ms=50, settle_ms=100)

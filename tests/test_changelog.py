@@ -40,6 +40,7 @@ class ChangelogTests(unittest.TestCase):
 
         ids = mod_ids()
         self.assertTrue(MODS <= ids)
+        self.assertTrue({"shift-multi", "idle-multi"} <= ids)
         self.assertIn("bandupdown", ids)
         self.assertTrue(
             ids.isdisjoint({"ft891_bandupdown", "build-version", "panel-relay"})

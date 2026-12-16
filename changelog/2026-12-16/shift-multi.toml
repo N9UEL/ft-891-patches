@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Shift MULTI 0.4 keeps your F + turn assignment and returns plain MULTI to stock, including long holds. The former idle assignment no longer runs. Hold F and push MULTI on an adjustable F-LIST function or editable Menu row to bind it. Check the preview before turning: the default changes HF SSB power. Menu Favorites 1.8 exposes only SHIFT over CAT. Simulator tested."
+mods = ["shift-multi"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/70"]

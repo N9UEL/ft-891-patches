@@ -43,7 +43,7 @@ picker do not write settings. Existing version 2 records need no conversion.
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch).
 - **Requires:** [`function-pages`](../function-pages/README.md) 0.2 or newer, which requires [`key-bus`](../key-bus/README.md) 1.1 and [`lifecycle-bus`](../lifecycle-bus/README.md). No scratch lease.
 - **Conflicts:** None.
-- **Stacks cleanly with:** [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
+- **Stacks cleanly with:** [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`shift-multi`](../shift-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 
 ## Technical details
 

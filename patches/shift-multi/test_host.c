@@ -1,0 +1,205 @@
+/*
+ * Host C99 unit tests for patches/shift-multi.
+ */
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "shift_multi.h"
+
+static ShiftMultiState make_base_state(void) {
+    ShiftMultiState s;
+    memset(&s, 0, sizeof(s));
+    memset(s.fram, 0xff, sizeof(s.fram)); /* uninitialized FRAM */
+    s.stock_adjust_clears_temp_bit = true;
+    return s;
+}
+
+static void test_adjustable_bitmask_and_validity(void) {
+    const uint8_t adj[] = {2,  3,  8,  9,  10, 11, 12, 14, 15,
+                           17, 30, 32, 33, 36, 37, 38, 39, 44};
+    bool expected[48] = {false};
+    for (size_t i = 0; i < sizeof(adj); i++) {
+        expected[adj[i]] = true;
+    }
+    for (uint8_t id = 0; id < 48u; id++) {
+        assert(sm_is_stock_adjustable(id) == expected[id]);
+    }
+    assert(!sm_is_stock_adjustable(48u));
+    assert(!sm_is_stock_adjustable(0xfeu));
+
+    assert(sm_entry_is_valid(0x00u));
+    assert(sm_entry_is_valid(0x84u));
+    assert(sm_entry_is_valid(0x9au));
+    assert(!sm_entry_is_valid(0x9bu));
+    assert(!sm_entry_is_valid(0x9eu));
+
+    assert(sm_entry_is_valid(SM_FLIST_TAG_BASE + 10u)); /* WDH */
+    assert(sm_entry_is_valid(SM_FLIST_TAG_BASE + 30u)); /* SPD */
+    assert(!sm_entry_is_valid(SM_FLIST_TAG_BASE + 0u)); /* TNR */
+    assert(!sm_entry_is_valid(SM_FLIST_TAG_BASE + 4u)); /* SPL */
+    assert(!sm_entry_is_valid(SM_FLIST_TAG_BASE + 44u));
+}
+
+static void test_stock_turn_and_same_id_favorite_isolation(void) {
+    ShiftMultiState s = make_base_state();
+    sm_multi_knob_turn(&s);
+    assert(s.stock_adjust_calls == 1u);
+    assert(!s.fram_read_calls && !s.fram_write_calls);
+    assert(!s.menu_edit_step_calls);
+
+    /* A stale old binding must not invalidate the shifted assignment. */
+    s.fram[0] = SM_FRAM_MAGIC;
+    s.fram[2] = SM_FLIST_TAG_BASE + 10u;
+    s.active_key_code = SM_KEY_F;
+    s.debounced_key_matrix = SM_MATRIX_F_ONLY;
+    sm_multi_knob_turn(&s);
+    assert(s.stock_adjust_calls == 2u && s.last_stock_adjust_temp_id == 10u);
+    assert(!s.fram_write_calls);
+    assert(s.softkey_temp_func_id == SM_TOAST_SENTINEL);
+    assert(sm_toast_overlay(&s));
+    assert(s.last_stock_toast_temp_id == 10u);
+    assert(s.softkey_temp_func_id == SM_TOAST_SENTINEL);
+
+    s.active_key_code = 0u;
+    s.debounced_key_matrix = 0u;
+    s.softkey_temp_func_id = 10u; /* recalled by Menu Favorites */
+    sm_multi_knob_turn(&s);
+    assert(s.stock_adjust_calls == 3u && s.last_stock_adjust_temp_id == 10u);
+    assert(s.last_stock_adjust_cw_flags & SM_CW_TEMP_FUNC_BIT);
+}
+
+static void test_shifted_menu_dial_and_toast(void) {
+    ShiftMultiState s = make_base_state();
+    s.active_key_code = SM_KEY_F;
+    s.debounced_key_matrix = SM_MATRIX_F_ONLY;
+    s.menu_selected_index = 0x11u;
+
+    sm_multi_knob_turn(&s);
+    assert((s.key_event_flags & SM_KEY_SUPPRESS_BIT) != 0u);
+    assert(s.menu_edit_step_calls == 1u);
+    assert(s.last_menu_edit_idx == 0x84u);
+    assert(s.menu_save_calls == 1u);
+    assert(s.menu_selected_index == 0x11u);
+    assert((s.radio_mode_flags & SM_RADIO_DIRTY_BIT) == 0u);
+    assert(s.softkey_temp_func_id == SM_TOAST_SENTINEL);
+    assert(s.softkey_focus_timer == 200u);
+
+    s.status_overlay_flags = 0x08u;
+    assert(sm_toast_overlay(&s));
+    assert(s.status_overlay_flags == 0x09u);
+    assert(s.menu_format_calls == 1u);
+    assert(s.last_menu_format_idx == 0x84u);
+    assert(s.stock_toast_calls == 0u);
+
+    /* A pause between shifted turns must not hand the knob to Quick Dial. */
+    s.softkey_focus_timer = 0u;
+    s.cw_edit_and_list_flags = 0u;
+    sm_multi_knob_turn(&s);
+    assert(s.menu_edit_step_calls == 2u && !s.stock_adjust_calls);
+
+    /* Releasing [F] and turning plain MULTI clears 0xfe so stock resumes */
+    s.key_event_flags = 0u;
+    s.active_key_code = 0u;
+    s.debounced_key_matrix = 0u;
+    sm_multi_knob_turn(&s);
+    assert(s.stock_adjust_calls == 1u);
+    assert((s.last_stock_adjust_cw_flags & SM_CW_TEMP_FUNC_BIT) == 0u);
+    assert(s.softkey_focus_timer == 0u);
+    assert(!sm_toast_overlay(&s));
+    assert(s.stock_toast_calls == 1u);
+
+    /* A new, consumed F press cannot inherit the prior hold. */
+    s.active_key_code = SM_KEY_F;
+    s.debounced_key_matrix = SM_MATRIX_F_ONLY;
+    assert(!sm_f_press(&s));
+    s.key_event_flags = SM_KEY_SUPPRESS_BIT;
+    sm_multi_knob_turn(&s);
+    assert(s.menu_edit_step_calls == 2u && s.stock_adjust_calls == 2u);
+}
+
+static void test_on_radio_binding_menu_and_flist(void) {
+    ShiftMultiState s = make_base_state();
+    s.radio_mode_flags = SM_RADIO_BROWSE_VAL;
+    s.menu_selected_index = 0x9bu;
+    assert(!sm_f_chord(&s, SM_KEY_MULTI));
+    s.menu_selected_index = 0x62u;
+    assert(sm_f_press(&s));
+    assert(sm_menu_exit(&s));
+    assert(!sm_menu_exit(&s));
+    s.radio_mode_flags = SM_RADIO_BROWSE_VAL;
+    assert(sm_f_press(&s));
+    assert(sm_f_chord(&s, SM_KEY_MULTI));
+    assert(!sm_menu_exit(&s));
+    assert(s.fram[2] == 0x62u && s.beep_confirm_calls == 1u);
+    assert(s.key_event_flags & SM_KEY_SUPPRESS_BIT);
+    s.radio_mode_flags = 0u;
+    s.panel_popup_screen_flags = SM_POPUP_FLIST_ONLY;
+    s.flist_cursor_func_id = 4u;
+    assert(!sm_f_chord(&s, SM_KEY_MULTI));
+    s.flist_cursor_func_id = 30u;
+    assert(sm_f_chord(&s, SM_KEY_MULTI));
+    assert(s.fram[2] == 0xdeu && s.beep_confirm_calls == 2u);
+    assert(s.panel_popup_screen_flags == 0u);
+}
+
+static void test_f_preview_renders_menu_and_flist(void) {
+    uint8_t menu_labels[159][35];
+    uint8_t func_labels[43][6];
+    uint8_t payload[128];
+    memset(menu_labels, ' ', sizeof(menu_labels));
+    memset(func_labels, ' ', sizeof(func_labels));
+    memset(payload, 0, sizeof(payload));
+
+    memcpy(&menu_labels[0x84][0], "16-01TX GNRL   HF SSB PWR          ", 35);
+    func_labels[30][0] = 0x33u;
+    memcpy(&func_labels[30][1], "SPD  ", 5);
+
+    /* Default Shift MULTI = 16-01 HF SSB PWR -> "MLT:HF SSB PWR " */
+    ShiftMultiState s = make_base_state();
+    sm_f_preview(&s, payload, menu_labels, func_labels);
+    assert((payload[36] & 0x01u) != 0u);
+    assert(memcmp(&payload[41], "MLT:HF SSB PWR ", 15) == 0);
+
+    /* F-LIST Shift MULTI = SPD -> "MLT:SPD        " */
+    s.ram_buf[2] = SM_FLIST_TAG_BASE + 30u;
+    sm_f_preview(&s, payload, menu_labels, func_labels);
+    assert(memcmp(&payload[41], "MLT:SPD        ", 15) == 0);
+}
+
+static void test_inactive_adjuster_and_tx_passthrough(void) {
+    ShiftMultiState s = make_base_state();
+    sm_save_dial(&s, 0xcau);
+    s.active_key_code = SM_KEY_F;
+    s.debounced_key_matrix = SM_MATRIX_F_ONLY;
+    s.stock_adjust_clears_temp_bit = false;
+    s.stock_adjust_inactive = true;
+    sm_multi_knob_turn(&s);
+    assert(s.toast_entry == 0xffu && !(s.cw_edit_and_list_flags & 2u));
+    s.stock_adjust_inactive = false;
+    s.stock_adjust_popup = 8u;
+    sm_multi_knob_turn(&s);
+    assert(s.toast_entry == 0xcau && !(s.cw_edit_and_list_flags & 2u));
+    s.panel_popup_screen_flags = 0u;
+    s.active_key_code = SM_KEY_F;
+    s.debounced_key_matrix = SM_MATRIX_F_ONLY;
+    s.softkey_temp_func_id = SM_TOAST_SENTINEL;
+    s.cw_edit_and_list_flags = SM_CW_TEMP_FUNC_BIT;
+    s.softkey_focus_timer = 100u;
+    s.wait_display_flags = 0x80u;
+    sm_multi_knob_turn(&s);
+    assert(!(s.last_stock_adjust_cw_flags & SM_CW_TEMP_FUNC_BIT));
+    assert(!s.menu_edit_step_calls && !s.menu_save_calls);
+}
+
+int main(void) {
+    test_inactive_adjuster_and_tx_passthrough();
+    test_adjustable_bitmask_and_validity();
+    test_stock_turn_and_same_id_favorite_isolation();
+    test_shifted_menu_dial_and_toast();
+    test_on_radio_binding_menu_and_flist();
+    test_f_preview_renders_menu_and_flist();
+    puts("shift-multi host C tests: 6/6 passed");
+    return 0;
+}

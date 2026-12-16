@@ -16,6 +16,6 @@ Restore those settings after the checks.
   left and right using both knobs. Verify the 0.5 s timeout after movement.
   Tap F to dismiss a pending selection and verify no delayed write.
 - [ ] Choose a non-SSB mode by turning MULTI and clicking, then repeat by
-  waiting. No BFO screen. Check normal tuning and idle MULTI after dismissal.
+  waiting. No BFO screen. Check normal tuning and unshifted MULTI after dismissal.
 - [ ] With stock BAND, tap and select a band using each knob. With Band
   Up/Down check tap, FAST+BAND and hold. Check the BFO favorite, if assigned.

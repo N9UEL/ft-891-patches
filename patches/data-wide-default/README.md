@@ -25,7 +25,7 @@ All other modes (`SSB`, `CW`, `RTTY`, `AM`, `FM`) are completely untouched.
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch).
 - **Requires:** None (standalone).
 - **Conflicts:** None.
-- **Stacks cleanly with:** [`band-filters`](../band-filters/README.md) (disjoint offsets: `band-filters` writes `0x00324A`–`0x00324B`, while `data-wide-default` writes `0x0033F9`), [`profiles`](../profiles/README.md), [`key-bus`](../key-bus/README.md), [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), and all published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
+- **Stacks cleanly with:** [`band-filters`](../band-filters/README.md) (disjoint offsets: `band-filters` writes `0x00324A`–`0x00324B`, while `data-wide-default` writes `0x0033F9`), [`profiles`](../profiles/README.md), [`key-bus`](../key-bus/README.md), [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`shift-multi`](../shift-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), and all published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 
 ## Technical details
 

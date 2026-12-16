@@ -1,5 +1,5 @@
-; MULTI is independent of the plain layout. FKM1 belongs to the installed
-; rotation hook and both Key Bus bind handlers, not to a saved M record.
+; MULTI is independent of the plain layout. FKM2 belongs to the installed
+; rotation hook and the F + MULTI binding handler, not to a saved M record.
 	.h8300sx
 	.text
 	.align 2
@@ -36,19 +36,13 @@ fk_extra_row:
 ; Z iff present. Preserve the slot length, cursor and request pointers.
 .Lavailable:
 	mov.l @fk_multi_marker:24, er0
-	cmp.l #0x464b4d31, er0        ; FKM1
+	cmp.l #0x464b4d32, er0        ; FKM2
 	bne .Ldone
 	mov.l @multi_turn_call:24, er0
 	mov.l @fk_multi_marker-4:24, er3
 	cmp.l #0xffffff, er3
 	bhi .Labsent
-	or.l #0x5e000000, er3         ; JSR _im_multi_knob
-	cmp.l er3, er0
-	bne .Ldone
-	mov.l @key_bus_multi_hold:24, er0
-	cmp.l #0xffffffff, er0
-	beq .Labsent
-	mov.l @fk_multi_marker-12:24, er3
+	or.l #0x5e000000, er3         ; JSR _sm_multi_knob
 	cmp.l er3, er0
 	bne .Ldone
 	mov.l @key_bus_f_multi:24, er0
@@ -70,18 +64,8 @@ fk_multi_slot:
 	bne .Lslot_done
 	mov.b #0xff, r4h
 	cmp.b #5, r1l
-	blo .Lslot_done
+	bne .Lslot_done
 	mov.l @cat_cmd_buffer+12:24, er0
-	cmp.b #6, r1l
-	bne .Lshift
-	cmp.l #0x4e4f524d, er0        ; NORM
-	bne .Lslot_done
-	mov.w @cat_cmd_buffer+16:24, r0
-	cmp.w #0x414c, r0             ; AL
-	bne .Lslot_done
-	mov.b #0x20, r4h
-	rts
-.Lshift:
 	cmp.l #0x53484946, er0        ; SHIF
 	bne .Lslot_done
 	mov.b @cat_cmd_buffer+16:24, r0l
@@ -101,18 +85,14 @@ fk_multi_allowed:
 	mov.l er5, er1
 	rts
 
-; Return the effective entry and the exact end of the variable-length slot.
+; Return the effective entry and the exact end of the SHIFT slot.
 fk_multi_binding:
-	mov.l #cat_cmd_buffer+18, er0
-	and.b #1, r1l
-	beq .Lnormal
-	subs #1, er0
-.Lnormal:
+	mov.l #cat_cmd_buffer+17, er0
 	mov.l er0, @-er7
 	jsr @fk_multi_owner:24
 	mov.l @er7+, er1
 	rts
 
 	.section .rodata
-.Lafter_fav:   .asciz ",MULTI,003,02;"
-.Lafter_plain: .asciz ",MULTI,003,03;"
+.Lafter_fav:   .asciz ",MULTI,002,02;"
+.Lafter_plain: .asciz ",MULTI,002,03;"

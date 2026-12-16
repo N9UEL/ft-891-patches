@@ -208,7 +208,7 @@ class StackedStop(StalledForeground):
     patches = (
         *StopProbe.patches,
         "menu-favorites",
-        "idle-multi",
+        "shift-multi",
         "dual-tx-meter",
         "band-filters",
         "softkey-pages",

@@ -1,6 +1,6 @@
 # Shared Key Dispatch Bus & `[F]`-Shift Preview (`key-bus`)
 
-Base patch for MAIN `01-10` that adds a comfortable **`[F]`-Shift layer with live on-screen previews** and lets multiple front-panel mods (`menu-favorites`, `softkey-pages`, `idle-multi`, and future key/mic shortcuts) stack together cleanly without colliding on stock key-dispatch code.
+Base patch for MAIN `01-10` that adds a comfortable **`[F]`-Shift layer with live on-screen previews** and lets multiple front-panel mods (`menu-favorites`, `softkey-pages`, `shift-multi`, and future key/mic shortcuts) stack together cleanly without colliding on stock key-dispatch code.
 
 ![FT-891 160x48 LCD mockup showing normal RX screen vs holding [F] for at least 250 ms to reveal live Shift-layer labels](../../docs/mockups/key-bus.png)
 
@@ -15,7 +15,7 @@ Base patch for MAIN `01-10` that adds a comfortable **`[F]`-Shift layer with liv
 On the normal receive operating screen (no menu, pop-up, list, or TX active), `key-bus` turns **`[F]`** into a clean shift key while keeping quick-tap `F-LIST` and long-hold Menu intact:
 
 - **Quick tap `[F]` (`< 250 ms`):** 100% stock — immediately opens **`F-LIST`**, and rapid-tapping `[F]` continues cycling through `F-LIST` pages as usual.
-- **Hold `[F]` (`250 ms` – `2.0 s`):** Switches the operating screen into **live Shift preview** (for example, showing your `menu-favorites` codes on `[A]`/`[B]`/`[C]`, `PG1`/`PG2` above `[CLAR]`, and `MLT:<Dial 2>` on Page 4). While holding `[F]`, tap any chord key or turn **MULTI** to run its shifted action.
+- **Hold `[F]` (`250 ms` – `2.0 s`):** Switches the operating screen into **live Shift preview** (for example, showing your `menu-favorites` codes on `[A]`/`[B]`/`[C]`, `PG1`/`PG2` above `[CLAR]`, and `MLT:<binding>` on Page 4). While holding `[F]`, tap any chord key or turn **MULTI** to run its shifted action.
 - **Peek and cancel (release between `250 ms` and `2.0 s`):** If you hold `[F]` just to check what is bound and let go without pressing another key, the radio quietly returns to the normal screen **without** popping open `F-LIST`.
 - **Hold `[F]` for `2.0 s`:** Opens the numbered **Menu** as usual (extended from stock's 1.0 s so you have a relaxed 1.75 s window to read the preview and tap a chord key).
 
@@ -24,7 +24,7 @@ Installed by itself (with no plugins), `key-bus` only applies the `[F]` hold/pre
 ## Stacking & compatibility
 
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch required — even for the live Shift preview).
-- **Required by:** [`mode-select`](../mode-select/README.md), [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`function-pages`](../function-pages/README.md) (including Profiles), [`quick-tune`](../quick-tune/README.md).
+- **Required by:** [`mode-select`](../mode-select/README.md), [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`shift-multi`](../shift-multi/README.md), [`function-pages`](../function-pages/README.md) (including Profiles), [`quick-tune`](../quick-tune/README.md).
 - **Conflicts:** None.
 - **Stacks cleanly with:** [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 
@@ -43,7 +43,7 @@ Installed by itself (with no plugins), `key-bus` only applies the `[F]` hold/pre
 | `f_chord` | `0x40200` | 128 B | Second key (`0..31`) while `[F]` (`1`) is held | Falls back to `multi_press[1]`, then stock |
 | `f_preview` | `0x40280` | 32 B | Plugin slot (`0..7`) called while `[F]` held ≥ 250 ms | Invokes all populated slots in order (`er2` = payload base `0xFF2494`) |
 | `modal_key` | `0x402A0` | 32 B | Modal interceptor (`0..7`) before per-key tables | `r0l` = key, `r0h` = phase. Only slots 4–7 get repeat (4) and final release (5). |
-| `turn` | `0x402C0` | 32 B | MULTI rotation interceptor (`0..7`) | `r0l` = raw delta magnitude (not detents), `r0h` = 0 forward / 4 reverse. Fall through to the original route, including Favorites and idle-multi. |
+| `turn` | `0x402C0` | 32 B | MULTI rotation interceptor (`0..7`) | `r0l` = raw delta magnitude (not detents), `r0h` = 0 forward / 4 reverse. Fall through to the original route, including Favorites and shift-multi. |
 
 Common front-panel key codes (`byte 0` of `debounced_key_matrix`): `0` = `MULTI` push, `1` = `[F]`, `2` = `[A]`, `3` = `[B]`, `4` = `[CLAR]`, `5` = `[C]`, `6` = `[QMB]`, `7` = `[M>A]` (`8..15` = `BAND`/`MODE`/`FAST`/`V/M`, `16..31` = microphone keypad).
 

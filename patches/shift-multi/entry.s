@@ -1,41 +1,16 @@
-; FT-891 MAIN 01-10: Two-Dial Idle & Shifted MULTI Knob (patches/idle-multi).
-;
-; Addresses #3. Requires patches/key-bus (claims slot 0 = MULTI across press,
-; short_release, long_hold, multi_press, and f_chord, plus press[1] for F;
-; zero overlap with
-; menu-favorites slots 2/3/5 or [CLAR] slot 4) plus two stock call-site hooks:
-;   0x00b98c (jsr -> _im_multi_knob)    inside multi_knob_route_dispatch
-;   0x022f6c (jsr -> _im_toast_overlay) inside panel_build_operating_payload
-;
-; Two complementary customizable dials (persisted in FRAM 0x5804..0x5806):
-;   Dial 1 (plain idle MULTI): fires ONLY when turning MULTI would otherwise be
-;     a stock no-op (no popup/tuner, not Quick Dial / VFO-B, not CLAR, focused
-;     soft key is a non-adjustable toggle like SPL/NAR/VOX/TNR/ZIN).
-;     Bind on-radio: long-hold MULTI (~1 s) on any editable Menu item (01-01..
-;     16-23) or adjustable F-LIST item.
-;   Dial 2 ([F] + turn MULTI): available on the RX operating screen (even
-;     in Quick Dial mode); suppresses [F] release so F-LIST/Menu does not open.
-;     Bind on-radio: [F] + push MULTI on any editable Menu item or adjustable
-;     F-LIST item.
-;
-; First-boot defaults:
-;   Dial 1 = 0xca (F-LIST WDH / IF Width)
-;   Dial 2 = 0x84 (Menu 16-01 HF SSB PWR)
-
+; FT-891 MAIN 01-10: Shift MULTI. Only the F chord binds the shortcut.
+; Ordinary MULTI button events stay on the stock path. On rotation, clear
+; our own temporary display focus before handing an unshifted turn back.
 	.h8300sx
 	.section .text
 	.align 2
 
 	.global entry_is_valid, save_dial
-	.global _im_f_press
-	.global _im_key_press
-	.global _im_short_release
-	.global _im_long_hold
-	.global _im_multi_press
-	.global _im_f_chord
-	.global _im_multi_knob
-	.global _im_toast_overlay
-	.global _im_f_preview
+	.global _sm_f_press, _sm_menu_exit
+	.global _sm_f_chord
+	.global _sm_multi_knob
+	.global _sm_toast_overlay
+	.global _sm_f_preview
 
 ; ---------------------------------------------------------------------------
 ; Internal helper: is_stock_adjustable
@@ -115,11 +90,11 @@ entry_is_valid:
 
 ; ---------------------------------------------------------------------------
 ; Internal helper: ensure_loaded
-;   Loads FRAM 0x5804..0x5806 into im_ram_buf (or seeds defaults 'M', 0xca, 0x84).
+;   Loads FRAM 0x5804..0x5806 into sm_ram_buf (or seeds defaults 'M', 0xca, 0x84).
 ;   Preserves er1..er3; clobbers er0.
 ; ---------------------------------------------------------------------------
 ensure_loaded:
-	mov.w	@im_ram_magic:24, r0
+	mov.w	@sm_ram_magic:24, r0
 	cmp.w	#0x1d1e, r0
 	beq	.Lel_done:16
 
@@ -129,39 +104,36 @@ ensure_loaded:
 
 	mov.w	#0x5804, r1
 	mov.w	#3, r2
-	mov.l	#im_ram_buf, er3
+	mov.l	#sm_ram_buf, er3
 	jsr	@fram_read_block:24
 
-	mov.b	@im_ram_buf:24, r0l
+	mov.b	@sm_ram_buf:24, r0l
 	cmp.b	#0x4d, r0l		; 'M'
 	bne	.Lel_seed:8
 
-	mov.b	@im_ram_dials:24, r0l
-	jsr	@entry_is_valid:24
-	beq	.Lel_seed:8
-	mov.b	@im_ram_dials+1:24, r0l
+	mov.b	@sm_ram_shift:24, r0l
 	jsr	@entry_is_valid:24
 	beq	.Lel_seed:8
 	bra	.Lel_mark:8
 
 .Lel_seed:
 	mov.b	#0x4d, r0l
-	mov.b	r0l, @im_ram_buf:24
-	mov.b	#0xca, r0l		; Dial 1 default: F-LIST WDH (10)
-	mov.b	r0l, @im_ram_dials:24
-	mov.b	#0x84, r0l		; Dial 2 default: Menu 16-01 HF SSB PWR
-	mov.b	r0l, @im_ram_dials+1:24
+	mov.b	r0l, @sm_ram_buf:24
+	mov.b	#0xca, r0l		; reserved byte; keep the legacy seed
+	mov.b	r0l, @sm_ram_buf+1:24
+	mov.b	#0x84, r0l		; Shift MULTI default: Menu 16-01 HF SSB PWR
+	mov.b	r0l, @sm_ram_shift:24
 
 	mov.w	#0x5804, r1
 	mov.w	#3, r2
-	mov.l	#im_ram_buf, er3
+	mov.l	#sm_ram_buf, er3
 	jsr	@fram_write_block:24
 
 .Lel_mark:
 	mov.b	#0xff, r0l
-	mov.b	r0l, @im_ram_toast_entry:24
+	mov.b	r0l, @sm_ram_toast_entry:24
 	mov.w	#0x1d1e, r0
-	mov.w	r0, @im_ram_magic:24
+	mov.w	r0, @sm_ram_magic:24
 
 	mov.l	@er7+, er3
 	mov.l	@er7+, er2
@@ -172,23 +144,19 @@ ensure_loaded:
 
 ; ---------------------------------------------------------------------------
 ; Internal helper: save_dial
-;   Input: r1l = dial index (0 or 1), r1h = validated encoded entry byte
+;   Input: r1h = validated encoded entry byte
 ; ---------------------------------------------------------------------------
 save_dial:
 	jsr	@ensure_loaded:24
 
 	mov.b	#0x4d, r0l
-	mov.b	r0l, @im_ram_buf:24
+	mov.b	r0l, @sm_ram_buf:24
 
-	mov.b	r1l, r0l
-	extu.w	r0
-	extu.l	er0
-	add.l	#im_ram_dials, er0
-	mov.b	r1h, @er0
+	mov.b	r1h, @sm_ram_shift:24
 
 	mov.w	#0x5804, r1
 	mov.w	#3, r2
-	mov.l	#im_ram_buf, er3
+	mov.l	#sm_ram_buf, er3
 	jsr	@fram_write_block:24
 	rts
 
@@ -255,97 +223,37 @@ bindable_flist_cursor:
 	rts
 
 ; ---------------------------------------------------------------------------
-; A consumed F release may never reach a plugin. Reset ownership at the
-; start of each F press instead; pass the press through to stock.
-_im_f_press:
+; Stock exits Menu on F down, before a second key can arrive. Defer only
+; editable browse rows until release or the normal long-hold deadline.
+; Each new F press resets the state even if the last release was consumed.
+_sm_f_press:
+	jsr	@in_menu_browse:24
+	shll.b	r0l			; 0 = pass, 2 = pending Menu exit
+	mov.b	r0l, @sm_f_state:24
+	rts
+
+_sm_menu_exit:
+	mov.b	@sm_f_state:24, r0l
+	cmp.b	#2, r0l
+	bne	.Lkb_pass:16
 	sub.b	r0l, r0l
-	mov.b	r0l, @im_shift_owned:24
-	rts
-
-; key-bus press[0] (MULTI): _im_key_press
-; ---------------------------------------------------------------------------
-_im_key_press:
-	cmp.b	#0, r0l
-	bne	.Lkb_pass:16
-	jsr	@in_menu_browse:24
-	cmp.b	#0, r0l
-	bne	.Lkp_consume:8
-	jsr	@bindable_flist_cursor:24
-	cmp.b	#0xff, r0l
+	mov.b	r0l, @sm_f_state:24
+	mov.b	@radio_mode_flags:24, r0l
+	btst	#3, r0l
 	beq	.Lkb_pass:16
-.Lkp_consume:
-	; Short release delegates the click to stock; long hold confirms once.
 	mov.b	#1, r0l
-	rts
-
-; ---------------------------------------------------------------------------
-; key-bus short_release[0] (MULTI): _im_short_release
-;   Preserves stock short-tap behavior (enter menu edit / select F-LIST item).
-; ---------------------------------------------------------------------------
-_im_short_release:
-	cmp.b	#0, r0l
-	bne	.Lkb_pass:16
-	jsr	@in_menu_browse:24
-	cmp.b	#0, r0l
-	beq	.Lsr_check_flist:16
 	jsr	@key_press_dispatch:24
 	mov.b	#1, r0l
 	rts
 
-.Lsr_check_flist:
-	jsr	@bindable_flist_cursor:24
-	cmp.b	#0xff, r0l
-	beq	.Lkb_pass:16
-	jsr	@key_press_dispatch:24
-	mov.b	@key_event_flags:24, r0l
-	btst	#0, r0l
-	bne	.Lsr_flist_done:16
-	jsr	@key_short_release_dispatch:24
-.Lsr_flist_done:
-	mov.b	#1, r0l
-	rts
-
-; ---------------------------------------------------------------------------
-; key-bus multi_press[0] (MULTI): _im_multi_press
-; ---------------------------------------------------------------------------
-_im_multi_press:
+; Bind [F] + push MULTI from Menu browse or the function grid.
+_sm_f_chord:
 	cmp.b	#0, r0l
 	bne	.Lkb_pass:16
-	jsr	@in_menu_browse:24
-	cmp.b	#0, r0l
-	bne	.Lmp_suppress:8
-	jsr	@bindable_flist_cursor:24
-	cmp.b	#0xff, r0l
-	beq	.Lkb_pass:16
-.Lmp_suppress:
-	mov.b	@key_event_flags:24, r0l
-	or.b	#0x01, r0l
-	mov.b	r0l, @key_event_flags:24
-	mov.b	#1, r0l
-	rts
-
-; ---------------------------------------------------------------------------
-; key-bus long_hold[0] (MULTI): _im_long_hold -> bind Dial 1 (slot 0)
-; key-bus f_chord[0] ([F]+MULTI): _im_f_chord -> bind Dial 2 (slot 1)
-; ---------------------------------------------------------------------------
-_im_long_hold:
-	cmp.b	#0, r0l
-	bne	.Lkb_pass:16
-	sub.b	r1l, r1l		; dial 0 (Dial 1)
-	bra	.Lbind_common:8
-
-_im_f_chord:
-	cmp.b	#0, r0l
-	bne	.Lkb_pass:16
-	mov.b	#1, r1l			; dial 1 (Dial 2)
-
-.Lbind_common:
-	mov.w	r1, @-er7		; preserve dial index across stock cursor lookup
 	jsr	@in_menu_browse:24
 	cmp.b	#0, r0l
 	beq	.Lbind_try_flist:16
 
-	mov.w	@er7, r1
 	mov.b	@menu_selected_index:24, r1h
 	jsr	@save_dial:24
 	bra	.Lbind_finish:16
@@ -353,10 +261,9 @@ _im_f_chord:
 .Lbind_try_flist:
 	jsr	@bindable_flist_cursor:24
 	cmp.b	#0xff, r0l
-	beq	.Lbind_pop_pass:16
+	beq	.Lkb_pass:16
 
 	or.b	#0xc0, r0l		; tag F-LIST entry
-	mov.w	@er7, r1
 	mov.b	r0l, r1h
 	jsr	@save_dial:24
 
@@ -365,16 +272,15 @@ _im_f_chord:
 	mov.b	r0l, @panel_popup_screen_flags:24
 
 .Lbind_finish:
+	sub.b	r0l, r0l
+	mov.b	r0l, @sm_f_state:24
 	mov.b	@key_event_flags:24, r0l
 	or.b	#0x01, r0l
 	mov.b	r0l, @key_event_flags:24
 	jsr	@beep_long_hold_confirm:24
-	adds	#2, er7
 	mov.b	#1, r0l
 	rts
 
-.Lbind_pop_pass:
-	adds	#2, er7
 .Lkb_pass:
 	sub.b	r0l, r0l
 	rts
@@ -384,7 +290,7 @@ _im_f_chord:
 ;   Input: r1h = validated dial entry byte (0x00..0x9a menu or 0xc0..0xea F-LIST)
 ;   Uses private sentinel softkey_temp_func_id = 0xfe for BOTH menu and F-LIST
 ;   toasts so any external temp focus (even for the same func_id) immediately
-;   replaces 0xfe without colliding with idle-multi ownership.
+;   replaces 0xfe without colliding with shift-multi ownership.
 ;   Preserve caller er4..er6 separately from live indices on the stack.
 ; ---------------------------------------------------------------------------
 dispatch_binding:
@@ -418,7 +324,7 @@ dispatch_binding:
 	bne	.Ldb_popup:8
 	mov.b	#0xff, r1h
 .Ldb_popup:
-	mov.b	r1h, @im_ram_toast_entry:24
+	mov.b	r1h, @sm_ram_toast_entry:24
 	ldm.l	@er7+, er4-er6
 	rts
 
@@ -441,7 +347,7 @@ dispatch_binding:
 	mov.w	r0, @softkey_focus_timer:24
 
 .Ldb_toast:
-	mov.b	r1h, @im_ram_toast_entry:24
+	mov.b	r1h, @sm_ram_toast_entry:24
 	mov.b	#0xfe, r0l
 	mov.b	r0l, @softkey_temp_func_id:24
 	mov.b	@cw_edit_and_list_flags:24, r0l
@@ -451,10 +357,10 @@ dispatch_binding:
 	rts
 
 ; ---------------------------------------------------------------------------
-; Hook 1 (0x00b98c, jsr): _im_multi_knob
+; Hook 1 (0x00b98c, jsr): _sm_multi_knob
 ;   Replaces call to multi_knob_adjust_dispatch inside multi_knob_route_dispatch.
 ; ---------------------------------------------------------------------------
-_im_multi_knob:
+_sm_multi_knob:
 	mov.l	er0, @-er7
 	mov.l	er1, @-er7
 	mov.l	er2, @-er7
@@ -491,68 +397,37 @@ _im_multi_knob:
 	mov.b	@active_key_code:24, r0l
 	cmp.b	#1, r0l
 	bne	.Lmk_stock:16
-	mov.b	@im_shift_owned:24, r0l
-	beq	.Lmk_stock:16
+	mov.b	@sm_f_state:24, r0l
+	cmp.b	#1, r0l
+	bne	.Lmk_stock:16
 .Lmk_screen:
-	; Never fire Dial 1 or Dial 2 in write/LED test mode
+	; Never fire Shift MULTI in write/LED test mode
 	mov.b	@panel_special_mode_flags:24, r0l
 	and.b	#0x80, r0l
 	bne	.Lmk_stock:16
 
-	; Dial 2: [F] held alone on clean operating screen
+	; Shift MULTI: [F] held alone on clean operating screen
 	mov.b	@active_key_code:24, r0l
 	cmp.b	#1, r0l
-	bne	.Lmk_plain_turn:16
+	bne	.Lmk_stock:16
 	mov.l	@debounced_key_matrix:24, er0
 	cmp.l	#0x02000000, er0
-	bne	.Lmk_plain_turn:16
+	bne	.Lmk_stock:16
 	mov.b	@panel_popup_screen_flags:24, r0l
 	and.b	#0xf8, r0l
-	bne	.Lmk_plain_turn:16
+	bne	.Lmk_stock:16
 	mov.b	@tuner_active_flags:24, r0l
 	and.b	#0x02, r0l
-	bne	.Lmk_plain_turn:16
+	bne	.Lmk_stock:16
 
 	jsr	@ensure_loaded:24
 	mov.b	@key_event_flags:24, r0l
 	or.b	#0x01, r0l		; suppress [F] Menu/F-LIST on release
 	mov.b	r0l, @key_event_flags:24
-	mov.b	r0l, @im_shift_owned:24	; nonzero until next F press
-	mov.b	@im_ram_dials+1:24, r1h
+	mov.b	#1, r0l
+	mov.b	r0l, @sm_f_state:24	; owns turns until next F press
+	mov.b	@sm_ram_shift:24, r1h
 	jsr	@dispatch_binding:24
-	bra	.Lmk_done:16
-
-.Lmk_plain_turn:
-	; Dial 1 fires ONLY when stock multi_knob_adjust_dispatch would be a no-op.
-	mov.b	@panel_popup_screen_flags:24, r0l
-	and.b	#0xf8, r0l
-	bne	.Lmk_stock:16
-	mov.b	@tuner_active_flags:24, r0l
-	and.b	#0x02, r0l
-	bne	.Lmk_stock:16
-	mov.b	@cw_edit_and_list_flags:24, r0l
-	and.b	#0x02, r0l
-	bne	.Lmk_stock:16
-	mov.b	@softkey_and_scope_flags:24, r0l
-	btst	#7, r0l			; Quick Dial / VFO-B / Mem step active?
-	bne	.Lmk_stock:16
-	and.b	#0x03, r0l
-	cmp.b	#3, r0l			; Clarifier focus?
-	beq	.Lmk_stock:16
-
-	extu.w	r0
-	extu.l	er0
-	add.l	#soft_key_assignments, er0
-	mov.b	@er0, r0l
-	jsr	@is_stock_adjustable:24
-	cmp.b	#0, r0l
-	bne	.Lmk_stock:16
-
-	jsr	@ensure_loaded:24
-	mov.b	@im_ram_dials:24, r1h
-	jsr	@dispatch_binding:24
-
-.Lmk_done:
 	mov.l	@er7+, er3
 	mov.l	@er7+, er2
 	mov.l	@er7+, er1
@@ -567,15 +442,15 @@ _im_multi_knob:
 	jmp	@multi_knob_adjust_dispatch:24
 
 ; ---------------------------------------------------------------------------
-; Hook 2 (0x022f6c, jsr): _im_toast_overlay
-;   When softkey_temp_func_id == 0xfe and im_ram_magic == 0x1d1e:
+; Hook 2 (0x022f6c, jsr): _sm_toast_overlay
+;   When softkey_temp_func_id == 0xfe and sm_ram_magic == 0x1d1e:
 ;     - Menu entry (0x00..0x9a): renders two 14-character lines.
 ;     - F-LIST entry (0xc0..0xea): temporarily reveals func_id to stock
 ;       panel_build_toast_overlay and restores 0xfe afterward.
 ;   Otherwise falls straight through to stock panel_build_toast_overlay.
 ;   Input: er3 = pointer to 28-byte ASCII toast buffer.
 ; ---------------------------------------------------------------------------
-_im_toast_overlay:
+_sm_toast_overlay:
 	mov.l	er0, @-er7
 	mov.l	er1, @-er7
 	mov.l	er2, @-er7
@@ -590,11 +465,11 @@ _im_toast_overlay:
 	mov.b	@softkey_temp_func_id:24, r0l
 	cmp.b	#0xfe, r0l
 	bne	.Lto_stock:16
-	mov.w	@im_ram_magic:24, r0
+	mov.w	@sm_ram_magic:24, r0
 	cmp.w	#0x1d1e, r0
 	bne	.Lto_stock:16
 
-	mov.b	@im_ram_toast_entry:24, r0l
+	mov.b	@sm_ram_toast_entry:24, r0l
 	cmp.b	#0x9a, r0l
 	bls	.Lto_menu:16
 	cmp.b	#0xc0, r0l
@@ -623,13 +498,13 @@ _im_toast_overlay:
 	bne	.Lto_fill:16
 	mov.l	@er7, er3
 	stm.l	er4-er6, @-er7
-	mov.b	@im_ram_toast_entry:24, r0l
+	mov.b	@sm_ram_toast_entry:24, r0l
 	jsr	@menu_item_format_value:24
 	ldm.l	@er7+, er4-er6
 
 	; Copy the visible value to line 2 before replacing each byte on
 	; line 1 with the title (35-byte label record, title starts at +15).
-	mov.b	@im_ram_toast_entry:24, r0l
+	mov.b	@sm_ram_toast_entry:24, r0l
 	mov.b	#35, r0h
 	mulxu.b	r0h, r0
 	extu.l	er0
@@ -662,12 +537,12 @@ _im_toast_overlay:
 	jmp	@panel_build_toast_overlay:24
 
 ; ---------------------------------------------------------------------------
-; key-bus f_preview[2] ([F] held >= 250 ms): _im_f_preview
+; key-bus f_preview[2] ([F] held >= 250 ms): _sm_f_preview
 ;   Input: er2 = operating payload base (0xff2494).
 ;   Enables Page 4 15-char op_sub_text_line (@(41, er2)) and renders
-;   "MLT:<Dial 2 label>" so the operator sees what [F] + turn MULTI adjusts.
+;   "MLT:<Shift MULTI label>" so the operator sees what [F] + turn MULTI adjusts.
 ; ---------------------------------------------------------------------------
-_im_f_preview:
+_sm_f_preview:
 	mov.l	er2, @-er7
 	jsr	@ensure_loaded:24
 	mov.l	@er7+, er2
@@ -698,7 +573,7 @@ _im_f_preview:
 	mov.b	r0l, @(44:16, er2)
 
 	add.l	#45, er2		; dst = @(45, payload) (11 chars remaining)
-	mov.b	@im_ram_dials+1:24, r0l	; Dial 2 ([F] + turn MULTI)
+	mov.b	@sm_ram_shift:24, r0l	; Shift MULTI ([F] + turn MULTI)
 	cmp.b	#0x9a, r0l
 	bls	.Lfp_menu:16
 	cmp.b	#0xc0, r0l
@@ -706,7 +581,7 @@ _im_f_preview:
 	cmp.b	#0xea, r0l
 	bhi	.Lfp_done:16
 
-	; F-LIST Dial 2: copy 5-char label from function_labels[fid] + 1
+	; F-LIST Shift MULTI: copy 5-char label from function_labels[fid] + 1
 	add.b	#0x40, r0l		; fid = entry - 0xc0 (0..42)
 	mov.b	#6, r0h
 	mulxu.b	r0h, r0
@@ -721,7 +596,7 @@ _im_f_preview:
 	rts
 
 .Lfp_menu:
-	; Menu Dial 2: copy 11 chars of item title from menu_labels[idx] + 15
+	; Menu Shift MULTI: copy 11 chars of item title from menu_labels[idx] + 15
 	mov.b	#35, r0h
 	mulxu.b	r0h, r0
 	extu.l	er0

@@ -1,0 +1,352 @@
+/* Shift MULTI behavioral model. Keep in lockstep with entry.s. */
+
+#ifndef FT891_SHIFT_MULTI_H
+#define FT891_SHIFT_MULTI_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define SM_KEY_MULTI 0u
+#define SM_KEY_F 1u
+#define SM_MATRIX_F_ONLY 0x02000000u
+
+#define SM_MENU_MAX_EDITABLE 0x9au /* 01-01..16-23 (excludes 17-01 RESET & 18-xx RO) */
+#define SM_FLIST_TAG_BASE 0xc0u    /* 0xc0..0xea = 0xc0 + func_id 0..42 */
+#define SM_FLIST_MAX_ID 0x2au      /* 42 */
+
+#define SM_DEFAULT_BINDING 0x84u /* 16-01 HF SSB PWR */
+
+#define SM_RAM_MAGIC 0x1d1eu
+#define SM_FRAM_MAGIC 0x4du /* 'M' */
+#define SM_TOAST_SENTINEL 0xfeu
+
+/* Bitmasks of stock multi_knob_adjust_dispatch (0x00bd20) adjustable func IDs:
+ *   0..31:  2, 3, 8, 9, 10, 11, 12, 14, 15, 17, 30 -> 0x4002df0c
+ *   32..47: 32, 33, 36, 37, 38, 39, 44             -> 0x10f3 */
+#define SM_ADJ_MASK_LO 0x4002df0cu
+#define SM_ADJ_MASK_HI 0x10f3u
+
+#define SM_SPECIAL_GUARD 0x80u
+#define SM_RADIO_NORMAL_GUARD 0x89u
+#define SM_RADIO_BROWSE_MASK 0x8du
+#define SM_RADIO_BROWSE_VAL 0x08u
+#define SM_RADIO_DIRTY_BIT 0x02u
+#define SM_POPUP_ALL_MASK 0xf8u
+#define SM_POPUP_HIGH_MASK 0xf0u
+#define SM_POPUP_FLIST_ONLY 0x80u
+#define SM_CW_EDIT_GUARD 0x80u
+#define SM_CW_TEMP_FUNC_BIT 0x02u
+#define SM_LIST_GUARD 0x90u
+#define SM_TUNER_ACTIVE_BIT 0x02u
+#define SM_KEY_SUPPRESS_BIT 0x01u
+
+typedef struct {
+    uint8_t active_key_code;
+    uint32_t debounced_key_matrix;
+    uint8_t panel_special_mode_flags;
+    uint8_t radio_mode_flags;
+    uint8_t panel_popup_screen_flags;
+    uint8_t cw_edit_and_list_flags;
+    uint8_t panel_list_screen_flags;
+    uint8_t key_event_flags;
+    uint8_t wait_display_flags;
+    bool stock_adjust_inactive;
+    uint8_t stock_adjust_popup;
+    uint8_t tuner_active_flags;
+    uint8_t menu_selected_index;
+    uint8_t softkey_temp_func_id;
+    uint16_t softkey_focus_timer;
+
+    /* Simulated radio hooks & state */
+    uint8_t flist_cursor_func_id;
+    bool stock_adjust_clears_temp_bit;
+    uint8_t status_overlay_flags;
+    uint8_t toast_buf[28];
+
+    /* Scratch RAM (0xFF9006..0xFF900b) + FRAM (0x5804..0x5806) */
+    enum { SM_PASS, SM_TURN, SM_EXIT_PENDING } f_state; /* 0xff9017 */
+    uint16_t ram_magic;
+    uint8_t ram_buf[3]; /* [0] = 'M', [1] = reserved, [2] = binding */
+    uint8_t toast_entry; /* 0x00..0x9a menu or 0xc0..0xea F-LIST, else 0xff */
+    uint8_t fram[3];
+
+    /* Observability */
+    unsigned int fram_read_calls;
+    unsigned int fram_write_calls;
+    unsigned int beep_confirm_calls;
+    unsigned int stock_adjust_calls;
+    uint8_t last_stock_adjust_temp_id;
+    uint8_t last_stock_adjust_cw_flags;
+    unsigned int menu_edit_step_calls;
+    uint8_t last_menu_edit_idx;
+    unsigned int menu_save_calls;
+    unsigned int stock_toast_calls;
+    uint8_t last_stock_toast_temp_id;
+    unsigned int menu_format_calls;
+    uint8_t last_menu_format_idx;
+} ShiftMultiState;
+
+static inline bool sm_is_stock_adjustable(uint8_t func_id) {
+    if (func_id < 32u) {
+        return ((SM_ADJ_MASK_LO >> func_id) & 1u) != 0u;
+    }
+    if (func_id < 48u) {
+        return ((SM_ADJ_MASK_HI >> (func_id - 32u)) & 1u) != 0u;
+    }
+    return false;
+}
+
+static inline bool sm_is_bindable_flist(uint8_t func_id) {
+    return (func_id <= SM_FLIST_MAX_ID) && sm_is_stock_adjustable(func_id);
+}
+
+static inline bool sm_entry_is_valid(uint8_t val) {
+    if (val <= SM_MENU_MAX_EDITABLE) {
+        return true;
+    }
+    if (val >= SM_FLIST_TAG_BASE) {
+        return sm_is_bindable_flist((uint8_t)(val - SM_FLIST_TAG_BASE));
+    }
+    return false;
+}
+
+static inline void sm_ensure_loaded(ShiftMultiState *s) {
+    if (s->ram_magic == SM_RAM_MAGIC) {
+        return;
+    }
+    s->fram_read_calls++;
+    for (int i = 0; i < 3; i++) {
+        s->ram_buf[i] = s->fram[i];
+    }
+    bool valid = (s->ram_buf[0] == SM_FRAM_MAGIC) &&
+                 sm_entry_is_valid(s->ram_buf[2]);
+    if (!valid) {
+        s->ram_buf[0] = SM_FRAM_MAGIC;
+        s->ram_buf[1] = 0xcau; /* reserved; legacy seed */
+        s->ram_buf[2] = SM_DEFAULT_BINDING;
+        s->fram_write_calls++;
+        for (int i = 0; i < 3; i++) {
+            s->fram[i] = s->ram_buf[i];
+        }
+    }
+    s->toast_entry = 0xffu;
+    s->ram_magic = SM_RAM_MAGIC;
+}
+
+static inline void sm_save_dial(ShiftMultiState *s, uint8_t val) {
+    sm_ensure_loaded(s);
+    s->ram_buf[0] = SM_FRAM_MAGIC;
+    s->ram_buf[2] = val;
+    s->fram_write_calls++;
+    for (int i = 0; i < 3; i++) {
+        s->fram[i] = s->ram_buf[i];
+    }
+}
+
+static inline bool sm_in_menu_browse(const ShiftMultiState *s) {
+    return ((s->panel_special_mode_flags & SM_SPECIAL_GUARD) == 0u) &&
+           ((s->radio_mode_flags & SM_RADIO_BROWSE_MASK) == SM_RADIO_BROWSE_VAL) &&
+           (s->menu_selected_index <= SM_MENU_MAX_EDITABLE);
+}
+
+static inline bool sm_in_bindable_flist(const ShiftMultiState *s, uint8_t *out_func_id) {
+    if ((s->panel_special_mode_flags & SM_SPECIAL_GUARD) != 0u ||
+        (s->radio_mode_flags & SM_RADIO_NORMAL_GUARD) != 0u ||
+        (s->cw_edit_and_list_flags & SM_CW_EDIT_GUARD) != 0u ||
+        (s->panel_list_screen_flags & SM_LIST_GUARD) != 0u ||
+        (s->panel_popup_screen_flags & SM_POPUP_HIGH_MASK) != SM_POPUP_FLIST_ONLY ||
+        s->softkey_focus_timer != 0u) {
+        return false;
+    }
+    if (!sm_is_bindable_flist(s->flist_cursor_func_id)) {
+        return false;
+    }
+    if (out_func_id != 0) {
+        *out_func_id = s->flist_cursor_func_id;
+    }
+    return true;
+}
+
+static inline bool sm_f_press(ShiftMultiState *s) {
+    s->f_state = sm_in_menu_browse(s) ? SM_EXIT_PENDING : SM_PASS;
+    return s->f_state == SM_EXIT_PENDING;
+}
+
+static inline bool sm_menu_exit(ShiftMultiState *s) {
+    if (s->f_state != SM_EXIT_PENDING) return false;
+    s->f_state = SM_PASS;
+    if (!(s->radio_mode_flags & SM_RADIO_BROWSE_VAL)) return false;
+    s->radio_mode_flags &= (uint8_t)~SM_RADIO_BROWSE_VAL;
+    return true;
+}
+
+static inline bool sm_f_chord(ShiftMultiState *s, uint8_t second_key) {
+    if (second_key != SM_KEY_MULTI) {
+        return false;
+    }
+    if (sm_in_menu_browse(s)) {
+        sm_save_dial(s, s->menu_selected_index);
+        s->key_event_flags = (uint8_t)(s->key_event_flags | SM_KEY_SUPPRESS_BIT);
+        s->f_state = SM_PASS;
+        s->beep_confirm_calls++;
+        return true;
+    }
+    uint8_t func_id = 0u;
+    if (sm_in_bindable_flist(s, &func_id)) {
+        sm_save_dial(s, (uint8_t)(SM_FLIST_TAG_BASE + func_id));
+        s->panel_popup_screen_flags =
+            (uint8_t)(s->panel_popup_screen_flags & (uint8_t)~SM_POPUP_FLIST_ONLY);
+        s->key_event_flags = (uint8_t)(s->key_event_flags | SM_KEY_SUPPRESS_BIT);
+        s->f_state = SM_PASS;
+        s->beep_confirm_calls++;
+        return true;
+    }
+    return false;
+}
+
+static inline void sm_dispatch_binding(ShiftMultiState *s, uint8_t entry) {
+    if (entry >= SM_FLIST_TAG_BASE) {
+        uint8_t func_id = (uint8_t)(entry - SM_FLIST_TAG_BASE);
+        s->softkey_temp_func_id = func_id;
+        s->cw_edit_and_list_flags =
+            (uint8_t)(s->cw_edit_and_list_flags | SM_CW_TEMP_FUNC_BIT);
+
+        s->stock_adjust_calls++;
+        s->last_stock_adjust_temp_id = s->softkey_temp_func_id;
+        s->last_stock_adjust_cw_flags = s->cw_edit_and_list_flags;
+        s->panel_popup_screen_flags |= s->stock_adjust_popup;
+        s->softkey_focus_timer = (s->stock_adjust_inactive || s->stock_adjust_popup) ? 0u : 200u;
+        if (s->stock_adjust_clears_temp_bit) {
+            s->cw_edit_and_list_flags =
+                (uint8_t)(s->cw_edit_and_list_flags & (uint8_t)~SM_CW_TEMP_FUNC_BIT);
+        }
+        /* Mark temp focus with private sentinel 0xfe so any external action
+         * (e.g., menu-favorites recalling even the same func_id) immediately
+         * replaces 0xfe and never collides with shift-multi ownership. */
+        if (s->softkey_focus_timer != 0u) {
+            s->toast_entry = entry;
+            s->softkey_temp_func_id = SM_TOAST_SENTINEL;
+            s->cw_edit_and_list_flags =
+                (uint8_t)(s->cw_edit_and_list_flags | SM_CW_TEMP_FUNC_BIT);
+        } else {
+            s->cw_edit_and_list_flags &= (uint8_t)~SM_CW_TEMP_FUNC_BIT;
+            s->toast_entry = (s->panel_popup_screen_flags & 0x18u) ? entry : 0xffu;
+        }
+        return;
+    }
+
+    /* Scrollable Menu item (0x00..0x9a) */
+    uint8_t saved_idx = s->menu_selected_index;
+    s->menu_selected_index = entry;
+    s->radio_mode_flags =
+        (uint8_t)(s->radio_mode_flags & (uint8_t)~SM_RADIO_DIRTY_BIT);
+    s->menu_edit_step_calls++;
+    s->last_menu_edit_idx = s->menu_selected_index;
+    s->radio_mode_flags = (uint8_t)(s->radio_mode_flags | SM_RADIO_DIRTY_BIT);
+    s->menu_save_calls++;
+    s->radio_mode_flags =
+        (uint8_t)(s->radio_mode_flags & (uint8_t)~SM_RADIO_DIRTY_BIT);
+    s->menu_selected_index = saved_idx;
+
+    s->toast_entry = entry;
+    s->softkey_temp_func_id = SM_TOAST_SENTINEL;
+    s->cw_edit_and_list_flags =
+        (uint8_t)(s->cw_edit_and_list_flags | SM_CW_TEMP_FUNC_BIT);
+    s->softkey_focus_timer = 200u;
+}
+
+static inline void sm_multi_knob_turn(ShiftMultiState *s) {
+    bool continuing = s->active_key_code == SM_KEY_F &&
+                      s->debounced_key_matrix == SM_MATRIX_F_ONLY &&
+                      s->f_state == SM_TURN;
+    /* Before any handoff to stock, only clear temporary focus if it still carries our
+     * private sentinel (0xfe). Any external temp focus (even for the same
+     * func_id via menu-favorites) has softkey_temp_func_id != 0xfe and is
+     * left completely intact for stock multi_knob_adjust_dispatch. */
+    if ((s->cw_edit_and_list_flags & SM_CW_TEMP_FUNC_BIT) != 0u &&
+        s->softkey_temp_func_id == SM_TOAST_SENTINEL) {
+        s->cw_edit_and_list_flags =
+            (uint8_t)(s->cw_edit_and_list_flags & (uint8_t)~SM_CW_TEMP_FUNC_BIT);
+        s->softkey_focus_timer = 0u;
+    }
+    if ((s->wait_display_flags & 0x80u) ||
+        (s->debounced_key_matrix && (s->key_event_flags & SM_KEY_SUPPRESS_BIT) && !continuing)) goto stock;
+
+    /* Shift MULTI: [F] held alone on clean operating screen */
+    if ((s->panel_special_mode_flags & SM_SPECIAL_GUARD) == 0u &&
+        s->active_key_code == SM_KEY_F &&
+        s->debounced_key_matrix == SM_MATRIX_F_ONLY &&
+        (s->panel_popup_screen_flags & SM_POPUP_ALL_MASK) == 0u &&
+        (s->tuner_active_flags & SM_TUNER_ACTIVE_BIT) == 0u) {
+        sm_ensure_loaded(s);
+        s->key_event_flags = (uint8_t)(s->key_event_flags | SM_KEY_SUPPRESS_BIT);
+        s->f_state = SM_TURN;
+        sm_dispatch_binding(s, s->ram_buf[2]);
+        return;
+    }
+
+stock:
+    /* Pass straight through to stock multi_knob_adjust_dispatch */
+    s->stock_adjust_calls++;
+    s->last_stock_adjust_temp_id = s->softkey_temp_func_id;
+    s->last_stock_adjust_cw_flags = s->cw_edit_and_list_flags;
+}
+
+static inline bool sm_toast_overlay(ShiftMultiState *s) {
+    if (s->softkey_focus_timer != 0u &&
+        (s->cw_edit_and_list_flags & SM_CW_TEMP_FUNC_BIT) != 0u &&
+        s->softkey_temp_func_id == SM_TOAST_SENTINEL &&
+        s->ram_magic == SM_RAM_MAGIC) {
+        if (s->toast_entry <= SM_MENU_MAX_EDITABLE) {
+            for (int i = 0; i < 28; i++) {
+                s->toast_buf[i] = 0x20u;
+            }
+            s->status_overlay_flags |= 1u;
+            s->menu_format_calls++;
+            s->last_menu_format_idx = s->toast_entry;
+            return true;
+        }
+        if (s->toast_entry >= SM_FLIST_TAG_BASE &&
+            sm_is_bindable_flist((uint8_t)(s->toast_entry - SM_FLIST_TAG_BASE))) {
+            s->softkey_temp_func_id = (uint8_t)(s->toast_entry - SM_FLIST_TAG_BASE);
+            s->stock_toast_calls++;
+            s->last_stock_toast_temp_id = s->softkey_temp_func_id;
+            s->softkey_temp_func_id = SM_TOAST_SENTINEL;
+            return true;
+        }
+    }
+    s->stock_toast_calls++;
+    s->last_stock_toast_temp_id = s->softkey_temp_func_id;
+    return false;
+}
+
+static inline void sm_f_preview(
+    ShiftMultiState *s,
+    uint8_t *payload,
+    const uint8_t (*menu_labels)[35],
+    const uint8_t (*function_labels)[6]
+) {
+    sm_ensure_loaded(s);
+    payload[36] = (uint8_t)(payload[36] | 0x01u);
+    for (int i = 0; i < 15; i++) {
+        payload[41 + i] = ' ';
+    }
+    payload[41] = 'M';
+    payload[42] = 'L';
+    payload[43] = 'T';
+    payload[44] = ':';
+
+    uint8_t binding = s->ram_buf[2];
+    if (binding <= SM_MENU_MAX_EDITABLE) {
+        for (int i = 0; i < 11; i++) {
+            payload[45 + i] = menu_labels[binding][15 + i];
+        }
+    } else if (binding >= SM_FLIST_TAG_BASE && binding <= (SM_FLIST_TAG_BASE + SM_FLIST_MAX_ID)) {
+        uint8_t fid = (uint8_t)(binding - SM_FLIST_TAG_BASE);
+        for (int i = 0; i < 5; i++) {
+            payload[45 + i] = function_labels[fid][1 + i];
+        }
+    }
+}
+
+#endif

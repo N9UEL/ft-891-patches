@@ -6,14 +6,20 @@ from tools.acceptance import RadioTestCase
 
 
 class PluginReleaseTests(RadioTestCase):
-    patches = ("key-bus", "lifecycle-bus", "function-pages", "idle-multi", "profiles")
+    patches = ("key-bus", "lifecycle-bus", "function-pages", "shift-multi", "profiles")
 
     def test_consumed_release_suppresses_stock_final_dispatch(self) -> None:
         self.long_hold("F", hold_ms=2250)
         self.assert_in_menu(editing=False)
-        self.tap("MULTI")  # idle-multi short_release
-        self.assert_in_menu(editing=True)
+        self.tap("F")  # Shift MULTI consumes the per-key short_release to exit Menu.
+        self.assert_on_operating_screen()
         self.assertEqual(self.ram(0xFF200F)[0] & 1, 1)
+
+    def test_shift_multi_leaves_stock_menu_press_alone(self) -> None:
+        self.long_hold("F", hold_ms=2250)
+        self.assert_in_menu(editing=False)
+        self.tap("MULTI")
+        self.assert_in_menu(editing=True)
 
     def test_modal_release_suppresses_stock_final_dispatch(self) -> None:
         self.open_profiles()

@@ -1,7 +1,7 @@
 ; MAIN 01-10, FK v1. Stock owns framing, case folding, queue and transmission.
 ; Parse the counted parameters, never a sentinel in the 60-byte staging slot.
 ; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot (0..2 FAV,
-; 20..21 MULTI, 40..45 PAGES, 80..82 KEYS, c0..cb MODEKEYS) or pending
+; 21 MULTI SHIFT, 40..45 PAGES, 80..82 KEYS, c0..cb MODEKEYS) or pending
 ; destination error. R2L = cursor or proposed entry (ff means ineligible).
 	.h8300sx
 	.text

@@ -1,10 +1,10 @@
-"""Acceptance tests for patches/idle-multi on the full dual-MCU simulator."""
+"""Acceptance tests for patches/shift-multi on the full dual-MCU simulator."""
 
 from __future__ import annotations
 
 from tools.acceptance import OP_OFF_TOAST_CENTER, RadioTestCase, ReportedMainStack
 
-FRAM_IM_BASE = 0x5804
+FRAM_SM_BASE = 0x5804
 HF_SSB_PWR = 0xFF8DCC  # Menu 16-01, even when PC reports another mode's power
 
 
@@ -16,7 +16,7 @@ class DialFeedback:
         previous = self.lcd()
         with self.hold("F", hold_ms=550):
             self.assert_sub_line("MLT:HF SSB PWR", board="panel")
-            self.assert_fram(FRAM_IM_BASE, b"M\xca\x84")
+            self.assert_fram(FRAM_SM_BASE, b"M\xca\x84")
             for step, watts in ((-1, 49), (-1, 48), (1, 49)):
                 self.turn_multi(step)
                 self.assertIsNone(self.sub_line(board="panel"))
@@ -32,7 +32,7 @@ class DialFeedback:
         self.assert_cat("PC;", "PC049;")
         self.power_cycle()
         self.assert_cat("PC;", "PC049;")
-        self.assert_fram(FRAM_IM_BASE, b"M\xca\x84")
+        self.assert_fram(FRAM_SM_BASE, b"M\xca\x84")
 
     def test_turn_before_preview_or_late_in_shift_window(self):
         for delay in (150, 1650):
@@ -63,7 +63,7 @@ class DialFeedback:
         self.assert_in_flist()
         self.chord("F", "MULTI", pre_ms=150)
         self.assert_on_operating_screen()
-        self.assert_fram(FRAM_IM_BASE, b"M\xca\xde")
+        self.assert_fram(FRAM_SM_BASE, b"M\xca\xde")
         with self.hold("F"):
             self.assert_sub_line("MLT:SPD", board="panel")
             for speed in (21, 22):
@@ -80,35 +80,40 @@ class DialFeedback:
         with self.hold("F"):
             self.assert_sub_line("MLT:SPD", board="panel")
 
-    def test_cw_width_needs_both_idle_focus_and_width_enabled(self):
+    def test_plain_turn_does_not_adjust_enabled_width_on_a_toggle(self):
         self.cat("MD03;")
         self.tap("F")
-        self.turn_multi(-2)  # wrap FUNCTION-1 to WDH
-        self.long_hold("MULTI")
-        self.assert_on_operating_screen()
-        self.assert_fram(FRAM_IM_BASE, b"M\xca\x84")
-        self.tap("F")
-        self.turn_multi(2)
-        self.long_hold("A")  # TNR is not adjustable, so MULTI is idle
+        self.long_hold("A")
         self.assert_softkey(0, "TNR")
-        self.turn_multi(1)
-        self.assert_cat("SH0;", "SH0016;")
-        self.assert_ram(0xFF900B, b"\xff")
         self.cat("SH0110;")
+        self.turn_multi(1)
         self.assert_cat("SH0;", "SH0110;")
-        for width in (11, 12):
-            before = self.lcd()
-            self.turn_multi(1)
-            self.assert_cat("SH0;", f"SH01{width};")
-            self.assert_ram(0xFF900B, b"\xca")
-            self.assert_lcd_changed(before, region=(30, 16, 100, 24))
-        self.power_cycle()
-        self.assert_fram(FRAM_IM_BASE, b"M\xca\x84")
-        self.assert_cat("SH0;", "SH0112;")
 
 
 class ReportedDialTests(ReportedMainStack, DialFeedback, RadioTestCase):
-    def test_page_two_has_stock_jobs_not_idle_turns(self):
+    def test_speed_shortcut_hands_the_next_plain_turn_back_to_dnr(self):
+        self.cat("MD03;")
+        self.chord("F", "CLAR")
+        self.assert_softkeys("WDH", "DNR", "MON")
+        for _ in range(3):
+            self.tap("F")
+        self.tap("MULTI")  # Enable SPEED.
+        self.tap("F")
+        self.chord("F", "MULTI", pre_ms=150)
+        self.tap("B")
+        self.turn_multi(1)
+        self.tap("F")  # Dismiss the value box, not the DNR assignment.
+        self.assert_cat("RL0;", "RL002;")
+        with self.hold("F"):
+            self.assert_sub_line("MLT:SPD", board="panel")
+            self.turn_multi(1)
+            self.assert_cat("KS;", "KS021;")
+            self.assert_cat("RL0;", "RL002;")
+        self.turn_multi(1)
+        self.assert_cat("RL0;", "RL003;")
+        self.assert_cat("KS;", "KS021;")
+
+    def test_page_two_keeps_stock_adjustments(self):
         self.cat("MD03;")
         self.chord("F", "CLAR")
         self.assert_softkeys("WDH", "DNR", "MON", board="panel")
@@ -125,18 +130,18 @@ class ReportedDialTests(ReportedMainStack, DialFeedback, RadioTestCase):
         self.assert_toast("MONITOR", board="panel")
         self.assert_cat("ML1;", "ML1029;")
         self.assert_cat("SH0;", "SH0115;")
-        self.assert_ram(0xFF900B, b"\xff")  # no Dial 1 dispatch
+        self.assert_ram(0xFF900B, b"\xff")  # no shifted dispatch
 
 
-class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
-    patches = ("key-bus", "idle-multi")
+class ShiftMultiAcceptanceTests(DialFeedback, RadioTestCase):
+    patches = ("key-bus", "shift-multi")
 
     def test_fk_multi_without_favorites_has_no_cat_handler(self):
         self.assert_cat("FK01C,00;", "?;")
         self.assert_cat("FK01W,MULTI,SHIFT,FUNC:03;", "?;")
-        self.assert_fram(FRAM_IM_BASE, b"\xff" * 3)
+        self.assert_fram(FRAM_SM_BASE, b"\xff" * 3)
 
-    def test_shift_preview_renders_dial2_label_on_page4(self) -> None:
+    def test_shift_preview_renders_binding_on_page4(self) -> None:
         self.assert_on_operating_screen()
         with self.hold("F"):
             self.assert_sub_line("MLT:HF SSB PWR")
@@ -145,62 +150,75 @@ class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
         # Releasing [F] without turning MULTI cancels cleanly to operating screen.
         self.assert_on_operating_screen()
 
-    def test_dial1_rebind_in_menu_and_idle_multi_fallback(self) -> None:
-        # Open Menu via 2s [F] hold, navigate to 02-01 (LCD CONTRAST), and long-hold MULTI
-        # to bind Dial 1 (slot 0).
+    def test_menu_exit_and_shift_binding_use_real_key_timing(self):
         self.long_hold("F", hold_ms=2250)
-        self.assert_in_menu("01-01", editing=False)
-        target_idx = self.menu_index("02-01")
-        self.turn_multi(target_idx)
+        target = self.menu_index("02-01")
+        self.turn_multi(target)
+        menu = self.sim.snapshot()
+        for ms in (120, 600, 1300):
+            with self.subTest(hold_ms=ms):
+                self.sim.restore(menu)
+                self.tap("F", hold_ms=ms)
+                self.assert_on_operating_screen()
+                self.assert_fram(FRAM_SM_BASE, b"M\xca\x84")
+        self.sim.restore(menu)
+        self.chord("F", "MULTI", pre_ms=150)
         self.assert_in_menu("02-01", editing=False)
-        self.long_hold("MULTI")
-        self.assert_fram(FRAM_IM_BASE, bytes([0x4D, target_idx, 0x84]))
-
-        # Exit Menu and assign a non-adjustable toggle (TNR, F-LIST slot 0) to [A] via
-        # stock F-LIST long-hold so plain MULTI is genuinely idle on the operating screen.
         self.tap("F")
         self.assert_on_operating_screen()
-        self.tap("F")
-        self.assert_in_flist()
-        self.long_hold("A")
-        self.assert_on_operating_screen()
-        before_softkeys = tuple(k.label for k in self.softkeys()[:3])
-        self.assertEqual(before_softkeys[0], "TNR")
-
-        # Turning MULTI idle now triggers Dial 1 (02-01 LCD CONTRAST) with a live toast
-        # without touching [A]/[B]/[C].
-        self.turn_multi(+2, step_ms=50, settle_ms=100)
-        self.assert_toast("LCD CONTRAST")
-        self.assert_softkeys(*before_softkeys)
-
-        # Verify Dial 1 binding persists across power cycle.
+        self.assert_fram(FRAM_SM_BASE, bytes([0x4D, 0xCA, target]))
         self.power_cycle()
-        self.assert_fram(FRAM_IM_BASE, bytes([0x4D, target_idx, 0x84]))
+        with self.hold("F"):
+            self.assert_sub_line("MLT:LCD CONTRAS", board="panel")
 
-    def test_rebind_dial2_in_flist_persists_across_power_cycle(self) -> None:
-        # Open F-LIST, scroll to MON (func ID 3, adjustable), and bind Dial 2 via [F]+MULTI.
+    def test_plain_multi_holds_leave_binding_alone(self):
+        self.idle_screen(0xCA, 0xDE)
+        self.tap("F")
+        self.turn_multi(3)  # MON
+        self.long_hold("MULTI")
+        self.assert_in_flist()
+        self.assert_fram(FRAM_SM_BASE, b"M\xca\xde")
+        self.power_cycle()
+        self.long_hold("F", hold_ms=2250)
+        self.turn_multi(self.menu_index("02-01"))
+        self.long_hold("MULTI")
+        self.assert_fram(FRAM_SM_BASE, b"M\xca\xde")
+
+    def test_upgrade_keeps_speed_even_with_an_invalid_retired_byte(self):
+        self.idle_screen(0xFF, 0xDE)
+        self.cat("MD03;")
+        with self.hold("F"):
+            self.assert_sub_line("MLT:SPD", board="panel")
+        self.assert_fram(FRAM_SM_BASE, b"M\xff\xde")
+        self.tap("F")
+        self.turn_multi(3)
+        self.chord("F", "MULTI", pre_ms=150)
+        self.assert_fram(FRAM_SM_BASE, b"M\xff\xc3")
+
+    def test_rebind_shift_in_flist_persists_across_power_cycle(self) -> None:
+        # Open F-LIST, scroll to MON (func ID 3, adjustable), and bind Shift MULTI via [F]+MULTI.
         self.tap("F")
         self.assert_in_flist()
         self.turn_multi(+3)
         self.chord("F", "MULTI", pre_ms=150, key_ms=150)
 
-        # Binding from F-LIST closes F-LIST automatically and stores 0xC0 + 3 (MON) in Dial 2.
+        # Binding from F-LIST closes F-LIST automatically and stores 0xC0 + 3 (MON) in Shift MULTI.
         self.assert_on_operating_screen()
-        self.assert_fram(FRAM_IM_BASE, bytes([0x4D, 0xCA, 0xC3]))
+        self.assert_fram(FRAM_SM_BASE, bytes([0x4D, 0xCA, 0xC3]))
 
         # Power cycle and confirm Shift preview updates to "MLT:MON".
         self.power_cycle()
         with self.hold("F"):
             self.assert_sub_line("MLT:MON")
 
-    def idle_screen(self, dial1=0xCA, dial2=0x84):
+    def idle_screen(self, reserved=0xCA, binding=0x84):
         # Put non-adjustable TNR on focused A. With the factory SFT assignment
-        # stock takes precedence and the idle dispatch is never reached.
+        # stock handles an adjustable function instead of a no-op.
         image = bytearray(self.sim.fram_bytes())
         image[0x16D:0x16F] = bytes(2)
         image[0x156] = 3  # nonzero saved menu cursor
-        if dial1 is not None:
-            image[0x5804:0x5807] = bytes([0x4D, dial1, dial2])
+        if reserved is not None:
+            image[0x5804:0x5807] = bytes([0x4D, reserved, binding])
         self.sim.load_fram(bytes(image))
         self.power_cycle()
         self.assertEqual(self.softkeys()[0].label, "TNR")
@@ -213,9 +231,9 @@ class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
                 self.sim.restore(idle)
                 self.cat(mode)
                 self.turn_multi(1)
-                self.assert_fram(0x5804, bytes([0x4D, 0xCA, 0x84]))
+                self.assert_fram(0x5804, b"\xff" * 3)
                 self.assertEqual(self.ram(0xFF2024)[0] & 2, 0)
-                self.assert_ram(0xFF900B, b"\xff")
+                self.assertNotEqual(self.ram(0xFF9006, 2), b"\x1d\x1e")
                 for vfo in ("FA;", "FB;"):
                     self.tap("MULTI")
                     before = self.cat(vfo)
@@ -229,7 +247,7 @@ class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
                 self.assertNotEqual(self.ram(0xFF8DC5), level)
 
     def test_held_shift_keeps_quick_dial_out_between_turns(self):
-        self.idle_screen(dial2=0xCA)  # WIDTH off: no toast to track the hold
+        self.idle_screen(binding=0xCA)  # WIDTH off: no toast to track the hold
         self.tap("MULTI")  # Quick Dial
         before = self.cat("FA;")
         with self.hold("F"):
@@ -241,7 +259,7 @@ class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
         self.turn_multi(-1)
         self.assertNotEqual(self.cat("FA;"), before)
 
-    def test_adjustable_ids_survive_both_dials(self):
+    def test_only_shift_turn_adjusts_the_binding(self):
         for fid, setup, query in (
             (10, "SH0114;", "SH0;"),
             (3, "ML0001;", "ML1;"),
@@ -261,6 +279,9 @@ class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
                             self.turn_multi(1)
                     else:
                         self.turn_multi(1)
+                    if not shifted:
+                        self.assertEqual(self.cat(query), before)
+                        continue
                     self.assertNotEqual(self.cat(query), before)
                     self.assert_ram(0xFF900B, bytes([tag]))
                     if fid in (10, 14):  # stock bar, not a temporary toast
@@ -281,7 +302,7 @@ class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
                     self.assert_ram(0xFF900B, bytes([target]))
                 self.assertNotEqual(self.fram(0x1E6, 200), before)
 
-    def test_ptt_blocks_menu_writes_on_both_dials(self):
+    def test_ptt_blocks_menu_writes(self):
         self.idle_screen(0x84, 0x84)
         idle = self.sim.snapshot()
         for shifted in (False, True):

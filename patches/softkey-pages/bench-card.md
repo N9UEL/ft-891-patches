@@ -1,6 +1,6 @@
 # Bench verification card — `softkey-pages`
 
-Use this checklist when testing `patches/softkey-pages` (stacked with `patches/key-bus`, and optionally `menu-favorites` and `idle-multi`; do **not** stack with upstream `ft891_modekeys`) on a physical FT-891 running stock MAIN `01-10`.
+Use this checklist when testing `patches/softkey-pages` (stacked with `patches/key-bus`, and optionally `menu-favorites` and `shift-multi`; do **not** stack with upstream `ft891_modekeys`) on a physical FT-891 running stock MAIN `01-10`.
 
 ## Partial radio check · 2026-12-12
 
@@ -19,7 +19,7 @@ That trial didn't cover exact defaults, release behavior, rebinding or persisten
 - [ ] Built stackable `.patch.json` files against your verified local `AH065_M_V0110.bin`:
   - `mise -E h8 run build-patch patches/key-bus/patch.toml --image "$MAIN" --stackable --out /tmp/ft891_key_bus.patch.json`
   - `mise -E h8 run build-patch patches/softkey-pages/patch.toml --image "$MAIN" --stackable --out /tmp/ft891_softkey_pages.patch.json`
-- [ ] Confirmed `891flash` (`ft891patch`) accepts stacking `key-bus` + `softkey-pages` (+ `menu-favorites` / `idle-multi`) and manually excluded `ft891_modekeys.patch.json`. `891flash` does not enforce the `conflicts` metadata; the two patches can overwrite each other’s assignments.
+- [ ] Confirmed `891flash` (`ft891patch`) accepts stacking `key-bus` + `softkey-pages` (+ `menu-favorites` / `shift-multi`) and manually excluded `ft891_modekeys.patch.json`. `891flash` does not enforce the `conflicts` metadata; the two patches can overwrite each other’s assignments.
 - [ ] Noted current `[A]`/`[B]`/`[C]` soft keys before flashing; flashed via `891flash` and confirmed clean power-on boot.
 
 ## 1.3 · MODS over CAT — future receive-only qualification, not performed
@@ -33,7 +33,7 @@ That trial didn't cover exact defaults, release behavior, rebinding or persisten
 - [ ] After confirmation assign **the grid** to an inactive letter and read
   it back. No page flip, grid opening or TX indication. Verify after switching
   and restarting. Replace it from the panel and reread over CAT. Recheck the
-  other letters, Shift and dials, then restore the original assignments and page.
+  other letters, Shift favorites and Shift MULTI, then restore the original assignments and page.
 
 ## 1.2 · FK v1 — future receive-only qualification, not performed
 
@@ -80,4 +80,4 @@ That trial didn't cover exact defaults, release behavior, rebinding or persisten
 
 - [ ] **Plain `[CLAR]`:** Short-tapping `[CLAR]` on the operating screen still toggles RIT/XIT normally; `[CLAR]` in Menu Edit mode still resets the item to default.
 - [ ] **Popup/menu guards:** While in Menu mode, `F-LIST`, Band popup, Mode popup, or Memory list, `[F]` + `[CLAR]` does **not** flip pages.
-- [ ] **Full stack:** Stack `key-bus` + `menu-favorites` + `idle-multi` + `softkey-pages` together and confirm `[F]`+`[A]`/`[B]`/`[C]`, idle/`[F]`+`MULTI`, and `[F]`+`[CLAR]` all coexist cleanly.
+- [ ] **Full stack:** Stack `key-bus` + `menu-favorites` + `shift-multi` + `softkey-pages` together and confirm `[F]`+`[A]`/`[B]`/`[C]`, `[F]`+`MULTI`, and `[F]`+`[CLAR]` all coexist cleanly.

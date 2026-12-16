@@ -365,7 +365,7 @@ hex = "01"
             )
             idle = self._make_patch(
                 Path(tmp),
-                "idle-multi",
+                "shift-multi",
                 0x40500,
                 128,
                 requires=("key-bus",),

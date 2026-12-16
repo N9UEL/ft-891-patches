@@ -74,7 +74,7 @@ class LiveFavorites:
 
                 self.sim.restore(self._boot_snapshot)
                 cursor = self.ram(0xFF8CD6, 2)
-                # idle-multi 0.2 seeds its own dial record on first F preview.
+                # Shift MULTI seeds its own dial record on first F preview.
                 # Isolate recall, including release, from that earlier event.
                 with self.hold("F"):
                     before = self.sim.fram_bytes()
@@ -221,7 +221,7 @@ class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
                 self.assert_ram(0xFF8DCC, bytes(settings))
                 self.assert_ram(0xFF8CD6, cursor)
                 self.tap("MULTI")
-            # Shared Shift slots must never dispatch the page key or the idle dial.
+            # Shared Shift slots must never dispatch the page key or Shift MULTI.
             for key, slot in zip("ABC", (5, 1, 4), strict=True):
                 self.chord("F", key)
                 self.assert_power(POWER_TITLES[slot], settings[slot])
@@ -310,7 +310,7 @@ class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
         self.turn_multi(-2)
         self.assert_power("HF PWR", 47)
         self.assert_cat("EX1603;", "EX1603047;")
-        self.assert_cat("PC;", "PC050;")  # SSB; the idle-multi Shift dial didn't run
+        self.assert_cat("PC;", "PC050;")  # SSB; the Shift MULTI binding didn't run
         self.tap("F")
         self.assert_on_operating_screen()
         self.assertIsNone(self.toast(board="panel"))
@@ -943,39 +943,37 @@ class MultiLayout:
         resources = ["FAV,007"]
         if self.layout:
             resources.append(self.layout)
-        resources.append("MULTI,003")
+        resources.append("MULTI,002")
         for i, resource in enumerate(resources):
             self.assert_cat(f"FK01C,{i:02};", f"FK01C,{i:02},{resource},{i + 1:02};")
         end = len(resources)
         self.assert_cat(f"FK01C,{end:02};", f"FK01C,{end:02},END;")
         self.assert_cat(f"FK01C,{end + 1:02};", "FK01E,CURSOR;")
-        for slot, value in (("NORMAL", "FUNC:10"), ("SHIFT", "MENU:1601")):
-            self.assert_cat(f"FK01A,MULTI,{slot},000;", f"FK01A,MULTI,{slot},000,END;")
-            self.assert_cat(
-                f"FK01Q,MULTI,{slot},{value};", f"FK01Q,MULTI,{slot},{value},Y;"
-            )
-            self.assert_cat(f"FK01R,MULTI,{slot};", f"FK01V,MULTI,{slot},{value};")
-            self.assert_cat(
-                f"FK01W,MULTI,{slot},{value};", f"FK01V,MULTI,{slot},{value};"
-            )
+        for request in (
+            "A,MULTI,NORMAL,000",
+            "Q,MULTI,NORMAL,FUNC:10",
+            "R,MULTI,NORMAL",
+            "W,MULTI,NORMAL,FUNC:10",
+        ):
+            self.assert_cat(f"FK01{request};", "FK01E,SLOT;")
+        self.assert_cat("FK01A,MULTI,SHIFT,000;", "FK01A,MULTI,SHIFT,000,END;")
+        self.assert_cat(
+            "FK01Q,MULTI,SHIFT,MENU:1601;", "FK01Q,MULTI,SHIFT,MENU:1601,Y;"
+        )
+        self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,MENU:1601;")
+        self.assert_cat("FK01W,MULTI,SHIFT,MENU:1601;", "FK01V,MULTI,SHIFT,MENU:1601;")
         self.assert_ram(0xFF9006, state)
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.assertEqual(self.sim.fram_bytes(), image)
         # No preview yet: even a changed first write must not seed twice.
-        for slot, value, record in (
-            ("SHIFT", "FUNC:03", b"M\xca\xc3"),
-            ("NORMAL", "MENU:1603", b"M\x86\xc3"),
-        ):
-            for _ in range(2):
-                self.assert_cat(
-                    f"FK01W,MULTI,{slot},{value};", f"FK01V,MULTI,{slot},{value};"
-                )
-                self.assert_cat(f"FK01R,MULTI,{slot};", f"FK01V,MULTI,{slot},{value};")
-            image[0x5804:0x5807] = record
-            writes += 3
-            self.assertEqual(self.sim.status().fram_write_count, writes)
-            self.assertEqual(self.sim.fram_bytes(), image)
-            self.assert_ram(0xFF9006, b"\x1d\x1e" + record)
+        record = b"M\xca\xc3"
+        for _ in range(2):
+            self.assert_cat("FK01W,MULTI,SHIFT,FUNC:03;", "FK01V,MULTI,SHIFT,FUNC:03;")
+            self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,FUNC:03;")
+        image[0x5804:0x5807] = record
+        self.assertEqual(self.sim.status().fram_write_count, writes + 3)
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.assert_ram(0xFF9006, b"\x1d\x1e" + record)
         self.assertIsNone(self.sub_line(board="panel"))
         self.assertEqual(self.toast_timer(), 0)
         self.assert_on_operating_screen()
@@ -994,12 +992,12 @@ class MultiLayout:
             self.assert_cat("FK01R,KEYS,B;", "FK01E,RESOURCE;")
             self.assert_cat("FK01R,PAGES,P2B;", "FK01E,RESOURCE;")
         self.power_cycle()
-        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,MENU:1603;")
+        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01E,SLOT;")
         self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,FUNC:03;")
         for bank, *_, request, reply in VECTORS["bindings"]:
-            if bank == "multi":
+            if bank == "multi" and ",SHIFT," in request:
                 self.assert_cat(request, reply)
-        self.assert_fram(0x5804, b"M\x86\x84")
+        self.assert_fram(0x5804, b"M\xca\x84")
         self.assert_cat(*VECTORS["exchange"]["verify"])
         if self.layout:
             self.assert_cat(f"FK01R,{target};", f"FK01V,{target},FUNC:10;")
@@ -1008,7 +1006,7 @@ class MultiLayout:
 
 
 class MultiCATTests(MultiLayout, RadioTestCase):
-    patches = (*FavoritesCATTests.patches, "idle-multi")
+    patches = (*FavoritesCATTests.patches, "shift-multi")
     layout = "KEYS,007"
 
     def test_fk_multi_panel_eligibility_and_no_invocation(self):
@@ -1034,14 +1032,14 @@ class MultiCATTests(MultiLayout, RadioTestCase):
         for value, entry in choices:
             flag = "N" if entry is None else "Y"
             self.assert_cat(
-                f"FK01Q,MULTI,NORMAL,{value};",
-                f"FK01Q,MULTI,NORMAL,{value},{flag};",
+                f"FK01Q,MULTI,SHIFT,{value};",
+                f"FK01Q,MULTI,SHIFT,{value},{flag};",
                 wait_ms=15,
             )
-            reply = "FK01E,VALUE;" if entry is None else f"FK01V,MULTI,NORMAL,{value};"
-            self.assert_cat(f"FK01W,MULTI,NORMAL,{value};", reply, wait_ms=15)
+            reply = "FK01E,VALUE;" if entry is None else f"FK01V,MULTI,SHIFT,{value};"
+            self.assert_cat(f"FK01W,MULTI,SHIFT,{value};", reply, wait_ms=15)
             if entry is not None:
-                image[0x5804:0x5807] = bytes((0x4D, entry, 0x84))
+                image[0x5804:0x5807] = bytes((0x4D, 0xCA, entry))
             self.assertEqual(self.sim.fram_bytes(), image)
             self.assert_ram(0xFF241C, active)
             self.assert_ram(0xFF8DCC, settings)
@@ -1055,22 +1053,21 @@ class MultiCATTests(MultiLayout, RadioTestCase):
 
     def test_fk_multi_invalid_and_busy_are_read_only(self):
         writes = self.sim.status().fram_write_count
-        for slot in ("SHIFT", "NORMAL"):
-            for value in (
-                "MENU:0000",
-                "MENU:1624",
-                "FUNC:43",
-                "FUNC:99",
-                "PAGE:MODS",
-                "TOOL:QTUNE",
-                "TOOL:ABCDEFGHIJKLMNOPQR",
-            ):
-                self.assert_cat(
-                    f"FK01Q,MULTI,{slot},{value};", f"FK01Q,MULTI,{slot},{value},N;"
-                )
-                self.assert_cat(f"FK01W,MULTI,{slot},{value};", "FK01E,VALUE;")
+        for value in (
+            "MENU:0000",
+            "MENU:1624",
+            "FUNC:43",
+            "FUNC:99",
+            "PAGE:MODS",
+            "TOOL:QTUNE",
+            "TOOL:ABCDEFGHIJKLMNOPQR",
+        ):
+            self.assert_cat(
+                f"FK01Q,MULTI,SHIFT,{value};", f"FK01Q,MULTI,SHIFT,{value},N;"
+            )
+            self.assert_cat(f"FK01W,MULTI,SHIFT,{value};", "FK01E,VALUE;")
         for body, error in (
-            ("A,MULTI,NORMAL,999", "CURSOR"),
+            ("A,MULTI,SHIFT,999", "CURSOR"),
             ("A,MULTI,NORMA,999", "SLOT"),
             ("W,MULTI,SHIFTA,FUNC:43", "SLOT"),
             ("R,MULTI,SHIFT01", "FORMAT"),
@@ -1110,10 +1107,12 @@ class MultiCATTests(MultiLayout, RadioTestCase):
     def test_fk_multi_panel_edits_and_divergence(self):
         self.long_hold("F", hold_ms=2250)
         self.turn_multi(self.menu_index("02-01"))
-        self.long_hold("MULTI")
         self.assert_cat("FK01W,MULTI,SHIFT,FUNC:03;", "FK01E,BUSY;")
+        self.chord("F", "MULTI", pre_ms=150)
+        self.assert_in_menu("02-01", editing=False)
         self.tap("F")
-        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,MENU:0201;")
+        self.assert_on_operating_screen()
+        self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,MENU:0201;")
         self.tap("F")
         self.turn_multi(3)
         self.chord("F", "MULTI", pre_ms=150)
@@ -1124,19 +1123,19 @@ class MultiCATTests(MultiLayout, RadioTestCase):
         writes = self.sim.status().fram_write_count
         self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,FUNC:03;")
         self.assert_cat("FK01W,MULTI,SHIFT,FUNC:03;", "FK01E,SAVE;")
-        self.assert_cat("FK01W,MULTI,NORMAL,MENU:1601;", "FK01E,SAVE;")
+        self.assert_cat("FK01W,MULTI,SHIFT,MENU:1601;", "FK01E,SAVE;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.assertEqual(self.sim.fram_bytes(), image)
-        self.assert_ram(0xFF9008, b"M\x03\xc3")
+        self.assert_ram(0xFF9008, b"M\xca\xc3")
 
-    def test_fk_multi_bad_record_defaults_as_a_pair(self):
-        for invalid in (b"X\x03\xc3", b"M\xc4\xc3", b"M\x03\xff", b"M\x03\x9b"):
+    def test_fk_multi_bad_magic_or_shift_defaults_without_seeding(self):
+        for invalid in (b"X\x03\xc3", b"M\x03\xff", b"M\x03\x9b"):
             self.sim.restore(self._boot_snapshot)
             image = bytearray(self.sim.fram_bytes())
             image[0x5804:0x5807] = invalid
             self.sim.load_fram(bytes(image))
             writes = self.sim.status().fram_write_count
-            self.assert_cat("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,FUNC:10;")
+            self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,MENU:1601;")
             self.assert_cat(
                 "FK01W,MULTI,SHIFT,MENU:1601;", "FK01V,MULTI,SHIFT,MENU:1601;"
             )
@@ -1156,9 +1155,9 @@ class IncompatibleMultiCATTests(RadioTestCase):
     @classmethod
     def stack_snapshot(cls, session):
         main, panel = session.build_stack(cls.patches)
-        assert main[0x469FC:0x46A00] == b"FKM1"
+        assert main[0x469FC:0x46A00] == b"FKM2"
         image = bytearray(main)
-        image[0x469FC:0x46A00] = b"FKM2"
+        image[0x469FC:0x46A00] = b"FKM1"
         return session.snapshot_images(bytes(image), panel)[0]
 
     def test_fk_multi_unknown_abi_not_discoverable_or_callable(self):
@@ -1179,7 +1178,7 @@ class IncompatibleMultiCATTests(RadioTestCase):
 
 
 class MultiLegacyPagesCATTests(MultiLayout, LegacyPagesStack, RadioTestCase):
-    patches = (*LegacyPagesStack.patches, "idle-multi")
+    patches = (*LegacyPagesStack.patches, "shift-multi")
     layout = None
 
 
@@ -1312,7 +1311,7 @@ class MixedModeKeysCATTests(MultiLayout, ModeKeysStack, RadioTestCase):
     layout = "MODEKEYS,FFF"
     patches = (
         *ModeKeysStack.patches,
-        "idle-multi",
+        "shift-multi",
         "function-pages",
         "lifecycle-bus",
         "tx-bus",
@@ -1349,7 +1348,7 @@ class MixedModeKeysCATTests(MultiLayout, ModeKeysStack, RadioTestCase):
 
     def test_fk_modes_busy_precedence_and_denials(self):
         with self.hold("F"):
-            # The first idle-multi preview seeds its own three bytes.
+            # The first Shift MULTI preview seeds its own three bytes.
             self.assert_sub_line("MLT:HF SSB PWR", board="panel")
             image = self.sim.fram_bytes()
             writes = self.sim.status().fram_write_count
@@ -1380,7 +1379,7 @@ class MixedModeKeysCATTests(MultiLayout, ModeKeysStack, RadioTestCase):
             self.assert_cat(f"FK01W,MODEKEYS,{slot},FUNC:99;", "FK01E,SLOT;")
         self.assert_cat("FK01R,MODEKEYX,CWA;", "FK01E,RESOURCE;")
         self.assert_cat("FK01A,MODEKEYS,FMB,001;", "FK01E,CURSOR;")
-        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,FUNC:10;")
+        self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,MENU:1601;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.assertEqual(self.sim.fram_bytes(), image)
         self.assert_cat(*VECTORS["exchange"]["change"])

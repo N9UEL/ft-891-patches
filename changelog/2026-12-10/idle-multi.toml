@@ -2,4 +2,4 @@ audience = "operator"
 section = "Added"
 summary = "Programmable MULTI gives the idle knob and F + MULTI separate assignments. Highlight a setting in F-LIST or Menu. Hold MULTI to assign the idle knob or hold F and push MULTI to assign the shifted knob."
 mods = ["idle-multi"]
-links = ["https://github.com/rwjblue/ft-891-patches/blob/main/patches/idle-multi/README.md", "https://github.com/rwjblue/ft-891-patches/pull/16", "https://github.com/rwjblue/ft-891-patches/issues/3"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/9c421d7ae74b1458e897183f296652c3ddfb85e9/patches/idle-multi/README.md", "https://github.com/rwjblue/ft-891-patches/pull/16", "https://github.com/rwjblue/ft-891-patches/issues/3"]

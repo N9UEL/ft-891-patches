@@ -1,6 +1,6 @@
-; FKM1. Only called by Menu Favorites' FK handler after its idle RX gate.
+; FKM2. Only called by Menu Favorites' FK handler after its idle RX gate.
 ; +0: Q/W eligibility, R0L = encoded entry, Z set if denied. +4: R/W,
-; R1L = dial, R1H = validated entry or ff (read). Return the effective
+; R1H = validated entry or ff (read). Return the effective
 ; entry, fe BUSY or ff SAVE. The handler has saved ER4..6.
 	.h8300sx
 	.text
@@ -10,19 +10,16 @@ fk_multi_valid:
 	jmp @entry_is_valid:24
 fk_multi_owner:
 	mov.w r1, r4
-	mov.b r1l, r6l
-	extu.w r6
-	extu.l er6
-	add.l #cat_cmd_buffer+49, er6
-	mov.w @im_ram_magic:24, r0
+	mov.l #cat_cmd_buffer+50, er6
+	mov.w @sm_ram_magic:24, r0
 	cmp.w #0x1d1e, r0
 	bne .Lcold
 	; A panel edit is authoritative for R, but never overwrite a stale
-	; sibling or acknowledge an unpersisted value on W.
-	mov.l #im_ram_buf, er3
+	; reserved byte or acknowledge an unpersisted value on W.
+	mov.l #sm_ram_buf, er3
 	bsr .Lvalid:16
 	beq .Lfailed:16
-	mov.l @im_ram_buf:24, er5
+	mov.l @sm_ram_buf:24, er5
 	and.l #0xffffff00, er5        ; exclude toast state
 	mov.l er5, @cat_cmd_buffer+48:24
 	cmp.b #0xff, r4h
@@ -44,7 +41,7 @@ fk_multi_owner:
 	bne .Lloaded
 	bsr .Lcompare:16
 	bne .Lfailed:16
-	mov.l #0x4dca8400, er5        ; both panel defaults, never just one
+	mov.l #0x4dca8400, er5        ; panel seed including reserved byte
 	mov.l er5, @cat_cmd_buffer+48:24
 .Lloaded:
 	cmp.b #0xff, r4h
@@ -58,15 +55,15 @@ fk_multi_owner:
 	beq .Lbusy:16
 	; Prime a cold cache in RAM only. save_dial's ensure_loaded now
 	; skips the seed, so even a first change writes exactly one record.
-	mov.w @im_ram_magic:24, r0
+	mov.w @sm_ram_magic:24, r0
 	cmp.w #0x1d1e, r0
 	beq .Lsave
 	mov.w @cat_cmd_buffer+48:24, r0
-	mov.w r0, @im_ram_buf:24
+	mov.w r0, @sm_ram_buf:24
 	mov.b @cat_cmd_buffer+50:24, r0l
-	mov.b r0l, @im_ram_buf+2:24
+	mov.b r0l, @sm_ram_buf+2:24
 	mov.w #0x1d1e, r0
-	mov.w r0, @im_ram_magic:24
+	mov.w r0, @sm_ram_magic:24
 .Lsave:
 	mov.w r4, r1
 	jsr @save_dial:24
@@ -83,16 +80,16 @@ fk_multi_owner:
 	rts
 .Luncertain:
 	sub.w r0, r0                  ; reload on next use; no rollback claim
-	mov.w r0, @im_ram_magic:24
+	mov.w r0, @sm_ram_magic:24
 .Lfailed:
 	mov.b #0xff, r0l
 	rts
 
 .Llive_matches:
-	mov.w @im_ram_magic:24, r0
+	mov.w @sm_ram_magic:24, r0
 	cmp.w #0x1d1e, r0
 	bne .Lreturn
-	mov.l @im_ram_buf:24, er0
+	mov.l @sm_ram_buf:24, er0
 	and.l #0xffffff00, er0
 	cmp.l er5, er0
 	rts
@@ -102,9 +99,7 @@ fk_multi_owner:
 	mov.b @er3+, r0l
 	cmp.b #0x4d, r0l
 	bne .Linvalid
-	mov.b @er3+, r0l
-	jsr @entry_is_valid:24
-	beq .Lreturn
+	adds #1, er3                ; ignore the retired binding
 	mov.b @er3, r0l
 	jmp @entry_is_valid:24
 .Linvalid:

@@ -134,6 +134,7 @@ expect = "5e00"
                 """name = "Feature Patch"
 version = "0.1"
 note = "Uses key-bus ptr slot."
+aliases = ["former-id"]
 requires = ["key-bus"]
 conflicts = ["other-feature"]
 
@@ -188,6 +189,7 @@ expect = "0000d280"
             }
             doc = pb.patch_document(spec, linked, {}, stackable=True)
             self.assertEqual(doc["id"], "my-feature")
+            self.assertEqual(doc["aliases"], ["former-id"])
             self.assertEqual(
                 doc["allocations"],
                 {
@@ -213,6 +215,9 @@ expect = "0000d280"
             )
 
             cases = [
+                ('aliases = ["bad-mod"]', "cannot alias itself"),
+                ('aliases = ["old", "old"]', "duplicate patch id"),
+                ('aliases = ["Old"]', "expected lowercase patch id"),
                 (
                     'requires = ["bad-mod"]',
                     "cannot require itself",

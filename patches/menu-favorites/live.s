@@ -152,7 +152,7 @@ _fav_live_key:
 	sub.b	r0l, r0l
 	rts
 
-; Intercept the shared route before the idle-multi hook at 0x00b98c.
+; Intercept the shared route before the shift-multi hook at 0x00b98c.
 ; The original dispatch tail clears the step count on both paths.
 _fav_live_turn:
 	stm.l	er0-er3, @-er7

@@ -6,8 +6,8 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
+> **1.8 configures [Shift MULTI 0.4](../shift-multi/README.md#configure-over-cat) on any key layout.** Simulator only.
 > **1.7 adds [MODS and tool configuration](../softkey-pages/README.md#assign-mods-and-tools-over-cat) on both pages with Soft-key pages 1.3.** Simulator only.
-> **1.6 adds [both Idle MULTI 0.3 bindings](../idle-multi/README.md#configure-both-dials-over-cat) on any key layout.** Simulator only.
 > **1.5 adds [per-mode key configuration](#changing-a-per-mode-key-over-cat) for community modekeys 1.0.** Simulator only.
 > **1.4 connects the shared FK handler to [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat).** Simulator only.
 > **1.3 adds [plain A/B/C configuration](#changing-a-plain-key-over-cat) to the [FK interface](#changing-a-favorite-over-cat) introduced in 1.2.** Both are simulator-only.
@@ -77,8 +77,8 @@ CAT connection on idle receive. Close popups, release the keys and leave TX
 Watch off. Check `AI;` returns `AI0;` first. Stop if not; FK never changes AI.
 Send one request at a time and wait for its exact reply. Walk discovery to
 `END` and probe every proposed change before writing any. The examples here
-omit Idle MULTI. With [Idle MULTI 0.3](../idle-multi/README.md#configure-both-dials-over-cat),
-expect `MULTI,003` just before `END`, even if there is no plain-key resource.
+omit Shift MULTI. With [Shift MULTI 0.4](../shift-multi/README.md#configure-over-cat),
+expect `MULTI,002` (SHIFT only) just before `END`, even if there is no plain-key resource.
 
 For example, with the default F+B and an older, panel-only Soft-key pages build:
 
@@ -177,7 +177,7 @@ Every one of the 159 numbered Menu items has a **globally unique 3-character mne
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch).
 - **Requires:** [`key-bus`](../key-bus/README.md) and [`display-bus`](../display-bus/README.md) 0.1. Build from stock with both providers; do not overlay an older version.
 - **Conflicts:** None.
-- **Stacks cleanly with:** [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
+- **Stacks cleanly with:** [`softkey-pages`](../softkey-pages/README.md), [`shift-multi`](../shift-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `modekeys`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 
 ## Technical details
 
@@ -189,7 +189,7 @@ Every one of the 159 numbered Menu items has a **globally unique 3-character mne
 
 ### Live Menu dispatch
 
-`live.s` intercepts rotation before `idle-multi`. Only a live RX focus for `0x0C`, `0x62` or `0x84`–`0x89` can step the stock editor. Stage the stock 15-byte formatted value in the 28-byte box, then copy at most 14 characters to the second line. Only power gets a W suffix. Restore the Menu cursor before saving. The 10 ms tick cancels private focus without extending a stock timer. The outgoing operating-frame comparison sees the completed two-row box, including the PANEL enable flag. No synthetic F-LIST IDs.
+`live.s` intercepts rotation before `shift-multi`. Only a live RX focus for `0x0C`, `0x62` or `0x84`–`0x89` can step the stock editor. Stage the stock 15-byte formatted value in the 28-byte box, then copy at most 14 characters to the second line. Only power gets a W suffix. Restore the Menu cursor before saving. The 10 ms tick cancels private focus without extending a stock timer. The outgoing operating-frame comparison sees the completed two-row box, including the PANEL enable flag. No synthetic F-LIST IDs.
 
 Optional MAIN interface: check `FPW1` at `0x43FFC` before calling `0x44000` with a validated numbered index in r0l from a normal RX gesture. Clobbers er0–er3. The caller handles the key event and beep.
 
@@ -250,7 +250,7 @@ from an assignment.
 
 [MULTI](fk-multi.s) appends a row after any plain-key provider, or after
 `FAV` alone. Both discovery and direct access require [the matching dial
-owner](../idle-multi/README.md#optional-fk-owner). `Q` and `W` use its panel
+owner](../shift-multi/README.md#optional-fk-owner). `Q` and `W` use its panel
 validator, not the favorite or plain-key function lists.
 
 Only `PAGES` can have dynamic choices. The [FKA1 check](fk-keys.s)
@@ -264,7 +264,7 @@ returns `VALUE` for dynamic proposals on valid destinations.
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
 | MAIN hooks | `0x00B940`, `0x02A940`, `0x019444` | Encoder route, tick and FK handler pointer. Display Bus slot 0 (`0x44300`) supplies the live toast. |
-| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45DE8`, `0x46000`–`0x461CC`, `0x46500`–`0x467A3`, `0x46800`–`0x46939` (4988 B total) | FK uses 1513 + 461 + 676 + 314 B, up 88 B from 1.6. |
+| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45DE8`, `0x46000`–`0x461CC`, `0x46500`–`0x467A3`, `0x46800`–`0x468F9` (4924 B total) | FK uses 1513 + 461 + 676 + 250 B, down 64 B from 1.7. |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |
 
@@ -287,7 +287,7 @@ stubbed stock calls, not a hardware stack bound. With [study `0f6151dd`](https:/
 run `mise -E h8 run test-acceptance menu-favorites -k test_fk` with private
 stock. RadioSim exercised 159 Menu and 39 function codes for FAV, all 43
 functions for KEYS and MODEKEYS, all twelve per-mode slots, ten mode choices,
-both dials with and without a plain-key provider, all 155 editable Menu and
+Shift MULTI with and without a plain-key provider, all 155 editable Menu and
 17 adjustable function codes for MULTI, layout exclusion, write counts, panel rebinding, restart, AI, TX Watch, 54/55-byte framing,
 ID, EX, VS and the scope **MAIN** ZS parser, not scope DSP. A split write
 completed with a 5 ms simulated gap; at 50 ms the partial request expired.

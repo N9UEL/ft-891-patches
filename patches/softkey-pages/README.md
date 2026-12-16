@@ -94,7 +94,7 @@ its position or display label. **`Y` means assignable, not safe to run.**
 can transmit immediately; `TOOL:SWEEP` can request a sweep. `TOOL:PROFL` and
 `TOOL:PLOT` appear with `N` when installed. Browsing and assigning don't open
 anything, run a tool or change the hidden function. The panel and CAT share
-one shortcut per letter and page. Shift and the optional MULTI dials stay separate.
+one shortcut per letter and page. Shift favorites and Shift MULTI stay separate.
 
 With older Favorites or page owners that offer only stock `PAGES` assignments,
 no compatible grid or no tools, `A` ends at `000`. `Q` returns `N` and `W`
@@ -107,7 +107,7 @@ tool without an ID can populate MODS without appearing as a separate choice.
 - **Requires:** [`key-bus`](../key-bus/README.md).
 - Page changes are blocked during TX, even if `[F]` was pressed in RX. A page change closes any active DSP auxiliary bar.
 - **Conflicts:** `modekeys` (upstream [`ft891_modekeys`](https://github.com/fventuri/891flash/tree/main/patch-src/modekeys) also swaps `0xFF8CEE`–`0xFF8CF0` automatically on mode changes).
-- **Stacks cleanly with:** [`menu-favorites`](../menu-favorites/README.md), [`idle-multi`](../idle-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
+- **Stacks cleanly with:** [`menu-favorites`](../menu-favorites/README.md), [`shift-multi`](../shift-multi/README.md), [`dual-tx-meter`](../dual-tx-meter/README.md), [`band-filters`](../band-filters/README.md), and published `891flash` mods (`voltmeter`, `bandupdown`, `quickdial_fine`, `waitdefer`, `ifshift_preserve`, `scope`).
 
 ## Technical details
 

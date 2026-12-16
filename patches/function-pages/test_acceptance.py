@@ -221,7 +221,7 @@ class TwoTools(Assignments, RadioTestCase):
         "atas-tune",
         "display-bus",
         "menu-favorites",
-        "idle-multi",
+        "shift-multi",
         "softkey-pages",
     )
 
@@ -590,7 +590,7 @@ class StackedAssignments(Assignments, RadioTestCase):
         self.assert_softkeys("WDH", "MOX", "HFP", board="panel")
         self.assert_wdt_healthy()
 
-    def test_fk_dynamic_both_pages_and_independent_dials(self):
+    def test_fk_dynamic_both_pages_and_shift_multi(self):
         rows = [
             ("PAGE:MODS", "Y"),
             ("TOOL:QTUNE", "Y"),
@@ -599,7 +599,7 @@ class StackedAssignments(Assignments, RadioTestCase):
             ("TOOL:PLOT", "N"),
         ]
         self.exchange("FK01C,01;", "FK01C,01,PAGES,03F,02;")
-        self.exchange("FK01C,02;", "FK01C,02,MULTI,003,03;")
+        self.exchange("FK01C,02;", "FK01C,02,MULTI,002,03;")
         self.exchange("FK01C,03;", "FK01C,03,END;")
         self.exchange("FK01W,MULTI,SHIFT,FUNC:03;", "FK01V,MULTI,SHIFT,FUNC:03;")
         before = bytearray(self.sim.fram_bytes())

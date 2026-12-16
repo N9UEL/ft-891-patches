@@ -55,7 +55,7 @@ LOCAL_PATCH_ORDER: tuple[str, ...] = (
     "key-bus",
     "display-bus",
     "menu-favorites",
-    "idle-multi",
+    "shift-multi",
     "softkey-pages",
     "lifecycle-bus",
     "function-pages",
@@ -91,7 +91,7 @@ BENCH_STAGES: tuple[BenchStage, ...] = (
     BenchStage(
         "stage-2b-ui",
         "Stage 2B — UI",
-        ("key-bus", "display-bus", "menu-favorites", "idle-multi", "softkey-pages"),
+        ("key-bus", "display-bus", "menu-favorites", "shift-multi", "softkey-pages"),
     ),
     BenchStage(
         "stage-2b-profiles",

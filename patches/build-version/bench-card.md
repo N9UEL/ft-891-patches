@@ -40,4 +40,4 @@
 ## 4. Stacking Check (Optional)
 
 - [ ] Keep `scope` out of this trial; see [the reported RAM conflict](https://github.com/fventuri/891flash/issues/7).
-- [ ] If stacked with `key-bus` / `idle-multi` / `dual-tx-meter`, verify normal operating screen and menus remain unaffected.
+- [ ] If stacked with `key-bus` / `shift-multi` / `dual-tx-meter`, verify normal operating screen and menus remain unaffected.

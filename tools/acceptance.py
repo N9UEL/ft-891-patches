@@ -772,7 +772,7 @@ class ReportedMainStack:
         "key-bus",
         "display-bus",
         "menu-favorites",
-        "idle-multi",
+        "shift-multi",
         "dual-tx-meter",
         "band-filters",
         "softkey-pages",
@@ -1576,7 +1576,7 @@ _PER_TEST_WEIGHT_OVERRIDES: dict[str, int] = {
     "patches/menu-favorites/test_acceptance.py": 2,
     "patches/atas-tune/test_acceptance.py": 3,
     "patches/softkey-pages/test_acceptance.py": 2,
-    "patches/idle-multi/test_acceptance.py": 2,
+    "patches/shift-multi/test_acceptance.py": 2,
 }
 
 

@@ -33,7 +33,7 @@ There are **no new menus or button gestures to learn**. Pick your primary TX met
 - **Targets:** MAIN `01-10` **and** PANEL `01-01` (both images are patched).
 - **Requires:** None (standalone).
 - **Conflicts:** None.
-- **Stacks cleanly with:** Upstream [`voltmeter`](https://github.com/fventuri/891flash/tree/main/patch-src/voltmeter) (disjoint hooks on both boards, disjoint wire offsets `168..169` vs `180..181`, disjoint LCD regions Page 4 vs Page 0), [`key-bus`](../key-bus/README.md), [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`idle-multi`](../idle-multi/README.md), [`band-filters`](../band-filters/README.md), and all other published `891flash` mods.
+- **Stacks cleanly with:** Upstream [`voltmeter`](https://github.com/fventuri/891flash/tree/main/patch-src/voltmeter) (disjoint hooks on both boards, disjoint wire offsets `168..169` vs `180..181`, disjoint LCD regions Page 4 vs Page 0), [`key-bus`](../key-bus/README.md), [`menu-favorites`](../menu-favorites/README.md), [`softkey-pages`](../softkey-pages/README.md), [`shift-multi`](../shift-multi/README.md), [`band-filters`](../band-filters/README.md), and all other published `891flash` mods.
 
 ## Technical details
 
@@ -46,7 +46,7 @@ There are **no new menus or button gestures to learn**. Pick your primary TX met
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
-| MAIN `01-10` hook | `0x022F94` (`jsr` `panel_format_status_badge`) | Tail of `panel_build_operating_payload`; clear of `voltmeter` (`0x022280`) and `idle-multi` (`0x022F6C`). |
+| MAIN `01-10` hook | `0x022F94` (`jsr` `panel_format_status_badge`) | Tail of `panel_build_operating_payload`; clear of `voltmeter` (`0x022280`) and `shift-multi` (`0x022F6C`). |
 | MAIN `01-10` cave | `0x41100`–`0x41193` (148 B) | High erased arena. |
 | PANEL `01-01` hook | `0x0024C6` (`jsr` `draw_sub_display_area`) | Inside `draw_operating_screen`; clear of `voltmeter` (`0x005A72`). |
 | PANEL `01-01` cave | `0x10000`–`0x100C7` (200 B) | High erased arena; clear of `voltmeter` (`0x0C640`–`0x0C73E`). |

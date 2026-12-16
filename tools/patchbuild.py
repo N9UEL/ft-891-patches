@@ -182,6 +182,7 @@ class Spec:
     workspace: Workspace | None = None
     bus_abi: int | None = None
     actions: tuple[Action, ...] = ()
+    aliases: tuple[str, ...] = ()
 
 
 def major_minor(version):
@@ -529,7 +530,7 @@ def read_spec(path, *, profile=None):
         value = tomllib.load(f)
     _table(
         value,
-        "name version note target allocations requires conflicts testing lifecycle workspace bus_abi actions",
+        "name version note target allocations requires conflicts aliases testing lifecycle workspace bus_abi actions",
         "spec",
     )
     targets = value.get("target")
@@ -538,6 +539,9 @@ def read_spec(path, *, profile=None):
     requires = _patch_ids(value.get("requires"), "spec.requires")
     conflicts = _patch_ids(value.get("conflicts"), "spec.conflicts")
     slug = path.parent.name
+    aliases = _patch_ids(value.get("aliases"), "spec.aliases")
+    if slug in aliases:
+        raise ValueError("spec.aliases: cannot alias itself")
     if slug in requires:
         raise ValueError(f"spec.requires: patch {slug!r} cannot require itself")
     if slug in conflicts:
@@ -566,6 +570,7 @@ def read_spec(path, *, profile=None):
         _bus_client(value, "workspace", Workspace),
         _address(value["bus_abi"], "bus_abi") if "bus_abi" in value else None,
         actions,
+        aliases,
     )
 
 
@@ -903,6 +908,8 @@ def patch_document(spec, linked, images, *, stackable=False):
     doc["name"] = spec.name
     doc["version"] = spec.version
     doc["note"] = spec.note
+    if spec.aliases:
+        doc["aliases"] = list(spec.aliases)
     if spec.requires:
         doc["requires"] = list(spec.requires)
     if spec.conflicts:

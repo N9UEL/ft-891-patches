@@ -25,7 +25,7 @@ class SyntheticLease(RadioTestCase):
         "display-bus",
         "menu-favorites",
         "softkey-pages",
-        "idle-multi",
+        "shift-multi",
         "lifecycle-bus",
         "function-pages",
         "profiles",

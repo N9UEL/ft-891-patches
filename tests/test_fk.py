@@ -15,7 +15,7 @@ FAVORITES = Path(__file__).parents[1] / "patches/menu-favorites"
 
 class FKTests(unittest.TestCase):
     def test_multi_optional_abi_and_shared_allocations(self):
-        dial = tomllib.loads((FAVORITES.parent / "idle-multi/patch.toml").read_text())
+        dial = tomllib.loads((FAVORITES.parent / "shift-multi/patch.toml").read_text())
         main = dial["target"]["main"]
         handler = tomllib.loads((FAVORITES / "patch.toml").read_text())["target"][
             "main"
@@ -23,12 +23,13 @@ class FKTests(unittest.TestCase):
         symbols = handler["symbols"]
         marker = symbols["fk_multi_marker"]
         self.assertIn(
-            {"address": marker, "hex": b"FKM1".hex(), "expect": "ffffffff"},
+            {"address": marker, "hex": b"FKM2".hex(), "expect": "ffffffff"},
             main["bytes"],
         )
         owners = {p["address"]: p["symbol"] for p in main["ptr"] + main["hook"]}
+        # No press, release, hold or simultaneous-key slot for bare MULTI.
+        self.assertFalse(set(owners) & {0x40000, 0x40080, 0x40100, 0x40180})
         for offset, slot in (
-            (12, "key_bus_multi_hold"),
             (8, "key_bus_f_multi"),
             (4, "multi_turn_call"),
         ):

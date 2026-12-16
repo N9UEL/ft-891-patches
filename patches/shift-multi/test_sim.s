@@ -1,21 +1,4 @@
-; H8SX CPU simulator test harness for patches/idle-multi/entry.s.
-;
-; Exercises all 7 entry points in real GNU h8300-elf-run execution:
-;   1. Dial 1 idle fallback (first-boot FRAM seed -> default WDH, re-asserts
-;      cw_edit_and_list_flags bit 1 after stock softkey_clear_temp_and_arm).
-;   2. Stock non-regression when focused soft key is adjustable, Quick Dial
-;      bit 7 is set, Clarifier slot 3 is focused, or menu-favorites temp focus
-;      is active.
-;   3. Dial 2 ([F] + turn MULTI) fires even in Quick Dial mode, sets suppress
-;      bit 0, steps 16-01 HF SSB PWR via menu_edit_step + menu_save_if_dirty,
-;      and renders a 28-char live toast via menu_labels + menu_item_format_value.
-;   4. Releasing [F] and turning plain MULTI clears our 0xfe toast sentinel so
-;      stock VFO step resumes cleanly.
-;   5. On-radio binding in Menu browse (short tap enters edit, long-hold binds
-;      Dial 1, [F]+MULTI binds Dial 2; 17-01 RESET 0x9b passes through).
-;   6. On-radio binding in F-LIST (adjustable MON/SPD bind Dial 1/2 and short
-;      tap calls stock press+short_release; non-adjustable SPL passes through).
-
+; Shift MULTI: stock handoff, display focus, Shift binding and FK faults.
 	.h8300sx
 
 	.section .data
@@ -89,20 +72,20 @@ softkey_focus_timer:
 
 	; Scratch RAM (0xFF9006..0xFF900b)
 	.align 2
-	.global im_ram_magic
-im_ram_magic:
+	.global sm_ram_magic
+sm_ram_magic:
 	.space 2
-	.global im_ram_buf
-im_ram_buf:
-	.space 1
-	.global im_ram_dials
-im_ram_dials:
+	.global sm_ram_buf
+sm_ram_buf:
 	.space 2
-	.global im_ram_toast_entry
-im_ram_toast_entry:
+	.global sm_ram_shift
+sm_ram_shift:
 	.space 1
-	.global im_shift_owned
-im_shift_owned: .space 1
+	.global sm_ram_toast_entry
+sm_ram_toast_entry:
+	.space 1
+	.global sm_f_state
+sm_f_state: .space 1
 
 	.align 4
 sim_fram:
@@ -117,8 +100,6 @@ next_overlay: .space 1
 fram_read_calls:
 	.space 1
 fram_write_calls:
-	.space 1
-beep_click_calls:
 	.space 1
 beep_confirm_calls:
 	.space 1
@@ -141,10 +122,6 @@ last_stock_toast_id:
 menu_format_calls:
 	.space 1
 last_menu_format_idx:
-	.space 1
-stock_kp_calls:
-	.space 1
-stock_sr_calls:
 	.space 1
 sim_flist_cursor:
 	.space 1
@@ -171,7 +148,7 @@ fram_read_block:
 	add.l	#1, er3
 	btst #7, @multi_fault:24
 	beq .Lread_tail
-	bset #0, @im_ram_dials:24
+	bset #0, @sm_ram_buf+1:24
 .Lread_tail:
 	btst #1, @multi_fault:24
 	bne .Lclobber:16
@@ -211,7 +188,7 @@ fram_write_block:
 .Llive_fault:
 	btst #6, @multi_fault:24
 	beq .Lclobber
-	bset #0, @im_ram_dials:24
+	bset #0, @sm_ram_buf+1:24
 .Lclobber:
 	mov.l #0xdead0001, er0
 	mov.l #0xdead0002, er1
@@ -228,13 +205,6 @@ function_grid_cursor_to_func_id:
 	mov.b	@sim_flist_cursor:24, r0l
 	rts
 
-	.global beep_key_click
-beep_key_click:
-	mov.b	@beep_click_calls:24, r0l
-	inc.b	r0l
-	mov.b	r0l, @beep_click_calls:24
-	rts
-
 	.global beep_long_hold_confirm
 beep_long_hold_confirm:
 	mov.b	@beep_confirm_calls:24, r0l
@@ -244,17 +214,7 @@ beep_long_hold_confirm:
 
 	.global key_press_dispatch
 key_press_dispatch:
-	jsr	@beep_key_click
-	mov.b	@stock_kp_calls:24, r0l
-	inc.b	r0l
-	mov.b	r0l, @stock_kp_calls:24
-	rts
-
-	.global key_short_release_dispatch
-key_short_release_dispatch:
-	mov.b	@stock_sr_calls:24, r0l
-	inc.b	r0l
-	mov.b	r0l, @stock_sr_calls:24
+	bclr #3, @radio_mode_flags:24
 	rts
 
 	.global multi_knob_adjust_dispatch
@@ -345,15 +305,12 @@ reset_io:
 	mov.b	r0l, @softkey_temp_func_id:24
 	mov.b	r0l, @fram_read_calls:24
 	mov.b	r0l, @fram_write_calls:24
-	mov.b	r0l, @beep_click_calls:24
 	mov.b	r0l, @beep_confirm_calls:24
 	mov.b	r0l, @stock_adjust_calls:24
 	mov.b	r0l, @menu_edit_calls:24
 	mov.b	r0l, @menu_save_calls:24
 	mov.b	r0l, @stock_toast_calls:24
 	mov.b	r0l, @menu_format_calls:24
-	mov.b	r0l, @stock_kp_calls:24
-	mov.b	r0l, @stock_sr_calls:24
 	sub.w	r0, r0
 	mov.w	r0, @softkey_focus_timer:24
 	sub.l	er0, er0
@@ -372,20 +329,32 @@ _main:
 	mov.l	#0xffffffff, er0
 	mov.l	er0, @sim_fram:24
 	sub.w	r0, r0
-	mov.w	r0, @im_ram_magic:24
+	mov.w	r0, @sm_ram_magic:24
 
-	; === Test 1: Idle plain MULTI fires Dial 1 (default WDH = 10) ===
+	; A plain turn, even on a toggle, cannot seed the binding or edit a setting.
 	jsr	@reset_io
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	mov.b	@fram_read_calls:24, r0l
-	cmp.b	#1, r0l
 	bne	.Lfail_1:16
 	mov.b	@fram_write_calls:24, r0l
-	cmp.b	#1, r0l
 	bne	.Lfail_1:16
 	mov.b	@stock_adjust_calls:24, r0l
 	cmp.b	#1, r0l
 	bne	.Lfail_1:16
+
+	; A previous installation bound Shift to WDH. The retired byte is ignored.
+	jsr	@reset_io
+	mov.l	#0x4dffcaff, er0
+	mov.l	er0, @sim_fram:24
+	mov.b	#1, r0l
+	mov.b	r0l, @active_key_code:24
+	mov.l	#0x02000000, er0
+	mov.l	er0, @debounced_key_matrix:24
+	jsr	@_sm_multi_knob
+	sub.l	er0, er0
+	mov.l	er0, @debounced_key_matrix:24
+	mov.b	r0l, @active_key_code:24
+	mov.b	r0l, @key_event_flags:24
 	mov.b	@last_adjust_temp_id:24, r0l
 	cmp.b	#10, r0l
 	bne	.Lfail_1:16
@@ -398,7 +367,7 @@ _main:
 
 	; Toast overlay temporarily reveals WDH (10) to stock toast renderer & restores 0xfe
 	mov.l	#toast_buf, er3
-	jsr	@_im_toast_overlay
+	jsr	@_sm_toast_overlay
 	mov.b	@stock_toast_calls:24, r0l
 	cmp.b	#1, r0l
 	bne	.Lfail_1:16
@@ -415,7 +384,7 @@ _main:
 	mov.b	r0l, @softkey_and_scope_flags:24
 	mov.b	#10, r0l		; menu-favorites recalled WDH (10 != 0xfe)
 	mov.b	r0l, @softkey_temp_func_id:24
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	mov.b	@last_adjust_temp_id:24, r0l
 	cmp.b	#10, r0l
 	bne	.Lfail_2:16
@@ -430,7 +399,7 @@ _main:
 	mov.b	r0l, @cw_edit_and_list_flags:24
 	mov.b	#1, r0l			; focus B (adjustable)
 	mov.b	r0l, @softkey_and_scope_flags:24
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	mov.b	@stock_adjust_calls:24, r0l
 	cmp.b	#3, r0l
 	bne	.Lfail_2:16
@@ -440,7 +409,7 @@ _main:
 
 	mov.b	#0x80, r0l		; Quick Dial active
 	mov.b	r0l, @softkey_and_scope_flags:24
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	mov.b	@stock_adjust_calls:24, r0l
 	cmp.b	#4, r0l
 	bne	.Lfail_2:16
@@ -449,19 +418,26 @@ _main:
 	jsr	@reset_io
 	mov.b	#1, r0l
 	mov.b	r0l, @adjust_inactive:24
-	jsr	@_im_multi_knob
+	mov.b	r0l, @active_key_code:24
+	mov.l	#0x02000000, er0
+	mov.l	er0, @debounced_key_matrix:24
+	jsr	@_sm_multi_knob
 	mov.b	@cw_edit_and_list_flags:24, r0l
 	btst	#1, r0l
 	bne	.Lfail_2:16
-	mov.b	@im_ram_toast_entry:24, r0l
+	mov.b	@sm_ram_toast_entry:24, r0l
 	cmp.b	#0xff, r0l
 	bne	.Lfail_2:16
 	sub.b	r0l, r0l
 	mov.b	r0l, @adjust_inactive:24
 
-	; === Test 3: Dial 2 ([F] + turn MULTI) runs 16-01 & renders live toast ===
+	sub.w	r0, r0
+	mov.w	r0, @sm_ram_magic:24
+	mov.l	#0xffffffff, er0
+	mov.l	er0, @sim_fram:24
+	; === Test 3: Shift MULTI ([F] + turn MULTI) runs 16-01 & renders live toast ===
 	jsr	@reset_io
-	mov.b	#0x80, r0l		; Quick Dial active (Dial 2 still fires!)
+	mov.b	#0x80, r0l		; Quick Dial active (Shift MULTI still fires!)
 	mov.b	r0l, @softkey_and_scope_flags:24
 	mov.b	#1, r0l
 	mov.b	r0l, @active_key_code:24
@@ -470,7 +446,7 @@ _main:
 	mov.b	#0x11, r0l
 	mov.b	r0l, @menu_selected_index:24
 	mov.l	#0x12345678, er4
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	cmp.l	#0x12345678, er4
 	bne	.Lfail_3:16
 
@@ -498,7 +474,7 @@ _main:
 	mov.b	r0l, @status_overlay_flags:24
 	mov.b	r0l, @next_overlay:24
 	mov.l	#toast_buf, er3
-	jsr	@_im_toast_overlay
+	jsr	@_sm_toast_overlay
 	mov.b	@menu_format_calls:24, r0l
 	cmp.b	#1, r0l
 	bne	.Lfail_4:16
@@ -518,11 +494,11 @@ _main:
 	cmp.b	#0x35, r0l		; '5' of "50W"
 	bne	.Lfail_4:16
 
-	; A paused F hold still owns Dial 2 even after the toast expires.
+	; A paused F hold still owns Shift MULTI even after the toast expires.
 	sub.w	r0, r0
 	mov.w	r0, @softkey_focus_timer:24
 	mov.b	r0l, @cw_edit_and_list_flags:24
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	mov.b	@menu_edit_calls:24, r0l
 	cmp.b	#2, r0l
 	bne	.Lfail_4:16
@@ -533,19 +509,19 @@ _main:
 	mov.b	r0l, @active_key_code:24
 	sub.l	er0, er0
 	mov.l	er0, @debounced_key_matrix:24
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	mov.b	@stock_adjust_calls:24, r0l
 	cmp.b	#1, r0l
 	bne	.Lfail_5:16
 	mov.l	#toast_buf, er3
-	jsr	@_im_toast_overlay
+	jsr	@_sm_toast_overlay
 	mov.b	@stock_toast_calls:24, r0l
 	cmp.b	#1, r0l
 	bne	.Lfail_5:16
 
 	; Neither TX nor an already-consumed chord may invoke the editor.
 	jsr	@reset_io
-	jsr	@_im_f_press
+	jsr	@_sm_f_press
 	cmp.b	#0, r0l
 	bne	.Lfail_5:16
 	mov.b	#1, r0l
@@ -561,7 +537,7 @@ _main:
 	mov.w	r0, @softkey_focus_timer:24
 	mov.b	#0x80, r0l
 	mov.b	r0l, @wait_display_flags:24
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	mov.b	@last_adjust_cw_flags:24, r0l
 	btst	#1, r0l
 	bne	.Lfail_5:16
@@ -569,48 +545,33 @@ _main:
 	mov.b	r0l, @wait_display_flags:24
 	mov.b	#1, r0l
 	mov.b	r0l, @key_event_flags:24
-	jsr	@_im_multi_knob
+	jsr	@_sm_multi_knob
 	mov.b	@menu_edit_calls:24, r0l
 	bne	.Lfail_5:16
 	mov.b	@menu_save_calls:24, r0l
 	bne	.Lfail_5:16
 
-	; === Test 4: Menu browse short-tap edit, long-hold Dial 1, [F]+MULTI Dial 2 ===
+	; An unchorded F in browse replays the deferred stock exit exactly once.
+	jsr	@reset_io
+	bset	#3, @radio_mode_flags:24
+	jsr	@_sm_f_press
+	cmp.b	#0, r0l
+	beq	.Lfail_8:16
+	jsr	@_sm_menu_exit
+	btst	#3, @radio_mode_flags:24
+	bne	.Lfail_8:16
+	jsr	@_sm_menu_exit
+	cmp.b	#0, r0l
+	bne	.Lfail_8:16
+
+	; Bind an editable Menu row with F + push MULTI.
 	jsr	@reset_io
 	mov.b	#0x08, r0l
 	mov.b	r0l, @radio_mode_flags:24
-	mov.b	#0x62, r0l
-	mov.b	r0l, @menu_selected_index:24
-
-	sub.b	r0l, r0l
-	jsr	@_im_key_press
-	cmp.b	#1, r0l
-	bne	.Lfail_6:16
-	sub.b	r0l, r0l
-	jsr	@_im_short_release
-	cmp.b	#1, r0l
-	bne	.Lfail_6:16
-	mov.b	@beep_click_calls:24, r0l
-	cmp.b	#1, r0l
-	bne	.Lfail_6:16
-	mov.b	@stock_kp_calls:24, r0l
-	cmp.b	#1, r0l			; delegated to stock key_press_dispatch
-	bne	.Lfail_6:16
-
-	mov.b	#0x08, r0l
-	mov.b	r0l, @radio_mode_flags:24
-	sub.b	r0l, r0l
-	jsr	@_im_long_hold
-	cmp.b	#1, r0l
-	bne	.Lfail_7:16
-	mov.b	@sim_fram+1:24, r0l
-	cmp.b	#0x62, r0l
-	bne	.Lfail_7:16
-
 	mov.b	#0x86, r0l
 	mov.b	r0l, @menu_selected_index:24
 	sub.b	r0l, r0l
-	jsr	@_im_f_chord
+	jsr	@_sm_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_8:16
 	mov.b	@sim_fram+2:24, r0l
@@ -621,60 +582,34 @@ _main:
 	mov.b	#0x9b, r0l
 	mov.b	r0l, @menu_selected_index:24
 	sub.b	r0l, r0l
-	jsr	@_im_long_hold
+	jsr	@_sm_f_chord
 	cmp.b	#0, r0l
 	bne	.Lfail_8:16
 
-	; === Test 5: F-LIST adjustable MON/SPD bind; non-adjustable SPL passes ===
+	; === Test 5: F-LIST adjustable SPD bind; non-adjustable SPL passes ===
 	jsr	@reset_io
 	mov.b	#0x80, r0l
 	mov.b	r0l, @panel_popup_screen_flags:24
 	mov.b	#4, r0l			; SPL (non-adjustable)
 	mov.b	r0l, @sim_flist_cursor:24
 	sub.b	r0l, r0l
-	jsr	@_im_key_press
+	jsr	@_sm_f_chord
 	cmp.b	#0, r0l
 	bne	.Lfail_9:16
 
-	mov.b	#3, r0l			; MON (adjustable)
-	mov.b	r0l, @sim_flist_cursor:24
-	sub.b	r0l, r0l
-	jsr	@_im_short_release
-	cmp.b	#1, r0l
-	bne	.Lfail_9:16
-	mov.b	@stock_kp_calls:24, r0l
-	cmp.b	#1, r0l
-	bne	.Lfail_9:16
-	mov.b	@stock_sr_calls:24, r0l
-	cmp.b	#1, r0l
-	bne	.Lfail_9:16
-
-	sub.b	r0l, r0l
-	jsr	@_im_long_hold
-	cmp.b	#1, r0l
-	bne	.Lfail_10:16
-	mov.b	@sim_fram+1:24, r0l
-	cmp.b	#0xc3, r0l		; 0xc0 + 3 (MON)
-	bne	.Lfail_10:16
-	mov.b	@panel_popup_screen_flags:24, r0l
-	and.b	#0x80, r0l
-	bne	.Lfail_10:16		; closed F-LIST
-
-	mov.b	#0x80, r0l
-	mov.b	r0l, @panel_popup_screen_flags:24
 	mov.b	#30, r0l		; SPD (adjustable)
 	mov.b	r0l, @sim_flist_cursor:24
 	sub.b	r0l, r0l
-	jsr	@_im_f_chord
+	jsr	@_sm_f_chord
 	cmp.b	#1, r0l
 	bne	.Lfail_10:16
 	mov.b	@sim_fram+2:24, r0l
 	cmp.b	#0xde, r0l		; 0xc0 + 30 (SPD)
 	bne	.Lfail_10:16
 
-	; === Test 6: _im_f_preview renders Dial 2 F-LIST ("MLT:SPD") & Menu ("MLT:HF SSB PWR") ===
+	; === Test 6: _sm_f_preview renders Shift MULTI F-LIST ("MLT:SPD") & Menu ("MLT:HF SSB PWR") ===
 	mov.l	#sim_payload, er2
-	jsr	@_im_f_preview
+	jsr	@_sm_f_preview
 	mov.b	@sim_payload+36:24, r0l
 	and.b	#0x01, r0l
 	beq	.Lfail_10:16
@@ -689,9 +624,9 @@ _main:
 	bne	.Lfail_10:16
 
 	mov.b	#0x84, r0l		; Menu 16-01 HF SSB PWR
-	mov.b	r0l, @im_ram_dials+1:24
+	mov.b	r0l, @sm_ram_shift:24
 	mov.l	#sim_payload, er2
-	jsr	@_im_f_preview
+	jsr	@_sm_f_preview
 	mov.b	@sim_payload+45:24, r0l
 	cmp.b	#0x48, r0l		; 'H' (HF SSB PWR)
 	bne	.Lfail_10:16
@@ -715,12 +650,6 @@ _main:
 	rts
 .Lfail_5:
 	mov.b	#5, r0l
-	rts
-.Lfail_6:
-	mov.b	#6, r0l
-	rts
-.Lfail_7:
-	mov.b	#7, r0l
 	rts
 .Lfail_8:
 	mov.b	#8, r0l
@@ -771,7 +700,7 @@ fk_idle:
 	.endm
 	.macro cold
 	sub.w r0, r0
-	mov.w r0, @im_ram_magic:24
+	mov.w r0, @sm_ram_magic:24
 	.endm
 	.macro fault bit, value, result
 	bset #\bit, @multi_fault:24
@@ -783,38 +712,38 @@ test_fk_multi:
 	jsr @reset_io
 	cold
 	mov.l #0x11223344, er0
-	mov.l er0, @im_ram_buf:24
+	mov.l er0, @sm_ram_buf:24
 	mov.l er0, @stage_guard:24
-	mov.l #0x4dc3c4aa, er0        ; valid NORMAL, corrupt SHIFT (use both defaults)
+	mov.l #0x4dc3c4aa, er0        ; corrupt SHIFT (use default)
 	mov.l er0, @sim_fram:24
-	binding 0xff00, 0xca
+	binding 0xff01, 0x84
 	binding 0x8401, 0x84
 	fault 0, 0xc901, 0xfe
-	mov.l @im_ram_buf:24, er0
+	mov.l @sm_ram_buf:24, er0
 	cmp.l #0x11223344, er0
 	bne .Lfail_fk:16
-	mov.w @im_ram_magic:24, r0
+	mov.w @sm_ram_magic:24, r0
 	bne .Lfail_fk:16
-	fault 1, 0x8600, 0xff         ; short initial reads cannot seed over a sibling
+	fault 1, 0x8601, 0xff         ; short initial reads cannot seed over a reserved byte
 	writes 0
 	binding 0xc901, 0xc9
 	binding 0xc901, 0xc9
-	binding 0xff00, 0xca
+	binding 0xff01, 0xc9
 	writes 1
 	mov.l @sim_fram:24, er0
 	cmp.l #0x4dcac9aa, er0
 	bne .Lfail_fk:16
 	bset #0, @sim_fram+1:24       ; live and saved now disagree
-	binding 0xff00, 0xca
+	binding 0xff01, 0xc9
 	binding 0xc901, 0xff
 	binding 0x8601, 0xff
 	bclr #0, @sim_fram+1:24
-	bset #5, @im_ram_dials:24     ; invalid live sibling
+	bset #5, @sm_ram_shift:24     ; invalid live binding
 	binding 0xff01, 0xff
 	binding 0x8601, 0xff
-	bclr #5, @im_ram_dials:24
-	fault 7, 0x8601, 0xff         ; sibling changed during the preflight read
-	bclr #0, @im_ram_dials:24
+	bclr #5, @sm_ram_shift:24
+	fault 7, 0x8601, 0xff         ; reserved byte changed during the preflight read
+	bclr #0, @sm_ram_buf+1:24
 	fault 0, 0x8601, 0xfe
 	fault 1, 0x8601, 0xff
 	writes 1
@@ -822,13 +751,12 @@ test_fk_multi:
 	binding 0xff01, 0xc9
 	fault 3, 0x8601, 0xff         ; short write drops target
 	binding 0xff01, 0xc9
-	fault 4, 0x8600, 0xff         ; short verification drops unchanged sibling
+	fault 4, 0x8601, 0xff         ; short verification drops binding
 	bclr #1, @multi_fault:24
-	binding 0xff00, 0x86
-	fault 5, 0xca00, 0xff         ; corrupt saved sibling, target correct
+	binding 0xff01, 0x86
+	fault 5, 0xc901, 0xff         ; corrupt saved binding
 	binding 0xff01, 0xc8
-	fault 6, 0x8401, 0xff         ; corrupt live sibling, persisted result correct
-	binding 0xff00, 0xca
+	fault 6, 0x8401, 0xff         ; corrupt live reserved byte, persisted result correct
 	binding 0xff01, 0x84
 	writes 6
 	mov.l @sim_fram:24, er0
@@ -837,7 +765,7 @@ test_fk_multi:
 	mov.l @stage_guard:24, er0
 	cmp.l #0x11223344, er0
 	bne .Lfail_fk:16
-	mov.b @im_ram_toast_entry:24, r0l
+	mov.b @sm_ram_toast_entry:24, r0l
 	cmp.b #0x44, r0l
 	bne .Lfail_fk:16
 	mov.b @stock_adjust_calls:24, r0l

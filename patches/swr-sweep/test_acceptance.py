@@ -731,7 +731,7 @@ class StackedScan(ScanStack):
     patches = (
         *MixedScan.patches,
         "menu-favorites",
-        "idle-multi",
+        "shift-multi",
         "band-filters",
         "softkey-pages",
         "data-wide-default",

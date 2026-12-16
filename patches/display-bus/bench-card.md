@@ -6,6 +6,6 @@
   `mise -E h8 run test-acceptance display-bus badge-bus menu-favorites recommended_pack`.
   The provider alone should produce stock LCD and FRAM behavior. Check the
   Favorites center toast, threshold and expiry on stock PANEL, then alongside
-  Profiles, Idle MULTI, Dual TX Meter and the pinned community stack.
+  Profiles, Shift MULTI, Dual TX Meter and the pinned community stack.
 - Check the installed displays against their own checklists. The empty bus has
   no control or hardware bench claim of its own.

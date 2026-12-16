@@ -221,7 +221,7 @@ class BenchKitTests(unittest.TestCase):
                     "key-bus",
                     "display-bus",
                     "menu-favorites",
-                    "idle-multi",
+                    "shift-multi",
                     "softkey-pages",
                 ),
                 ("key-bus", "lifecycle-bus", "function-pages", "profiles"),

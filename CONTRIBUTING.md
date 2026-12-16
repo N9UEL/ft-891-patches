@@ -135,4 +135,9 @@ regenerate both Markdown files locally. The [nightly workflow](.github/workflows
 pushes only those two files to `main` when they change. It uses the built-in
 Actions token and never force-pushes.
 
+When renaming a mod, list its old IDs in the new `patch.toml` as
+`aliases = ["old-name"]`. The patch JSON carries the aliases for consumers and
+old changelog entries keep their original IDs. Aliases cannot shadow another ID
+or select a second patch. Use only the new ID for dependencies and new notes.
+
 Use the directory name beside `patch.toml` or a pinned community ID from [the recommended files](data/891flash.toml) without the `ft891_` prefix. The [study](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/build-version-spec.md#changelog-inputs) checks the final list against the shipping catalog. For the first operator-facing change, send the study maintainer the merged revision, mod ID and expected summary to verify with the matching bundle. Don’t generate an index or update a site pin for routine notes.

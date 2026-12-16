@@ -40,7 +40,7 @@
 	.global _kb_softkey_preview
 	.global _kb_turn, _kb_repeat, _kb_final
 
-; Replace the step-count store, before Favorites and idle-multi. Both paths
+; Replace the step-count store, before Favorites and shift-multi. Both paths
 ; must still service APO and consume the raw encoder delta exactly once.
 _kb_turn:
 	mov.b r0l, @multi_steps:24
