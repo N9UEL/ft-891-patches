@@ -49,11 +49,11 @@ class NewPatchTests(unittest.TestCase):
                 fram_bytes=2,
             )
             self.assertEqual(first["cave_addr"], 0x40000)
-            self.assertEqual(first["ram_span"], (0xFF9000, 0xFF9004))
+            self.assertEqual(first["ram_span"], (0xFF8F40, 0xFF8F44))
             self.assertEqual(first["fram_span"], (0x5800, 0x5802))
 
             self.assertEqual(second["cave_addr"], 0x40010)
-            self.assertEqual(second["ram_span"], (0xFF9004, 0xFF9008))
+            self.assertEqual(second["ram_span"], (0xFF8F44, 0xFF8F48))
             self.assertEqual(second["fram_span"], (0x5802, 0x5804))
 
             catalog = patches_dir / "README.md"

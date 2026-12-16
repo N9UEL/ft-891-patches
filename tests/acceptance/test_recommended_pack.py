@@ -9,6 +9,7 @@ watchdog timing guards, and coexist cleanly on the same booted virtual FT-891.
 from __future__ import annotations
 
 from tools.acceptance import UPSTREAM_RECOMMENDED, RadioTestCase
+from tools.patchbuild import ROOT
 
 
 class RecommendedPackAcceptanceTests(RadioTestCase):
@@ -192,3 +193,52 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
 
         # 11. Confirm MAIN + PANEL watchdogs remained armed and within tight kick bounds
         self.assert_wdt_healthy(max_main_gap_ms=150, max_panel_gap_ms=25)
+
+
+class RecommendedWithBadges(RadioTestCase):
+    # The two consumers can land independently. Exercise whichever are
+    # present together, without adding either to the Recommended Pack.
+    baseline = RecommendedPackAcceptanceTests.patches
+    patches = (*baseline, "badge-bus")
+    if (ROOT / "patches/swr-hold/patch.toml").is_file():
+        patches += ("swr-meter", "swr-hold")
+    if (ROOT / "patches/s-meter-hold/patch.toml").is_file():
+        patches += ("s-meter-hold",)
+    upstream_patches = UPSTREAM_RECOMMENDED
+
+    def test_only_requested_badges_change_on_split(self):
+        def exercise(mods):
+            fram = bytearray(self.sim.fram_bytes())
+            fram[0xE3] = 128  # Synthetic unity scale for the simulator only.
+            self.sim.load_fram(bytes(fram))
+            self.power_cycle()
+            self.advance(600)
+            for cmd in ("FA014200000;", "MD02;", "FB014210000;", "ST1;"):
+                self.assertEqual(self.cat(cmd, wait_ms=250), "", cmd)
+            self.set_meters(smeter=32, fwd_power=128, rev_power=27, settle_ms=450)
+            for tx, client, badge in (
+                (True, "s-meter-hold", b"\xe0S9 \xc0+60"),
+                (False, "swr-hold", b"\xc0SWR\xc01.5"),
+            ):
+                self.ptt(tx, settle_ms=500)
+                frame = self.operating_payload(board="panel")
+                self.assertEqual(frame[60:68], badge if client in mods else bytes(8))
+                self.assertEqual(frame[72:76], b"\xc0SPL")
+                self.assertEqual(bool(frame[168] & 0x80), tx)
+                self.assertEqual(bool(self.sim.main_io_shadow(0xFFFBA4) & 4), tx)
+                lcd = self.lcd()
+                # Exclude L1/L2 only: 19 columns at the start of pages 1/2.
+                yield frame[:60] + frame[68:182], lcd[:160] + lcd[179:320] + lcd[339:]
+                for query in ("TX;", "MS;", "ST;", "SM0;", "RM6;"):
+                    reply = self.cat(query, wait_ms=150)
+                    self.assertTrue(reply.startswith(query[:-1]), reply)
+                    yield reply
+            self.assert_wdt_healthy()
+            yield self.sim.fram_bytes(), self.sim.status().fram_write_count
+
+        actual = list(exercise(self.patches))
+        self.sim.restore(
+            self._session.boot_snapshot(self.baseline, self.upstream_patches)[0]
+        )
+        self._session._arm_wdt(self.sim)
+        self.assertEqual(actual, list(exercise(self.baseline)))

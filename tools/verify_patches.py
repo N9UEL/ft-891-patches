@@ -252,11 +252,19 @@ def audit_ptr_region(region, *, board, known_addrs, label="<ptr>"):
             f"{label}: expected {PTR_SIZE}-byte pointer, got {len(region.data)}"
         )
     target = int.from_bytes(region.data, "big")
-    # Mirror .Lslot in patches/lifecycle-bus/entry.s on the resolved address.
-    if board == "main" and region.address in LIFECYCLE_TABLE:
-        if target not in range(0x40000, 0x60000, 2):
+    # Match the runtime checks before indirect calls through these MAIN tables.
+    for name, slots in (
+        ("lifecycle", LIFECYCLE_TABLE),
+        ("display", range(0x44300, 0x4430C)),
+        ("badge", range(0x4D000, 0x4D010)),
+    ):
+        if (
+            board == "main"
+            and region.address in slots
+            and target not in range(0x40000, 0x60000, 2)
+        ):
             raise ValueError(
-                f"{label} @ {region.address:#x}: lifecycle callback {target:#x} "
+                f"{label} @ {region.address:#x}: {name} callback {target:#x} "
                 "must be an even address in [0x40000, 0x60000)"
             )
     if target not in known_addrs:

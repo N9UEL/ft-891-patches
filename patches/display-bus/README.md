@@ -1,6 +1,6 @@
 # Display Bus (`display-bus`)
 
-**0.1 · Included in MAIN firmware builds for dependent mods. Tested only in
+**0.2 · Included in MAIN firmware builds for dependent mods. Tested only in
 simulation; not hardware validated.** This MAIN `01-10` provider has no
 control of its own. It lets mods share the outgoing operating screen without
 each replacing the same stock call. It needs no PANEL patch, new wire fields,
@@ -27,10 +27,11 @@ after the center toast.
 | --- | --- |
 | `0x44300` | Menu Favorites live RX editor. Center toast (payload `124..151` and byte `7` bit `0`). |
 | `0x44304` | Quick Tune fallback top-center notice, available only when no existing stock or earlier overlay is active. Payload `152..161` and byte `7` bit `1`. |
+| `0x44308` | Badge Bus (since 0.2). Free side badges only, payload `56..75` and `80..99`. |
 
 A client declares `requires = ["display-bus", ...]` and an erased 4-byte
 pointer at its assigned slot. Erased, odd, or out-of-arena pointers are
-skipped. Addresses `0x44308..0x4431F` are reserved and not dispatched; a
+skipped. Addresses `0x4430C..0x4431F` are reserved and not dispatched; a
 future slot needs a documented field, priority and provider update. Code
 starts at `0x44320`. Build the provider and consumers together from stock;
 this hook replaces the one in legacy Menu Favorites (1.0 or older).

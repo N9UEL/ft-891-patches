@@ -124,6 +124,19 @@ Disassembly of section .place0:
                 with self.assertRaisesRegex(ValueError, "not an instruction entry"):
                     audit_ptr_region(ptr, board="main", known_addrs={target - 2})
 
+    def test_display_callbacks_must_be_dispatchable(self):
+        for slot in (0x44308, 0x4D000, 0x4D00C):
+            for target in (0x3FFFE, 0x40001, 0x60000):
+                with (
+                    self.subTest(slot=slot, target=target),
+                    self.assertRaisesRegex(ValueError, "callback"),
+                ):
+                    audit_ptr_region(
+                        Region(slot, target.to_bytes(4, "big"), erased=True),
+                        board="main",
+                        known_addrs={target},
+                    )
+
     def test_lifecycle_range_does_not_apply_to_other_tables(self):
         for board, slot in (("main", 0x40008), ("panel", 0x48208)):
             with self.subTest(board=board, slot=slot):

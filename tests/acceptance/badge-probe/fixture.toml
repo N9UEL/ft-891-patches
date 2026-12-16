@@ -1,0 +1,41 @@
+name = "Badge placement and withdrawal probe (RadioSim only)"
+version = "0.1.0"
+note = "Two synthetic labels for one second after unkeying."
+requires = ["lifecycle-bus", "badge-bus"]
+
+[lifecycle]
+abi = 1
+slot = 7
+
+[[allocations.main_ram]]
+start = 0xff8ffc
+end = 0xff8ffd
+note = "Fixture countdown."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x4df00
+sources = ["probe.s"]
+size = 88
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x4821c
+symbol = "_clock"
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x4d008
+symbol = "_first"
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x4d00c
+symbol = "_second"
+over = "erased"
+
+[target.main.symbols]
+count = 0xff8ffc
+wait_flags = 0xff2011

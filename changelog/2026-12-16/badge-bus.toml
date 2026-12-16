@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Badge Bus assigns temporary readouts to free operating-screen slots. Display Bus 0.2 calls it after the other overlays and before stock change detection. No PANEL change is needed."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/146"]

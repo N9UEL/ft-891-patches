@@ -29,6 +29,8 @@ is a thorough QA checklist for deeper verification and upstreaming.
 
 - [Lifecycle bus](lifecycle-bus/README.md) calls registered clients after
   the normal scheduler. It does not replace time-sensitive feature hooks.
+- [Badge bus](badge-bus/README.md) fits temporary readings into free side
+  slots. It runs after the existing Display Bus clients.
 - [Display bus](display-bus/README.md) is included in MAIN firmware builds
   for Menu Favorites and Quick Tune. It shares the final operating frame and
   adds no display or control on its own. Tested only in simulation.
@@ -114,10 +116,11 @@ conflict is declared, not that every combination has been tested.
 | Patch | Version | Status | Board: cave bytes | RAM | FRAM | Requires | Conflicts |
 | --- | --- | --- | --- | ---: | ---: | --- | --- |
 | [`atas-tune`](atas-tune/patch.toml) · [test](atas-tune/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 1464 | 10 | 2 | key-bus | — |
+| [`badge-bus`](badge-bus/patch.toml) · [test](badge-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 340 | 4 | 0 | display-bus | — |
 | [`band-filters`](band-filters/patch.toml) · [test](band-filters/bench-card.md) | `1.0.0` | Radio tested | MAIN: 0 | 0 | 0 | — | ifshift_preserve |
 | [`build-version`](build-version/patch.toml) · [test](build-version/bench-card.md) | `1.0.0` | Radio tested | MAIN: 376 | 0 | 0 | — | — |
 | [`data-wide-default`](data-wide-default/patch.toml) · [test](data-wide-default/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 0 | 0 | 0 | — | — |
-| [`display-bus`](display-bus/patch.toml) · [test](display-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 78 | 0 | 0 | — | — |
+| [`display-bus`](display-bus/patch.toml) · [test](display-bus/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 78 | 0 | 0 | — | — |
 | [`dual-tx-meter`](dual-tx-meter/patch.toml) · [test](dual-tx-meter/bench-card.md) | `1.0.0` | Radio tested | MAIN: 148, PANEL: 200 | 0 | 0 | — | — |
 | [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.4.0` | Simulator tested | MAIN: 967 | 4 | 0 | key-bus, lifecycle-bus | — |
 | [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | `0.2.0` | Known issue | MAIN: 1628 | 7 | 3 | key-bus | — |

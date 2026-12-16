@@ -247,7 +247,7 @@ hex = "01"
             base = spec.read_text()
             for bucket, lo, hi in (
                 ("fram", 0x5800, 0x6000),
-                ("main_ram", 0xFF9000, 0xFF9400),
+                ("main_ram", 0xFF8F40, 0xFF9400),
             ):
                 for start in (lo - 1, hi - 1):
                     spec.write_text(

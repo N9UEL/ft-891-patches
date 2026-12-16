@@ -106,7 +106,10 @@ class QuickTuneAcceptanceTests(RadioTestCase):
 
     def _measure_stock_cw_targets(self, watts: int) -> tuple[int, int]:
         """Measure actual CW bias & ALC targets via normal CW key-down."""
-        self.cat(f"FA014200000;MD03;PC{watts:03d};BI1;", wait_ms=200)
+        # A burst across the mode change can return ?; after a power cycle,
+        # leaving the radio on the startup band without CW break-in.
+        for command in ("FA014200000;", "MD03;", f"PC{watts:03d};", "BI1;"):
+            self.assertEqual(self.cat(command, wait_ms=200), "", command)
         self.cw_key(dot=True, settle_ms=300)
         self.assertTrue(self.dsp().tx_active)
         bias = self._main_u8(MAIN_TX_POWER_BIAS_B_TARGET)
