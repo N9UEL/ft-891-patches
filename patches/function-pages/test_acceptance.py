@@ -383,6 +383,22 @@ class SixTools(RadioTestCase):
             [(i, "_qtune" if i % 2 else "_sweep") for i in range(6)],
         )
 
+    def test_short_f_leaving_mods_plays_key_click(self):
+        for _ in range(4):
+            self.tap("F")
+        self.assertEqual(self.panel_ram(GRID + 3, 4), b"MODS")
+        self.assertEqual(self.sim.status().sidetone_hz, 0)
+        self.press("F", settle_ms=100)
+        self.release("F", settle_ms=0)
+        self.wait_until(
+            lambda: self.sim.status().sidetone_hz == 880,
+            timeout_ms=200,
+            poll_ms=1,
+            description="the stock key click when leaving MODS",
+        )
+        self.advance(260)
+        self.assertEqual(self.panel_ram(GRID + 3, 10), b"FUNCTION-1")
+
     def test_two_rows_and_remembered_cursor(self):
         for _ in range(4):
             self.tap("F")

@@ -57,11 +57,17 @@ special_mode: .byte 0
 wait_flags: .byte 0
 tx_seq: .byte 0
 stock_page: .byte 2
+clicks: .byte 0
 picked: .byte 0
 bound: .byte 0
 grid: .space 109
 	.text
-	.global stock_page_save, stock_build_grid, _main
+	.global stock_page_save, stock_build_grid, beep_key_click, _main
+beep_key_click:
+	mov.b @clicks:24, r0l
+	inc.b r0l
+	mov.b r0l, @clicks:24
+	rts
 skp_bind:
 	mov.b r0l, @bound:24
 	mov.w #0x0102, r0
@@ -233,6 +239,18 @@ _main:
 	jsr @_fp_action
 	cmp.l #fp_descriptors+10, er1
 	bne .Lfail:16
+	; Only leaving MODS clicks, and the stock page still wraps to zero.
+	mov.b #0x80, r0l
+	mov.b r0l, @popup:24
+	sub.w r0, r0
+	jsr @_fp_cycle
+	check fp_active, 1
+	check clicks, 0
+	sub.w r0, r0
+	jsr @_fp_cycle
+	check fp_active, 0
+	check stock_page, 0
+	check clicks, 1
 	cmp.l er6, er7
 	bne .Lfail:16
 	sub.l er0, er0

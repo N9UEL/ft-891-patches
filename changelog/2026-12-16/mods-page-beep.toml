@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Fixed"
+summary = "A short F press now plays the usual key click when leaving MODS. Simulator verified."
+mods = ["function-pages"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/161"]

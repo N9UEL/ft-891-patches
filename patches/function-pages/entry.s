@@ -203,9 +203,9 @@ grid_rx:
 
 ; Stock has already skipped disabled pages. Defer only the wrap to zero.
 _fp_cycle:
-	cmp.b #0, r0l
-	bne .Lstock
 	mov.b @fp_active:24, r1l
+	bne .Lactive_cycle
+	cmp.b #0, r0l
 	bne .Lstock
 	mov.b @fp_count:24, r1l
 	beq .Lstock
@@ -214,6 +214,13 @@ _fp_cycle:
 	mov.b #1, r1l
 	mov.b r1l, @fp_active:24
 	rts
+.Lactive_cycle:
+	cmp.b #1, r1l
+	bne .Lstock
+	; MODS consumes F down. Play the stock click only on a real advance.
+	stm.l er0-er3, @-er7
+	jsr @beep_key_click:24
+	ldm.l @er7+, er0-er3
 .Lstock:
 	mov.w r0, @-er7
 	bsr dismiss_view:16
