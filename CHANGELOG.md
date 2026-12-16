@@ -2,11 +2,21 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-16
+
+### Added
+
+- Menu Favorites 1.5 lets a CAT client read and replace Shift favorites and, without pages or per-mode keys, global A/B/C functions. With Soft-key pages 1.2, configure a function or numbered Menu shortcut on either page instead, without switching pages. With community modekeys 1.0 instead of pages, configure A/B/C for SSB, CW, DATA (including RTTY) or FM (including AM) without changing mode. Assign MODS shortcuts on the panel. FK v1 changes one binding on idle receive without running it or changing power. Build from stock MAIN with Key Bus and Display Bus. Simulator tested only. [ft-891-firmware-study#551](https://github.com/rwjblue/ft-891-firmware-study/issues/551) [#147](https://github.com/rwjblue/ft-891-patches/issues/147) <https://github.com/rwjblue/ft-891-firmware-study/blob/74e7f6ae43f3d5d3b197432273822bd266babcce/docs/configuration-protocol.md>
+- With Soft-key pages, hold A, B or C on QTUNE or SWEEP to assign it on P1 or P2. Tap CLAR first to assign the MODS grid instead. A fresh tool press can transmit immediately for Quick Tune or request one SWR Sweep pass. Simulator only. [#145](https://github.com/rwjblue/ft-891-patches/issues/145)
+- S-Meter Hold: When you transmit, see the peak S-meter reading from the last five seconds of receive for up to five seconds. Simulator only. [#144](https://github.com/rwjblue/ft-891-patches/issues/144)
+- SWR Hold: See the highest valid indicated SWR for ten seconds after returning to receive, regardless of the selected meter. Simulator only. [#143](https://github.com/rwjblue/ft-891-patches/issues/143)
+
 ## 2026-12-15
 
 ### Added
 
-- SWR Sweep is an optional MAIN + PANEL bench candidate. SWEEP automatically transmits on 41 frequencies per pass. Click MULTI for one pass or hold and release to repeat until stopped, with an RX rest between passes. Click to freeze the graph and tap F to exit. Simulator tested only, not for on-air or unattended use. [#101](https://github.com/rwjblue/ft-891-patches/issues/101)
+- SWR Sweep is an optional MAIN + PANEL bench candidate. Version 0.3 handles pending dial saves and supports either simplex VFO in SSB, CW, AM, FM, RTTY and DATA. SWEEP automatically transmits on 41 frequencies per pass. Click MULTI for one pass or hold and release to repeat until stopped, with an RX rest between passes. Click to freeze the graph and tap F to exit. Simulator tested only, not for on-air or unattended use. [#101](https://github.com/rwjblue/ft-891-patches/issues/101)
+- Hold BAND and choose SSB to select LSB, AUTO or USB without a favorite. Use the VFO dial or MULTI in the mode, sideband and band pickers. Click MULTI or wait to accept. The sideband picker always starts at AUTO. Accepting it changes Menu 11-07 for both VFOs on all bands. Simulator tested only. [#141](https://github.com/rwjblue/ft-891-patches/issues/141)
 - Open MODS → PLOT to record indicated SWR at 41 frequencies spaced 5 kHz apart. You control tuning and transmission. Turn MULTI to inspect readings or hold it in the plot to clear. Requires MAIN and PANEL. Simulator tested only.
 
 ### Changed

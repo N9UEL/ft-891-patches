@@ -2,12 +2,18 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-16
+
+### Added
+
+- Badge Bus assigns temporary readouts to free operating-screen slots. Display Bus 0.2 calls it after the other overlays and before stock change detection. No PANEL change is needed. [#146](https://github.com/rwjblue/ft-891-patches/issues/146)
+
 ## 2026-12-15
 
 ### Added
 
 - Check synthetic SWR detector pairs in the MAIN CPU simulator. The ATAS and sweep replay host models now share the ratio calculation without changing either radio image.
-- Exercise the installable SWR Sweep and TX Bus manifests in RadioSim. Repeat eight forward 41-point passes past the old lease lifetime. Check each new token after exact frequency restoration and RX rest, interrupted handoffs, stalled progress and zero new FRAM writes. Verify reflected detector clipping aborts instead of continuing with gaps.
+- Exercise the installable SWR Sweep and TX Bus manifests in RadioSim. Repeat eight forward 41-point passes past the old lease lifetime. Check each new token after exact frequency restoration and RX rest, interrupted handoffs, stalled progress and zero new FRAM writes during passes. Exercise a pending stock VFO save before moving, CW to LSB from the front panel and a simulated reset during a pass. Verify reflected detector clipping aborts instead of continuing with gaps.
 - Check the stock 5 W CW setting floor in RadioSim and show why foreground cancellation cannot enforce a 100 ms SWR Sweep carrier limit. Even after an interrupt clears the simulated gate, held PTT can key it again.
 
 ### Changed
