@@ -870,7 +870,7 @@ class FavoritesCATTests(RadioTestCase):
 
 
 class OwnedLayout:
-    def assert_no_global_keys(self, *, pages=False):
+    def assert_no_global_keys(self, *, pages=False, modes=False):
         image = self.sim.fram_bytes()
         live = self.ram(MAIN_SOFT_KEY_ASSIGNMENTS, 4)
         writes = self.sim.status().fram_write_count
@@ -880,6 +880,10 @@ class OwnedLayout:
         else:
             self.assert_cat("FK01R,PAGES,P1A;", "FK01E,RESOURCE;")
             self.assert_cat("FK01W,PAGES,P2B,MENU:1603;", "FK01E,RESOURCE;")
+        if modes:
+            resources = [resources[0], "FK01C,01,MODEKEYS,FFF,02;", "FK01C,02,END;"]
+        else:
+            self.assert_cat("FK01R,MODEKEYS,CWA;", "FK01E,RESOURCE;")
         for i, reply in enumerate(resources):
             self.assert_cat(f"FK01C,{i:02};", reply)
         self.assert_cat(f"FK01C,{len(resources):02};", "FK01E,CURSOR;")
@@ -889,7 +893,6 @@ class OwnedLayout:
             "R,KEYS,C",
             "W,KEYS,A,FUNC:10",
             "W,KEYS,P1A,MENU:1603",
-            "R,MODEKEYS,CWA",
         ):
             self.assert_cat(f"FK01{body};", "FK01E,RESOURCE;")
         self.assert_cat("FK01W,KEYS,B,FUNC:0;", "FK01E,FORMAT;")
@@ -927,15 +930,211 @@ class LegacyPagesCATTests(OwnedLayout, RadioTestCase):
         self.assert_no_global_keys()
 
 
-class ModeKeysCATTests(OwnedLayout, RadioTestCase):
+class ModeKeysStack:
     patches = FavoritesCATTests.patches
     upstream_patches = ("ft891_modekeys",)
 
+    @classmethod
+    def stack_snapshot(cls, session):
+        path = session.flash_patches_dir / "ft891_modekeys.patch.json"
+        if hashlib.sha256(path.read_bytes()).hexdigest() != (
+            "9022dd356db94a89a3f5262aec332da8c115b346105c98ff1df569bb739f426a"
+        ):
+            raise ValueError("expected modekeys from the data/891flash.toml revision")
+        return super().stack_snapshot(session)
+
+
+class ModeKeysCATTests(ModeKeysStack, OwnedLayout, RadioTestCase):
     def test_fk_keys_absent_with_community_modekeys(self):
-        self.assert_no_global_keys()
+        self.assert_no_global_keys(modes=True)
         self.cat("MD03;")
         self.assert_cat("MD0;", "MD03;")
-        self.assert_no_global_keys()
+        self.assert_no_global_keys(modes=True)
+
+    def test_fk_modes_all_slots_and_mode_transitions(self):
+        before = self.ram(0xFF2070)
+        image = bytearray(self.sim.fram_bytes())
+        writes = self.sim.status().fram_write_count
+        for bank, prefix in enumerate(("SSB", "CW", "DATA", "FM")):
+            for i, letter in enumerate("ABC"):
+                slot = prefix + letter
+                self.assert_cat(
+                    f"FK01A,MODEKEYS,{slot},000;", f"FK01A,MODEKEYS,{slot},000,END;"
+                )
+                offset = 0x5602 + 3 * bank + i
+                initial = image[offset]
+                self.assert_cat(
+                    f"FK01R,MODEKEYS,{slot};",
+                    f"FK01V,MODEKEYS,{slot},FUNC:{initial:02};",
+                )
+                code = 20 + 3 * bank + i
+                value = f"FUNC:{code:02}"
+                reply = f"FK01V,MODEKEYS,{slot},{value};"
+                self.assert_cat(
+                    f"FK01Q,MODEKEYS,{slot},{value};",
+                    f"FK01Q,MODEKEYS,{slot},{value},Y;",
+                )
+                for _ in range(2):
+                    self.assert_cat(f"FK01W,MODEKEYS,{slot},{value};", reply)
+                    self.assert_cat(f"FK01R,MODEKEYS,{slot};", reply)
+                image[offset] = code
+                writes += 3
+                self.assertEqual(self.sim.status().fram_write_count, writes)
+                self.assertEqual(self.sim.fram_bytes(), image)
+                self.assert_ram(0xFF2070, before)
+                self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, image[0x5602:0x5605])
+        self.power_cycle()
+        # Both sidebands, CW/R, RTTY-L/U, DATA-L/U and FM/AM.
+        for command, bank in (
+            ("3", 1),
+            ("7", 1),
+            ("6", 2),
+            ("9", 2),
+            ("8", 2),
+            ("C", 2),
+            ("4", 3),
+            ("5", 3),
+            ("1", 0),
+            ("2", 0),
+        ):
+            self.cat(f"MD0{command};")
+            self.assert_ram(0xFF8F08, bytes([bank]))
+            self.assert_ram(
+                MAIN_SOFT_KEY_ASSIGNMENTS, bytes(range(20 + bank * 3, 23 + bank * 3))
+            )
+            self.assert_fram(0x5602, bytes(range(20, 32)))
+        self.assert_wdt_healthy()
+
+    def test_fk_modes_live_panel_edits_and_snapshot(self):
+        self.tap("F")
+        self.tap("F")
+        self.turn_multi(6)
+        self.assert_in_flist()
+        self.assert_cat("FK01W,MODEKEYS,SSBC,FUNC:10;", "FK01E,BUSY;")
+        self.long_hold("B")
+        self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, bytes((9, 18, 8, 1)))
+        self.assert_fram(0x5602, bytes((9, 13, 8)))
+        writes = self.sim.status().fram_write_count
+        stock = self.fram(FRAM_KEYS, 4)
+        self.assert_cat("FK01R,MODEKEYS,SSBB;", "FK01V,MODEKEYS,SSBB,FUNC:18;")
+        self.assert_cat("FK01W,MODEKEYS,SSBB,FUNC:18;", "FK01E,SAVE;")
+        self.assert_cat("FK01W,MODEKEYS,SSBA,FUNC:09;", "FK01V,MODEKEYS,SSBA,FUNC:09;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assert_cat("FK01W,MODEKEYS,CWC,FUNC:03;", "FK01V,MODEKEYS,CWC,FUNC:03;")
+        self.assert_softkeys("SFT", "MOX", "NB", board="panel")
+        self.assert_fram(0x5602, bytes((9, 13, 8, 9, 13, 3)))
+        self.assert_cat("FK01W,MODEKEYS,SSBC,FUNC:10;", "FK01V,MODEKEYS,SSBC,FUNC:10;")
+        self.assert_fram(0x5602, bytes((9, 18, 10, 9, 13, 3)))
+        self.assert_fram(FRAM_KEYS, stock)
+        self.assertEqual(self.sim.status().fram_write_count, writes + 6)
+        self.assert_softkeys("SFT", "MOX", "WDH", board="panel")
+        self.power_cycle()
+        self.assert_softkeys("SFT", "MOX", "WDH", board="panel")
+        self.cat("MD03;")
+        self.assert_softkeys("SFT", "SCP", "MON", board="panel")
+        self.assert_cat("FK01R,MODEKEYS,SSBB;", "FK01V,MODEKEYS,SSBB,FUNC:18;")
+        self.assert_cat("FK01W,MODEKEYS,SSBB,FUNC:15;", "FK01V,MODEKEYS,SSBB,FUNC:15;")
+        self.cat("MD02;")
+        self.assert_softkeys("SFT", "DNR", "WDH", board="panel")
+        self.assert_wdt_healthy()
+
+    def test_fk_modes_invalid_seed_or_partial_triple_does_not_repair(self):
+        original = self.sim.fram_bytes()
+        for address in (0x5600, 0x5607):
+            image = bytearray(original)
+            image[address] = 0xFF
+            self.sim.load_fram(bytes(image))
+            writes = self.sim.status().fram_write_count
+            self.assert_cat("FK01R,MODEKEYS,SSBA;", "FK01V,MODEKEYS,SSBA,FUNC:09;")
+            self.assert_cat("FK01R,MODEKEYS,CWA;", "FK01E,SAVE;")
+            self.assert_cat("FK01W,MODEKEYS,CWA,FUNC:10;", "FK01E,SAVE;")
+            if address == 0x5600:
+                self.assert_cat("FK01W,MODEKEYS,SSBB,FUNC:10;", "FK01E,SAVE;")
+            self.assertEqual(self.sim.status().fram_write_count, writes)
+            self.assertEqual(self.sim.fram_bytes(), image)
+            self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, bytes((9, 13, 8)))
+
+
+class MixedModeKeysCATTests(ModeKeysStack, RadioTestCase):
+    patches = (
+        *ModeKeysStack.patches,
+        "idle-multi",
+        "function-pages",
+        "lifecycle-bus",
+        "tx-bus",
+        "quick-tune",
+        "mode-select",
+    )
+    upstream_patches = (
+        *ModeKeysStack.upstream_patches,
+        "ft891_bandupdown",
+        "ft891_voltmeter",
+    )
+
+    def test_fk_modes_all_stock_ids_no_invocation(self):
+        image = bytearray(self.sim.fram_bytes())
+        active = self.ram(0xFF241C)
+        for code in STOCK["functions"].values():
+            value = f"FUNC:{code:02}"
+            reply = f"FK01V,MODEKEYS,SSBA,{value};"
+            self.assert_cat(
+                f"FK01Q,MODEKEYS,SSBA,{value};",
+                f"FK01Q,MODEKEYS,SSBA,{value},Y;",
+                wait_ms=80,
+            )
+            self.assert_cat(f"FK01W,MODEKEYS,SSBA,{value};", reply, wait_ms=80)
+            self.assert_cat("FK01R,MODEKEYS,SSBA;", reply, wait_ms=80)
+            image[0x5602] = code
+            self.assertEqual(self.sim.fram_bytes(), image)
+            self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, bytes((code, 13, 8)))
+            self.assert_ram(0xFF241C, active)
+            self.assert_ram(0xFF23FC, b"\0")
+            self.assertFalse(self.dsp().tx_active)
+        self.assert_on_operating_screen()
+        self.assert_wdt_healthy()
+
+    def test_fk_modes_busy_precedence_and_denials(self):
+        with self.hold("F"):
+            # The first idle-multi preview seeds its own three bytes.
+            self.assert_sub_line("MLT:HF SSB PWR", board="panel")
+            image = self.sim.fram_bytes()
+            writes = self.sim.status().fram_write_count
+            for body in (
+                "C,01",
+                "A,MODEKEYS,CWA,001",
+                "Q,MODEKEYS,FMB,FUNC:13",
+                "R,MODEKEYS,SSBA",
+                "W,MODEKEYS,DATAC,FUNC:36",
+                "W,MODEKEYS,X,FUNC:99",
+            ):
+                self.assert_cat(f"FK01{body};", "FK01E,BUSY;")
+            self.assert_cat("FK02R,MODEKEYS,SSBA;", "FK01E,VERSION;")
+            self.assert_cat("FK01W,MODEKEYS,X,FUNC:1;", "FK01E,FORMAT;")
+        for value in (
+            "FUNC:43",
+            "FUNC:99",
+            "MENU:1603",
+            "PAGE:MODS",
+            "TOOL:QTUNE",
+            "TOOL:ABCDEFGHIJKLMNOPQR",
+        ):
+            self.assert_cat(
+                f"FK01Q,MODEKEYS,DATAC,{value};", f"FK01Q,MODEKEYS,DATAC,{value},N;"
+            )
+            self.assert_cat(f"FK01W,MODEKEYS,DATAC,{value};", "FK01E,VALUE;")
+        for slot in ("SSB", "SSBD", "CWAA", "RTTYA", "AMA", "DATAAA", "DATABX"):
+            self.assert_cat(f"FK01W,MODEKEYS,{slot},FUNC:99;", "FK01E,SLOT;")
+        self.assert_cat("FK01R,MODEKEYX,CWA;", "FK01E,RESOURCE;")
+        self.assert_cat("FK01A,MODEKEYS,FMB,001;", "FK01E,CURSOR;")
+        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01E,RESOURCE;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.assert_cat(*VECTORS["exchange"]["change"])
+        self.assert_cat(
+            "FK01W,MODEKEYS,DATAC,FUNC:36;", "FK01V,MODEKEYS,DATAC,FUNC:36;"
+        )
+        self.assert_cat(*VECTORS["exchange"]["verify"])
+        self.assert_wdt_healthy()
 
 
 class FavoritesCATBusTests(RadioTestCase):

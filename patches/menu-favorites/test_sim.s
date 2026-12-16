@@ -145,13 +145,17 @@ multi_knob_finish:
 softkey_focus_timer_tick:
 	rts
 
-; --- FRAM stubs: verify the stock pair or 4-byte FAV record; clobber er0..er3 ---
+; --- FRAM stubs: verify the stock pair, mode triple or FAV record; clobber er0..er3 ---
 	.global fram_read_block
 fram_read_block:
 	btst #0, @busy_during_load:24
 	beq .Lread
 	bset #0, @tx_rx_seq_state:24
 .Lread:
+	cmp.w #0x5600, r1
+	beq .Lseed_read:16
+	cmp.w #3, r2
+	beq .Lmode_read:16
 	cmp.w #2, r2
 	beq .Lkeys_read:16
 	cmp.w	#0x5800, r1
@@ -182,6 +186,8 @@ fram_read_block:
 
 	.global fram_write_block
 fram_write_block:
+	cmp.w #3, r2
+	beq .Lmode_write:16
 	cmp.w	#0x5800, r1
 	bne	.Lstub_bad_fram:16
 	cmp.w	#4, r2

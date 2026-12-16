@@ -130,6 +130,39 @@ over = "erased"
                 with self.assertRaisesRegex(ValueError, "fp_active"):
                     validate_allocations([provider, client])
 
+    def test_menu_favorites_modekeys_inputs_require_exact_upstream_storage(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            spec = self._make_patch(root, "menu-favorites", 0x40600, 32)
+            base = spec.read_text() + "\n[target.main.symbols]\n"
+            valid = base + "modekeys_magic = 0xff8f0a\n"
+            spec.write_text(valid)
+            validate_allocations([spec])
+            upstream = load_upstream()
+            rows = upstream["main_ram"]
+            magic = next(row for row in rows if row["start"] == 0xFF8F0A)
+            others = [row for row in rows if row != magic]
+            for replacement in (
+                [],
+                [{**magic, "patch": "other"}],
+                [{**magic, "end": 0xFF8F0B}],
+            ):
+                with self.assertRaisesRegex(ValueError, "modekeys_magic"):
+                    validate_allocations(
+                        [spec], {**upstream, "main_ram": others + replacement}
+                    )
+            for bad in (
+                valid.replace("8f0a", "8f0c"),
+                valid.replace("magic", "scratch"),
+            ):
+                spec.write_text(bad)
+                with self.assertRaisesRegex(ValueError, "modekeys_"):
+                    validate_allocations([spec])
+            other = self._make_patch(root, "other", 0x40700, 32)
+            other.write_text(valid)
+            with self.assertRaisesRegex(ValueError, "scratch symbol modekeys_magic"):
+                validate_allocations([other])
+
     def test_bus_registry(self):
         providers = [
             Path(__file__).parents[1] / "patches" / name / "patch.toml"

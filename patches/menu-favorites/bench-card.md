@@ -2,6 +2,20 @@
 
 Use this checklist when testing `patches/menu-favorites` on a physical FT-891 running stock MAIN `01-10` (decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`).
 
+## 1.5 · Per-mode A/B/C — future receive-only qualification, not performed
+
+- [ ] Use the CAT precautions below with community modekeys 1.0, **not**
+  Soft-key pages. Record all twelve keys, Shift favorites and current mode.
+  Check `FAV,007`, `MODEKEYS,FFF`, `END`; `KEYS` and `PAGES` must be absent.
+- [ ] On SSB follow the [CW B exchange](README.md#changing-a-per-mode-key-over-cat).
+  Verify unchanged mode and labels, then WDH in CW and CW-R. Do not press
+  assigned functions. Check DATA shares its keys with RTTY and FM with AM.
+- [ ] Rebind a live key to a receive-only function in F-LIST. Read it after
+  exit, change another letter in the same class over CAT, and verify both
+  labels after restart and a round trip through a different class. Check the
+  other ten keys, Shift favorites and F-LIST page. Restore and reread all
+  assignments after a cold restart. Record timing and any errors.
+
 ## 1.4 · Either page — future receive-only qualification, not performed
 
 - [ ] With Soft-key pages 1.2, check `FAV,007`, `PAGES,03F`, `END` and the
@@ -12,7 +26,7 @@ Use this checklist when testing `patches/menu-favorites` on a physical FT-891 ru
 
 - [ ] Use the CAT precautions below. Record A/B/C and F+A/B/C separately.
   On one global set, check `FAV,007`, `KEYS,007`, then `END`. On a separate
-  build with legacy pages or per-mode keys, expect `END` immediately after `FAV`
+  build with legacy pages, expect `END` immediately after `FAV`
   and `RESOURCE` on `FK01R,KEYS,B;`. Do not write to a missing bank.
 - [ ] On the global layout only, follow the [plain B exchange](README.md#changing-a-plain-key-over-cat).
   Verify TNR without pressing it, no tuning or TX, unchanged A/C and Shift

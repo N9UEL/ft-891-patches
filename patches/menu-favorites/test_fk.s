@@ -36,6 +36,16 @@ keys_fram: .space 4
 	.global fk_pages_marker, fk_pages_binding
 page_owner: .space 4
 fk_pages_marker: .space 4
+	.global modekeys_cave, modekeys_magic, modekeys_class, modekeys_current, operating_mode
+modekeys_cave: .space 320
+modekeys_magic: .space 2
+modekeys_class: .space 1
+modekeys_current: .space 1
+operating_mode: .space 1
+mode_saves: .space 1
+mode_fault: .space 1
+	.align 4
+mode_fram: .space 14
 
 	.section .rodata
 fk_pairs:
@@ -64,10 +74,52 @@ fk_pairs:
 	.asciz "FK00C,00;", "FK01E,VERSION;"
 	.byte 0
 fk_owned:
+	.asciz "FK01W,MODEKEYS,CWA,FUNC:09;", "FK01E,RESOURCE;"
 	.asciz "FK01C,01;", "FK01C,01,END;"
 	.asciz "FK01C,02;", "FK01E,CURSOR;"
 	.asciz "FK01W,KEYS,B,FUNC:00;", "FK01E,RESOURCE;"
 	.asciz "FK01W,PAGES,P1B,MENU:1603;", "FK01E,RESOURCE;"
+	.byte 0
+fk_modes:
+	.asciz "FK01C,01;", "FK01C,01,MODEKEYS,FFF,02;"
+	.asciz "FK01C,02;", "FK01C,02,END;"
+	.asciz "FK01W,KEYS,A,FUNC:00;", "FK01E,RESOURCE;"
+	.asciz "FK01W,PAGES,P1B,MENU:1603;", "FK01E,RESOURCE;"
+	.asciz "FK01A,MODEKEYS,DATAC,000;", "FK01A,MODEKEYS,DATAC,000,END;"
+	.asciz "FK01Q,MODEKEYS,DATAC,TOOL:ABCDEFGHIJKLMNOPQR;", "FK01Q,MODEKEYS,DATAC,TOOL:ABCDEFGHIJKLMNOPQR,N;"
+	.asciz "FK01Q,MODEKEYS,FMC,FUNC:42;", "FK01Q,MODEKEYS,FMC,FUNC:42,Y;"
+	.asciz "FK01W,MODEKEYS,CWA,FUNC:09;", "FK01V,MODEKEYS,CWA,FUNC:09;"
+	.asciz "FK01R,MODEKEYS,CWA;", "FK01V,MODEKEYS,CWA,FUNC:09;"
+	.asciz "FK01W,MODEKEYS,CWA,FUNC:09;", "FK01V,MODEKEYS,CWA,FUNC:09;"
+	.asciz "FK01R,MODEKEYS,SSBA;", "FK01V,MODEKEYS,SSBA,FUNC:09;"
+	.asciz "FK01W,MODEKEYS,SSBA,FUNC:09;", "FK01E,SAVE;"
+	.byte 0
+fk_transition:
+	.asciz "FK01C,01;", "FK01E,BUSY;"
+	.asciz "FK01A,MODEKEYS,CWA,001;", "FK01E,BUSY;"
+	.asciz "FK01W,MODEKEYS,AAA,FUNC:43;", "FK01E,BUSY;"
+	.asciz "FK01Q,MODEKEYS,FMA,FUNC:43;", "FK01E,BUSY;"
+	.asciz "FK01R,MODEKEYS,SSBA;", "FK01E,BUSY;"
+	.asciz "FK01W,MODEKEYS,SSBC,FUNC:1;", "FK01E,FORMAT;"
+	.byte 0
+fk_mode_busy:
+	.asciz "FK01W,MODEKEYS,SSBB,FUNC:10;", "FK01E,BUSY;"
+	.byte 0
+fk_mode_invalid:
+	.asciz "FK01R,MODEKEYS,SSBA;", "FK01E,SAVE;"
+	.asciz "FK01W,MODEKEYS,SSBB,FUNC:10;", "FK01E,SAVE;"
+	.byte 0
+fk_mode_failed:
+	.asciz "FK01W,MODEKEYS,SSBB,FUNC:10;", "FK01E,SAVE;"
+	.asciz "FK01R,MODEKEYS,SSBB;", "FK01V,MODEKEYS,SSBB,FUNC:13;"
+	.byte 0
+fk_mode_live_invalidated:
+	.asciz "FK01W,MODEKEYS,SSBB,FUNC:13;", "FK01E,SAVE;"
+	.asciz "FK01R,MODEKEYS,SSBB;", "FK01E,SAVE;"
+	.byte 0
+fk_mode_changed:
+	.asciz "FK01W,MODEKEYS,SSBB,FUNC:10;", "FK01V,MODEKEYS,SSBB,FUNC:10;"
+	.asciz "FK01W,MODEKEYS,SSBB,FUNC:10;", "FK01V,MODEKEYS,SSBB,FUNC:10;"
 	.byte 0
 fk_paged:
 	.asciz "FK01C,01;", "FK01C,01,PAGES,03F,02;"
@@ -144,6 +196,68 @@ tx_call:
 	rts
 .Lbad_operation:
 	bset #0, @bad_operation:24
+	rts
+
+; mode_fault bits: 0 class drift, 1 short read, 2 short verification,
+; 3 dropped sibling, 4 live B invalidated during save. Model stock
+; clobbers even on a failed transfer.
+.Lseed_read:
+	cmp.w #1, r2
+	bne .Lstub_bad_fram:16
+	mov.b @mode_fram:24, r0l
+	mov.b r0l, @er3
+	bra .Lread_clobber:16
+.Lmode_read:
+	btst #0, @mode_fault:24
+	beq .Lmode_address
+	bset #1, @operating_mode:24
+.Lmode_address:
+	bsr .Ltriple:16
+	mov.b @er1+, r0l
+	mov.b r0l, @er3+
+	mov.b @er1+, r0l
+	mov.b r0l, @er3+
+	btst #1, @mode_fault:24
+	bne .Lread_clobber:16
+	mov.b @er1, r0l
+	mov.b r0l, @er3
+	bra .Lread_clobber:16
+.Lmode_write:
+	bsr .Ltriple
+	mov.b @mode_saves:24, r0l
+	inc.b r0l
+	mov.b r0l, @mode_saves:24
+	btst #0, @drop_write:24
+	bne .Ldrop:16
+	btst #2, @mode_fault:24
+	beq .Lwrite_triple
+	bset #1, @mode_fault:24
+.Lwrite_triple:
+	mov.b @er3+, r0l
+	btst #3, @mode_fault:24
+	bne .Lskip_first
+	mov.b r0l, @er1
+.Lskip_first:
+	adds #1, er1
+	mov.b @er3+, r0l
+	mov.b r0l, @er1+
+	mov.b @er3+, r0l
+	mov.b r0l, @er1
+	btst #4, @mode_fault:24
+	beq .Ldrop:16
+	mov.b #0xfe, r0l
+	mov.b r0l, @soft_key_assignments+1:24
+	bra .Ldrop:16
+.Ltriple:
+	sub.w #0x5602, r1
+	cmp.w #9, r1
+	bls .Laddress
+	mov.b #99, r0l
+	mov.b r0l, @mode_saves:24
+	sub.w r1, r1
+.Laddress:
+	extu.l er1
+	add.l #mode_fram+2, er1
 	rts
 
 .Lkeys_read:
@@ -338,6 +452,91 @@ test_fk:
 	mov.b @soft_key_assignments:24, r0l
 	cmp.b #0xff, r0l
 	bne .Lfk_bad:16
+
+	; A redirect to the exact cave without its code must still fail.
+	mov.l #0x5e000000+modekeys_cave, er0
+	mov.l er0, @mode_task_call:24
+	mov.w #0xa55a, r0
+	mov.w r0, @modekeys_magic:24
+	mov.b #0x4d, r0l
+	mov.b r0l, @mode_fram:24
+	mov.l #0x090d0803, er0
+	mov.l er0, @soft_key_assignments:24
+	no_layout
+	; Synthetic CRC fixture, not executable code. RadioSim runs the owner.
+	mov.l #0x008035c1, er0
+	mov.l er0, @modekeys_cave+316:24
+	bset #0, @modekeys_cave+121:24
+	no_layout
+	bclr #0, @modekeys_cave+121:24
+	bclr #0, @key_bus_f_clar:24
+	no_layout
+	bset #0, @key_bus_f_clar:24
+	.macro mode_cases name
+	mov.l #\name, er4
+	bsr .Lcases:16
+	bne .Lfk_bad:16
+	.endm
+	bclr #0, @modekeys_magic:24
+	mode_cases fk_transition
+	bset #0, @modekeys_magic:24
+	bset #1, @operating_mode:24
+	mode_cases fk_transition
+	bclr #1, @operating_mode:24
+	mov.b #0xfe, r0l
+	mov.b r0l, @soft_key_assignments:24
+	mode_cases fk_mode_invalid
+	mov.b #9, r0l
+	mov.b r0l, @soft_key_assignments:24
+	mode_cases fk_modes
+	bset #0, @busy_during_load:24
+	mode_cases fk_mode_busy
+	bclr #0, @busy_during_load:24
+	bclr #0, @tx_rx_seq_state:24
+	bset #0, @mode_fault:24
+	mode_cases fk_mode_busy
+	bclr #0, @mode_fault:24
+	bclr #1, @operating_mode:24
+	bset #1, @mode_fault:24
+	mode_cases fk_mode_failed
+	bclr #1, @mode_fault:24
+	mov.b @mode_saves:24, r0l
+	cmp.b #1, r0l
+	bne .Lfk_bad:16
+	bset #0, @drop_write:24
+	mode_cases fk_mode_failed
+	bclr #0, @drop_write:24
+	bset #3, @mode_fault:24
+	mode_cases fk_mode_failed
+	bclr #3, @mode_fault:24
+	bset #2, @mode_fault:24
+	mode_cases fk_mode_failed
+	bclr #2, @mode_fault:24
+	bclr #1, @mode_fault:24
+	mode_cases fk_mode_changed
+	mov.b @mode_saves:24, r0l
+	cmp.b #5, r0l
+	bne .Lfk_bad:16
+	mov.l @soft_key_assignments:24, er0
+	cmp.l #0x090a0803, er0
+	bne .Lfk_bad:16
+	mov.l @mode_fram+2:24, er0
+	cmp.l #0x090a0809, er0
+	bne .Lfk_bad:16
+	; Verification succeeds in FRAM, but an invalid live target must
+	; abort publication rather than replace the bad byte and report OK.
+	bset #4, @mode_fault:24
+	mode_cases fk_mode_live_invalidated
+	bclr #4, @mode_fault:24
+	mov.l @soft_key_assignments:24, er0
+	cmp.l #0x09fe0803, er0
+	bne .Lfk_bad:16
+	mov.l @mode_fram+2:24, er0
+	cmp.l #0x090d0809, er0
+	bne .Lfk_bad:16
+	mov.b @keys_saves:24, r0l
+	cmp.b #4, r0l
+	bne .Lfk_bad:16
 	sub.b r0l, r0l
 	rts
 
@@ -357,7 +556,14 @@ test_fk:
 	adds #1, er4
 	mov.b r0l, @cat_cmd_param_len:24
 	mov.l er7, er5
+	mov.l #0x01234567, er1
+	mov.l er1, @(-52:16,er7)      ; 48 bytes, with stubbed stock calls
 	jsr @_fav_fk
+	mov.l @(-52:16,er7), er1
+	cmp.l #0x01234567, er1
+	bne .Lreturn_case
+	cmp.b #56, r0l
+	bhi .Lreturn_case
 	cmp.l er7, er5
 	bne .Lreturn_case
 	mov.l #cat_cmd_buffer, er1

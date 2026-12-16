@@ -80,7 +80,7 @@ class FKTests(unittest.TestCase):
             [tuple(example[key]) for key in ("probe", "before", "change", "verify")],
         )
         for bank, *_, request, reply in vectors["bindings"]:
-            if bank in {"favorites", "plain"}:
+            if bank in {"favorites", "plain", "modes"}:
                 self.assertIn((request, reply), pairs)
         blocked = vectors["blocked"]
         self.assertIn((blocked["request"], blocked["error"]), pairs)

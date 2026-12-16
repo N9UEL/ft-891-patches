@@ -174,6 +174,15 @@ SHARED_MAIN_SYMBOLS = {
 }
 
 
+# Menu Favorites reads these fields only after matching the optional
+# community modekeys implementation. They remain upstream allocations.
+MODEKEYS_INPUTS = {
+    "modekeys_class": (0xFF8F08, 1),
+    "modekeys_magic": (0xFF8F0A, 2),
+    "modekeys_current": (0xFF8F0D, 1),
+}
+
+
 def validate_allocations(patch_specs, upstream=None):
     if upstream is None:
         upstream = load_upstream()
@@ -233,6 +242,18 @@ def validate_allocations(patch_specs, upstream=None):
             lo, hi = arenas[key]
             if board == "main":
                 for symbol, address in target.symbols.items():
+                    if slug == "menu-favorites" and symbol in MODEKEYS_INPUTS:
+                        expected, width = MODEKEYS_INPUTS[symbol]
+                        if address != expected or not any(
+                            row["patch"] == "FT-891 Per-Mode Soft Keys"
+                            and row["start"] <= address
+                            and address + width <= row["end"]
+                            for row in upstream.get("main_ram", [])
+                        ):
+                            raise ValueError(
+                                f"{label}: expected {symbol} from upstream modekeys"
+                            )
+                        continue
                     provider = SHARED_MAIN_SYMBOLS.get(slug, {}).get(symbol)
                     if provider:
                         exported = (

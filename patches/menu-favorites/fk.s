@@ -1,7 +1,8 @@
 ; MAIN 01-10, FK v1. Stock owns framing, case folding, queue and transmission.
 ; Parse the counted parameters, never a sentinel in the 60-byte staging slot.
-; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot (0..2 FAV, 40..45 PAGES, 80..82 KEYS)
-; or pending destination error. R2L = cursor or proposed entry (ff means ineligible).
+; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot (0..2 FAV, 40..45 PAGES, 80..82 KEYS,
+; c0..cb MODEKEYS) or pending destination error. R2L = cursor or proposed
+; entry (ff means ineligible).
 	.h8300sx
 	.text
 	.align 2
@@ -51,6 +52,11 @@ _fav_fk:
 	mov.l @cat_cmd_buffer+6:24, er0
 	cmp.l #0x4641562c, er0         ; FAV, including the delimiter
 	beq .Lletter
+	cmp.b #8, r3h
+	bne .Lpages
+	jsr @fk_modekeys_slot:24
+	bra .Loperation
+.Lpages:
 	cmp.b #5, r3h
 	bne .Lkeys
 	jsr @fk_pages_slot:24
@@ -117,7 +123,7 @@ _fav_fk:
 	mov.b r0l, r3h
 	bsr .Lpair:16
 	bcs .Lformat:16
-	btst #7, r4h                  ; no numbered Menu on global letters
+	btst #7, r4h                  ; no numbered Menu on KEYS or MODEKEYS
 	bne .Lcomplete:16
 	dec.b r3h
 	cmp.b #18, r3h
@@ -177,6 +183,8 @@ _fav_fk:
 .Lcomplete:
 	cmp.l er5, er6
 	bne .Lformat:16
+	jsr @fk_modekeys_layout:24    ; ER3 = verified row or zero, Z = transition
+	beq .Lbusy:16
 	bsr fk_idle:16
 	beq .Lbusy:16
 	mov.l er5, er1                ; append to the validated request
@@ -185,7 +193,10 @@ _fav_fk:
 	mov.l #.Lresource_row, er0
 	cmp.b #0, r2l
 	beq .Lappend:16
+	mov.l er3, er0
+	bne .Llayout
 	jsr @fk_layout_row:24
+.Llayout:
 	mov.l er0, er0
 	beq .Lfav_only
 	cmp.b #1, r2l
@@ -226,9 +237,9 @@ _fav_fk:
 	mov.b r2l, r1h
 .Lowner:
 	btst #7, r1l
-	bne .Lglobal
+	bne .Lplain
 	btst #6, r1l
-	beq .Lload
+	beq .Lload:16
 	and.b #0x3f, r1l
 	jsr @fk_pages_binding:24
 	cmp.b #0xfe, r0l
@@ -242,16 +253,30 @@ _fav_fk:
 	mov.b r0h, @cat_cmd_buffer+4:24
 	mov.l er2, er0                ; PAGES supplied the typed dynamic suffix
 	bra .Lappend:16
+.Lplain:
+	btst #6, r1l
+	beq .Lglobal
+	and.b #0x3f, r1l
+	; The mode prefix varies. A validated W ends in exactly ,FUNC:dd.
+	cmp.b #'W', r4l
+	bne .Lslot_end
+	sub.l #8, er5
+.Lslot_end:
+	mov.l er5, @-er7
+	jsr @fk_modekeys_binding:24
+	mov.l @er7+, er1
+	bra .Lplain_result
 .Lglobal:
 	and.b #0x7f, r1l
 	jsr @fk_keys_binding:24
+	mov.l #cat_cmd_buffer+12, er1
+.Lplain_result:
 	cmp.b #0xfe, r0l
 	beq .Lbusy:16
 	cmp.b #42, r0l
 	bhi .Lsave_error:16
 	add.b #0xc0, r0l              ; use FAV's function tag only for formatting
-	mov.l #cat_cmd_buffer+12, er1
-	bra .Lreport_key
+	bra .Lreport_key:16
 .Lload:
 	jsr @fav_read_slot:24
 	cmp.b #0xff, r1h

@@ -6,6 +6,7 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
+> **1.5 adds [per-mode key configuration](#changing-a-per-mode-key-over-cat) for community modekeys 1.0.** Simulator only.
 > **1.4 connects the shared FK handler to [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat).** Simulator only.
 > **1.3 adds [plain A/B/C configuration](#changing-a-plain-key-over-cat) to the [FK interface](#changing-a-favorite-over-cat) introduced in 1.2.** Both are simulator-only.
 > No hardware qualification or website bundle is implied.
@@ -74,7 +75,7 @@ CAT connection on idle receive. Close popups, release the keys and leave TX
 Watch off. Check `AI;` returns `AI0;` first. Stop if not; FK never changes AI.
 Send one request at a time and wait for its exact reply. Walk discovery to
 `END` and probe every proposed change before writing any. With the default
-F+B and community per-mode keys (or an older, panel-only Soft-key pages):
+F+B and an older, panel-only Soft-key pages build:
 
 | Request | Reply |
 | --- | --- |
@@ -91,7 +92,7 @@ already set. Stop on any error, unexpected traffic or timeout. An uncertain
 write (including `FK01E,SAVE;`) is not a rollback. Reconnect, discover and
 read again instead of retrying.
 
-On those layouts only `FAV` is available. `FK01A,FAV,B,000;` returns `FK01A,FAV,B,000,END;`:
+On that layout only `FAV` is available. `FK01A,FAV,B,000;` returns `FK01A,FAV,B,000,END;`:
 there are no dynamic actions. Use `MENU:` with four digits or `FUNC:` with
 two (e.g. WIDTH is `FUNC:10`). `Q` returns `N` for unavailable actions,
 including functions 18, 19, 41 and 42. See the pinned [CAT protocol](https://github.com/rwjblue/ft-891-firmware-study/blob/74e7f6ae43f3d5d3b197432273822bd266babcce/docs/configuration-protocol.md)
@@ -126,7 +127,39 @@ after returning to idle receive.
 - No `KEYS` row? Don't infer the layout from the labels or build code.
   On either soft-key page and with per-mode keys, direct `KEYS` requests
   return `FK01E,RESOURCE;`. With [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat),
-  discovery offers `PAGES,03F` instead. There is no `MODEKEYS` provider here.
+  discovery offers `PAGES,03F` instead. Never install pages and per-mode keys
+  together: both would control the same three live assignments.
+
+### Changing a per-mode key over CAT
+
+With [community modekeys 1.0](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/modekeys)
+**instead of pages**, configure any of four sets without switching modes.
+For example, while receiving SSB, replace Scope on **CW B** with WIDTH.
+Follow the same [idle RX and confirmation rules](#changing-a-favorite-over-cat).
+
+| Request | Reply |
+| --- | --- |
+| `FK01C,00;` | `FK01C,00,FAV,007,01;` |
+| `FK01C,01;` | `FK01C,01,MODEKEYS,FFF,02;` |
+| `FK01C,02;` | `FK01C,02,END;` |
+| `FK01Q,MODEKEYS,CWB,FUNC:10;` | `FK01Q,MODEKEYS,CWB,FUNC:10,Y;` |
+| `FK01R,MODEKEYS,CWB;` | `FK01V,MODEKEYS,CWB,FUNC:13;` |
+| **After confirmation:** `FK01W,MODEKEYS,CWB,FUNC:10;` | `FK01V,MODEKEYS,CWB,FUNC:10;` |
+| `FK01R,MODEKEYS,CWB;` | `FK01V,MODEKEYS,CWB,FUNC:10;` |
+
+The SSB labels and F+B stay unchanged. Next time you select CW or CW-R,
+look for **WDH** over B. `FFF` covers A, B, C in each class in this order:
+`SSB` (USB/LSB), `CW` (both directions), `DATA` (including RTTY), `FM`
+(including AM). Use `DATAA` for DATA A and `FMC` for AM C. Only `FUNC:00`
+through `FUNC:42` are eligible, just as on global keys. `A` ends at `000`.
+Neither `KEYS` nor `PAGES` is available.
+
+**After a panel edit**, reads show the live key right away. The community
+patch normally saves the whole set only when you leave that class. Skip
+unchanged writes: if the live key already matches but its saved copy differs,
+`W` returns `SAVE` without writing. A changed write in the current class also
+saves any pending panel edits to the other two keys. A write to another
+class never saves or switches the current set. Stop on `SAVE` as above.
 
 ### Shift-layer label reference
 
@@ -161,7 +194,7 @@ Optional MAIN interface: check `FPW1` at `0x43FFC` before calling `0x44000` with
 Stock normalizes case and can reject TX Watch traffic or a 55-byte request
 with `?;` before dispatch. Check version before syntax, including the 46-byte
 v1 limit. Validate the counted fields before checking idle RX, destination,
-cursor and eligibility. The longest negative probe is 39 bytes for KEYS or 42 for PAGES,
+cursor and eligibility. The longest negative probe reply is 39 bytes for KEYS, 42 for PAGES or 47 for MODEKEYS,
 within the 56-byte limit. Reuse the 60-byte staging slot and stock reply
 routine at `0x1936A`.
 
@@ -191,20 +224,38 @@ It verifies the word and effective ID without selecting or running anything.
 An invalid live ID or mismatched word gives `SAVE`; failed verification
 restores the old live ID, not necessarily the stored value.
 
+[MODEKEYS](fk-modekeys.s) checks the exact task call at `0x15EE`, CRC-32
+`02A07C5D` of the entire 320-byte cave at `0x2F600`, and absence of the
+F+CLAR and FKP1 owners. This identifies the pinned layout, not a security
+signature. A different redirect gets no plain-key resource. Discovery and
+per-mode operations return `BUSY` until the owner's RAM signature and loaded
+class agree with the operating mode. Editing rechecks class and idle RX
+immediately before saving.
+
+For inactive reads and all writes, require the `M` seed at `0x5600` and a
+complete valid class triple at `0x5602 + 3 × class`. A changed write uses
+the owner's three-byte block save (`0x387C`), starting from live RAM for
+the loaded class or the saved triple otherwise. Verify all three bytes
+with `0x379C` before publishing a live change. Bytes 48–54 of the CAT
+slot hold the readback and proposal. No writes to the global stock words.
+Invalid or incomplete records return `SAVE`, not guessed defaults. The
+owner has no checksum: corruption to another valid ID is indistinguishable
+from an assignment.
+
 ### Resource footprint
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
 | MAIN hooks | `0x00B940`, `0x02A940`, `0x019444` | Encoder route, tick and FK handler pointer. Display Bus slot 0 (`0x44300`) supplies the live toast. |
-| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45D80`, `0x46000`–`0x4618C` (3830 B total) | FK uses 1409 + 397 B, up 271 B from 1.3. |
+| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45DB4`, `0x46000`–`0x4618C`, `0x46500`–`0x467A3` (4558 B total) | FK uses 1461 + 397 + 676 B, up 728 B from 1.4. |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |
 
 Checked against the [upstream ledgers](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/docs),
-local manifests and a stock MAIN image. The two FK regions leave room for
+local manifests and a stock MAIN image. The three FK regions leave room for
 [the MODS shortcut work](https://github.com/rwjblue/ft-891-patches/pull/154)
-at `0x45DFC`–`0x45F39`. No new RAM, FRAM or hooks.
+at `0x45DFC`–`0x45F39` and FKP1 at `0x461F8`–`0x46488`. No new RAM, FRAM or hooks.
 
 ### Build & verify
 
@@ -212,12 +263,14 @@ After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-
 
 [Offline fixtures](../../tests/fixtures/fk-v1) are exact copies of the
 [study v1 inputs](https://github.com/rwjblue/ft-891-firmware-study/tree/74e7f6ae43f3d5d3b197432273822bd266babcce/data/configuration/v1).
-The H8SX harness injects dropped saves, a stale neighbor and late busy
-transitions. With [study `79f901ae`](https://github.com/rwjblue/ft-891-firmware-study/tree/79f901ae7c87b73ec0769c35ed4bae41cf5d0cc8)
+The H8SX harness injects short reads, dropped saves, stale neighbors and
+late transitions. It checks balanced returns and a 48-byte stack guard with
+stubbed stock calls, not a hardware stack bound. With [study `79f901ae`](https://github.com/rwjblue/ft-891-firmware-study/tree/79f901ae7c87b73ec0769c35ed4bae41cf5d0cc8)
 (same fixtures) and the [pinned 891flash inputs](../../data/891flash.toml),
 run `mise -E h8 run test-acceptance menu-favorites -k test_fk` with private
 stock. RadioSim exercised 159 Menu and 39 function codes for FAV, all 43
-functions for KEYS, exclusion with pages and per-mode keys,
+functions for KEYS and MODEKEYS, all twelve per-mode slots, ten mode choices,
+layout exclusion,
 write counts, panel rebinding, restart, AI, TX Watch, 54/55-byte framing,
 ID, EX, VS and the scope **MAIN** ZS parser, not scope DSP. A split write
 completed with a 5 ms simulated gap; at 50 ms the partial request expired.
