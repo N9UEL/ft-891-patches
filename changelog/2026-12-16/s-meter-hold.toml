@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "S-Meter Hold: When you transmit, see the peak S-meter reading from the last five seconds of receive for up to five seconds. Simulator only."
+mods = ["s-meter-hold"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/144"]

@@ -75,6 +75,8 @@ in the client manifest, not as overlapping physical RAM allocations. The
   default from 500 to 3000 Hz without changing the 300 Hz narrow default.
 - [SWR Hold](swr-hold/README.md) shows the last transmission’s peak
   indicated SWR for ten seconds after returning to RX.
+- [S-Meter Hold](s-meter-hold/README.md) shows the last five seconds’
+  peak RX indication for up to five seconds on TX.
 - [Dual TX meters](dual-tx-meter/README.md) puts two readings on the display
   when transmitting. It changes **both MAIN and PANEL**.
 - [Manual SWR Plot](swr-plot/README.md) records indicated SWR from your
@@ -133,6 +135,7 @@ conflict is declared, not that every combination has been tested.
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 258 | 0 | 0 | — | — |
 | [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 1540 | 7 | 848 | function-pages | — |
 | [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.2.0` | Simulator tested | MAIN: 454 | 0 | 0 | key-bus, function-pages, tx-bus, display-bus | — |
+| [`s-meter-hold`](s-meter-hold/patch.toml) · [test](s-meter-hold/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 608 | 64 | 0 | badge-bus | — |
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
 | [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
 | [`swr-hold`](swr-hold/patch.toml) · [test](swr-hold/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 520 | 10 | 0 | badge-bus, swr-meter | — |
