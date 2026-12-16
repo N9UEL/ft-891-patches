@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Hold BAND and choose SSB to select LSB, AUTO or USB without a favorite. Use the VFO dial or MULTI in the mode, sideband and band pickers. Click MULTI or wait to accept. The sideband picker always starts at AUTO. Accepting it changes Menu 11-07 for both VFOs on all bands. Simulator tested only."
+mods = ["mode-select"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/141"]

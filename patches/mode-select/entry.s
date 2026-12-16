@@ -1,0 +1,218 @@
+; MAIN 01-10. Keep stock's popup, cursor, 10 ms clock and mode validation.
+; One byte: negative tags for MODE SELECT, otherwise the BFO cell (0..2).
+	.equ UNTOUCHED, 0xff
+	.equ SELECTED, 0xfe
+	.h8300sx
+	.text
+	.align 2
+	.global _select_open, _select_key, _select_turn, _select_dial
+	.global _select_tick, _select_frame
+
+_select_open:
+	bsr reset_phase:16
+	jmp @open_timer:24
+
+reset_phase:
+	sub.w r0, r0
+	mov.w r0, @timer:24
+	mov.b #UNTOUCHED, r0l
+	mov.b r0l, @phase:24
+; Don't carry partial VFO travel or unprocessed encoder samples across screens.
+sync_knobs:
+	sub.w r0, r0
+	mov.w r0, @dial_delta:24
+	mov.b @dial_raw:24, r0l
+	mov.b r0l, @dial_prev:24
+	mov.b @multi_raw:24, r0l
+	mov.b r0l, @multi_prev:24
+	rts
+
+; Run the same expiry path synchronously on a MULTI down edge. Don't
+; leave a one-tick pending click that subsequent dial travel can re-arm.
+_select_key:
+	mov.w r0, r0
+	bne .Lpass
+	mov.b @popup:24, r0l
+	and.b #0x60, r0l
+	beq .Lpass
+	bset #0, @key_flags:24
+	btst #5, r0l
+	beq .Lrequest
+	mov.b @phase:24, r0l
+	bpl .Lrequest
+	mov.b #SELECTED, r0l
+	mov.b r0l, @phase:24
+.Lrequest:
+	mov.w #1, r0
+	mov.w r0, @timer:24
+	stm.l er4-er6, @-er7
+	bsr _select_tick:16
+	ldm.l @er7+, er4-er6
+.Lhandled:
+	mov.b #1, r0l
+	rts
+.Lpass:
+	sub.b r0l, r0l
+	rts
+
+; Key Bus has already populated the stock step direction. The stock band
+; tail also skips the unselectable cell, saves the cursor and returns.
+_select_turn:
+	mov.b @popup:24, r0l
+	and.b #0x60, r0l
+	beq .Lpass
+	stm.l er4-er6, @-er7
+	jsr @short_timer:24
+	btst #6, @popup:24
+	beq .Lmode
+	jsr @step_band:24
+	bra .Lturned
+.Lmode:
+	bsr step_mode:16
+.Lturned:
+	ldm.l @er7+, er4-er6
+	bra .Lhandled
+
+_select_dial:
+	bsr step_mode:16
+	jmp @dial_done:24
+
+step_mode:
+	mov.b @phase:24, r0l
+	bpl .Lside
+	mov.b #SELECTED, r0l
+	mov.b r0l, @phase:24
+	mov.l #mode_cursor, er1
+	mov.b #5, r2h
+	jsr @step_wrap:24
+	jmp @save_cursor:24
+.Lside:
+	mov.l #phase, er1
+	mov.b #2, r2h
+	jmp @step_wrap:24
+
+; Check for interruption throughout the countdown, not just on acceptance.
+_select_tick:
+	mov.b @popup:24, r0l
+	and.b #0x60, r0l
+	beq .Lreturn:16
+	mov.b @radio_mode:24, r0l
+	and.b #0x8f, r0l
+	bne .Labort:16
+	mov.b @tx_state:24, r0l
+	bne .Labort:16
+	mov.b @mox:24, r0l
+	and.b #0xf8, r0l
+	bne .Labort:16
+	btst #7, @wait_flags:24
+	bne .Labort:16
+	btst #1, @spot:24
+	bne .Labort:16
+	btst #7, @cat_control:24
+	bne .Labort:16
+	btst #2, @phdr:24
+	bne .Labort:16
+	mov.b @port2:24, r0l
+	and.b #0x90, r0l
+	cmp.b #0x90, r0l
+	bne .Labort:16
+	mov.w @timer:24, r0
+	cmp.w #1, r0
+	bne .Lstock
+	btst #6, @popup:24
+	bne .Lfinish
+	mov.b @phase:24, r0l
+	bpl .Lapply
+	cmp.b #UNTOUCHED, r0l
+	beq .Labort
+	mov.b @mode_cursor:24, r0l
+	bne .Lfinish
+	mov.b #1, r0l              ; BFO, center cell AUTO
+	mov.b r0l, @phase:24
+	mov.w #150, r0
+	mov.w r0, @timer:24
+	bset #2, @trigger:24
+	bra sync_knobs:16
+.Lfinish:
+	bsr sync_knobs:16
+.Lstock:
+	jmp @stock_tick:24
+.Labort:
+	bsr reset_phase:16
+	btst #6, @popup:24
+	beq .Lclose
+	jmp @close_band:24
+.Lclose:
+	jmp @close_mode:24
+
+; Only now change 11-07. Leave the other six bits alone. Stock mode setup
+; handles CW pitch, memory tune, VFO storage and the full synth refresh.
+.Lapply:
+	bset #0, @key_flags:24
+	bsr sync_knobs:16
+	jsr @close_mode:24
+	bset #1, @trigger:24
+	jsr @prepare_mode:24
+	bcc .Lreturn
+	; Unwind the CW pitch using the *old* BFO, just as if the operator
+	; selected SSB first and then edited 11-07. Reversing these actions
+	; moves the dial twice the pitch on a 40 m CW -> forced USB return.
+	mov.b @sideband_flags:24, r0l
+	rotl.b r0l
+	and.b #1, r0l
+	jsr @apply_mode:24
+	mov.b @phase:24, r0l
+	inc.b r0l                  ; LSB=1, AUTO=2, USB=0
+	cmp.b #3, r0l
+	blo .Lmerge
+	sub.b r0l, r0l
+.Lmerge:
+	mov.b @bfo:24, r0h
+	and.b #0xfc, r0h
+	or.b r0h, r0l
+	mov.b @bfo:24, r0h
+	cmp.b r0h, r0l
+	beq .Lbeep
+	mov.b r0l, @bfo:24
+	jsr @save_menu:24
+	jsr @refresh:24
+.Lbeep:
+	jmp @beep:24
+.Lreturn:
+	rts
+
+; Reuse stock PANEL's three-column popup. Keep the underlying operating
+; payload, replace only the cursor, layout, heading and grid cells.
+_select_frame:
+	jsr @build_mode:24
+	mov.b @phase:24, r0l
+	bmi .Lreturn
+	mov.l #grid, er2
+	mov.b r0l, @er2+
+	mov.b #10, r0l
+	mov.b r0l, @er2+
+	adds #1, er2
+	mov.l #labels, er1
+	mov.b #34, r0l
+.Lcopy:
+	mov.b @er1+, r0h
+	mov.b r0h, @er2+
+	dec.b r0l
+	bne .Lcopy
+	mov.b #72, r0l
+	sub.b r0h, r0h
+.Lclear:
+	mov.b r0h, @er2+
+	dec.b r0l
+	bne .Lclear
+	rts
+
+	.section .rodata
+labels:
+	.ascii "SSB BFO   GLOBAL"
+	.byte 3
+	.ascii "LSB  "
+	.byte 4
+	.ascii "AUTO "
+	.byte 3
+	.ascii "USB  "

@@ -1,0 +1,96 @@
+name = "FT-891 Mode & Sideband Select"
+version = "0.1.0"
+note = "Use the VFO dial or MULTI in MODE and BAND SELECT. Select SSB to choose LSB, AUTO or USB (global Menu 11-07). Click MULTI or wait to accept. The sideband picker always starts on AUTO."
+requires = ["key-bus"]
+
+[testing]
+status = "cpu"
+
+[allocations]
+fram = []
+
+[[allocations.main_ram]]
+start = 0xff908f
+end = 0xff9090
+note = "Mode picker phase and pending sideband cursor, reset on each open"
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x43180
+sources = ["entry.s"]
+over = "erased"
+size = 626
+
+# Stock MODE SELECT open; band open and Band Up/Down stay untouched.
+[[target.main.hook]]
+address = 0x006aa8
+insn = "jsr"
+symbol = "_select_open"
+
+# MAIN dial, after the stock signed step threshold and direction handling.
+[[target.main.hook]]
+address = 0x00b86a
+insn = "jmp"
+symbol = "_select_dial"
+
+[[target.main.hook]]
+address = 0x02a930
+insn = "jsr"
+symbol = "_select_tick"
+
+[[target.main.hook]]
+address = 0x02234e
+insn = "jsr"
+symbol = "_select_frame"
+
+# Key Bus 1.1 modal_key[5], turn[2].
+[[target.main.ptr]]
+address = 0x402b4
+symbol = "_select_key"
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x402c8
+symbol = "_select_turn"
+over = "erased"
+
+[target.main.symbols]
+phase = 0xff908f
+key_flags = 0xff200f
+wait_flags = 0xff2011
+mox = 0xff2018
+spot = 0xff2019
+radio_mode = 0xff2023
+trigger = 0xff2030
+popup = 0xff2031
+cat_control = 0xff2034
+sideband_flags = 0xff2071
+timer = 0xff23d4
+tx_state = 0xff23fc
+dial_prev = 0xff241e
+dial_raw = 0xff241f
+multi_prev = 0xff2421
+multi_raw = 0xff2422
+dial_delta = 0xff242a
+grid = 0xff2601
+mode_cursor = 0xff8cf8
+bfo = 0xff8d6c
+phdr = 0xfffba4
+port2 = 0xffff41
+save_menu = 0x002576
+refresh = 0x003b90
+save_cursor = 0x00277c
+open_timer = 0x0069c2
+short_timer = 0x0069ce
+stock_tick = 0x0069da
+close_band = 0x006a64
+close_mode = 0x006aea
+prepare_mode = 0x006b7a
+apply_mode = 0x006c1c
+dial_done = 0x00b6c0
+step_band = 0x00b79e
+step_wrap = 0x00bf8c
+beep = 0x01e7f4
+build_mode = 0x0250d8

@@ -1,4 +1,4 @@
-"""Full 16-mod Recommended Pack integration acceptance tests.
+"""Full Recommended Pack integration acceptance tests.
 
 Stacks the local mods and their providers with the three pinned upstream
 rwjblue/891flash mods (voltmeter, bandupdown, quickdial_fine)
@@ -16,6 +16,7 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         "key-bus",
         "display-bus",
         "menu-favorites",
+        "mode-select",
         "softkey-pages",
         "idle-multi",
         "dual-tx-meter",
@@ -29,6 +30,21 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         "atas-tune",
     )
     upstream_patches = UPSTREAM_RECOMMENDED
+
+    def test_mode_picker_shares_global_bfo_with_shift_favorite(self):
+        self.long_hold("BAND")
+        self.tap("MULTI")
+        self.turn_multi(1)
+        self.assertEqual(self.panel_ram(0xFF2A19, 3), b"\x02\x0a\0")
+        self.tap("MULTI")
+        self.assert_on_operating_screen()
+        self.assertEqual(self.operating_payload(board="panel")[1], 1)
+        self.chord("F", "C")
+        self.assert_toast("SSB BFO", board="panel")
+        self.assertIn(b"USB", self.operating_payload(board="panel"))
+        self.turn_multi(1)
+        self.assertEqual(self.ram(0xFF8D6C)[0] & 3, 1)
+        self.assert_wdt_healthy()
 
     def test_erased_fram_cold_boot(self) -> None:
         self.cold_boot_erased_fram()

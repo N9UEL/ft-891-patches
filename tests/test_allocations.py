@@ -8,6 +8,17 @@ from tools.check_allocations import load_upstream, validate_allocations
 
 
 class AllocationCheckTests(unittest.TestCase):
+    def test_radio_patches_leave_room_for_acceptance_fixtures(self):
+        # The SWR session and stop probes also need scratch bytes. Catch
+        # collisions here without needing private firmware to boot RadioSim.
+        root = Path(__file__).parents[1]
+        validate_allocations(
+            [
+                *(root / "patches").glob("*/patch.toml"),
+                *(root / "tests/acceptance").glob("*/fixture.toml"),
+            ]
+        )
+
     def _make_patch(
         self,
         root,
