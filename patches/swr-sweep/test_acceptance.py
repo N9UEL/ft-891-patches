@@ -775,3 +775,95 @@ class StackedScan(ScanStack):
         self.assert_ram(0xFF9094, token)
         self.assert_ram(TRACE, payload)
         self.assertFalse(self.gate())
+
+
+class SweepShortcut(ScanStack):
+    patches = (*BASE, "softkey-pages")
+
+    def assign(self):
+        self.select_sweep()
+        self.long_hold("A")
+        self.assert_fram(0x5B80, b"M\0\xa2\x5d")
+        self.long_hold("F")
+        self.assert_softkey(0, "SWEEP", board="panel")
+
+    def test_one_pass_never_repeats_or_uses_grid_hold_mode(self):
+        self.assign()
+        self.press("A", settle_ms=160)
+        self.assert_ram(PHASE, b"\x01")  # Request accepted before release.
+        self.assert_ram(BUS, b"\0")
+        self.release("A", settle_ms=0)
+        self.set_meters(fwd_power=100, rev_power=20, settle_ms=0)
+        points = []
+        keyed = False
+        for _ in range(2400):
+            self.advance(5)
+            if self.gate() and not keyed:
+                self.assert_ram(BUS, b"\x07")
+                points.append(self.hz())
+            keyed = self.gate()
+            self.assertNotIn(self.ram(PHASE), (REST, NEXT))
+            if self.ram(PHASE) == RESULT:
+                break
+        self.assertEqual(points, list(range(14_100_000, 14_300_001, 5000)))
+        self.advance(2000)
+        self.assert_ram(PHASE, RESULT)
+        self.assertEqual(self.hz(), 14_200_000)
+        self.assertFalse(self.gate())
+        self.assertEqual(self.panel_ram(GRID + 2, 5), b"SPLT1")
+        self.tap("F")
+        self.assert_released()
+
+    def test_long_hold_chord_and_late_release_cancel_then_abort(self):
+        self.assign()
+        for ms, chord in ((1400, False), (2600, False), (400, True)):
+            self.sim.key_down("A")
+            for elapsed in range(ms + 600):
+                if chord and elapsed == 150:
+                    self.sim.key_down("F")
+                if chord and elapsed == 300:
+                    self.sim.key_up("F")
+                if elapsed == ms:
+                    self.sim.key_up("A")
+                self.advance(1)
+                self.assert_ram(BUS, b"\0")
+                self.assert_ram(SEQ, b"\0")
+                self.assertFalse(self.gate())
+                self.assertEqual(self.hz(), 14_200_000)
+            self.assert_released()
+        self.tap("A", settle_ms=1)
+        self.wait_until(self.gate, poll_ms=2)
+        self.tap("A")
+        self.stopped()
+
+
+class StackedShortcut(ScanStack):
+    patches = StackedScan.patches
+    upstream_patches = UPSTREAM_RECOMMENDED
+
+    def test_shortcut_resolves_sweep_not_remembered_qtune_and_rechecks_lease(self):
+        self.select_sweep()
+        self.long_hold("C")
+        self.long_hold("F")
+        self.assert_softkey(2, "SWEEP", board="panel")
+        self.highlight_mod(b"PLOT ")
+        self.tap("MULTI")
+        self.tap("MULTI")
+        token = self.ram(SB_TOKEN, 4)
+        self.assertEqual(token[-1], 4)
+        self.tap("C")
+        self.assert_released()
+        self.assert_ram(SB_TOKEN, token)
+        self.assert_ram(BUS, b"\0")
+        self.power_cycle()
+        self.setup_vfo("FA014200000;MD02;")
+        self.assert_ram(0xFF9051, b"\0")  # QTUNE
+        self.assert_softkey(2, "SWEEP", board="panel")
+        self.tap("C", settle_ms=0)
+        self.wait_until(self.gate, poll_ms=2)
+        self.assert_ram(BUS, b"\x07")
+        self.assert_ram(0xFF9051, b"\x03")  # SWEEP
+        self.advance(180)
+        self.assertEqual(self.panel_ram(GRID + 2, 5), b"TPLT1")
+        self.tap("F")
+        self.stopped()

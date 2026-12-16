@@ -3,6 +3,14 @@
 
 int main(void) {
     txb_state_t s = { .held_keys = 1, .panel_link = 0x80, .tx_band_allowed = 1 };
+    for (unsigned mask = 0; mask <= 255; ++mask) {
+        s.held_keys = mask;
+        assert(txb_can_start(&s, TXB_QUICK_TUNE, 1) == (mask == 4 || mask == 8 || mask == 32));
+        assert(!txb_can_start(&s, TXB_SCAN, 1));
+        assert(txb_can_start(&s, TXB_QUICK_TUNE, 0) == (mask == 1));
+        assert(txb_can_start(&s, TXB_SCAN, 0) == (mask == 0));
+    }
+    s.held_keys = 1;
     for (unsigned owner = 0; owner <= 255; ++owner) {
         if (owner == TXB_QUICK_TUNE) continue;
         txb_run_rx(&s, owner);

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tools.patchbuild import (
     LIFECYCLE_TABLE,
+    MODS_TOOLS,
     PTR_SIZE,
     SEMVER,
     binutils_dir,
@@ -104,6 +105,17 @@ def verify_patch_structure(
             except ValueError as exc:
                 errors.append(f"patches/{patch_dir.name}/patch.toml: {exc}")
             else:
+                main = spec.targets.get("main")
+                if main:
+                    callbacks = {p.symbol for p in main.ptrs if p.address in MODS_TOOLS}
+                    declared = {a.callback for a in spec.actions if a.type == "tool"}
+                    if callbacks != declared or (
+                        patch_dir.name == "function-pages"
+                        and not any(a.type == "page" for a in spec.actions)
+                    ):
+                        errors.append(
+                            f"{patch_dir.name}: every MODS registration needs an explicit action policy"
+                        )
                 if not SEMVER.fullmatch(spec.version):
                     errors.append(
                         f"patches/{patch_dir.name}/patch.toml: version must be SemVer MAJOR.MINOR.PATCH, got {spec.version!r}"
@@ -255,6 +267,7 @@ def audit_ptr_region(region, *, board, known_addrs, label="<ptr>"):
     # Match the runtime checks before indirect calls through these MAIN tables.
     for name, slots in (
         ("lifecycle", LIFECYCLE_TABLE),
+        ("MODS", MODS_TOOLS),
         ("display", range(0x44300, 0x4430C)),
         ("badge", range(0x4D000, 0x4D010)),
     ):

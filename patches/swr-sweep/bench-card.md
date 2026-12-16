@@ -1,6 +1,6 @@
 # SWR Sweep · verification
 
-**Version 0.3 has no hardware results.** Do not use it on-air. SWEEP
+**Version 0.4 has no hardware results.** Do not use it on-air. SWEEP
 changes frequency and requests TX automatically on release of MULTI.
 Repeat does not stop after three passes: the RX rests do not establish a
 safe duty cycle or guarantee cooling. Never leave a sweep unattended or

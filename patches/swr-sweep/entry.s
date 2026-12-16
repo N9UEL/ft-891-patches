@@ -1,7 +1,7 @@
 ; MAIN 01-10. All times count foreground pulses, never assume RX on timeout.
 ; Scratch 0..43 trace, 44 lower kHz, 46 candidate, 47 consecutive count,
 ; 48 original Hz, 52 expected VFO Hz, 56 mode, 57 MODS cursor, 58 deadline.
-; 60 repeat flag, 61 active VFO selector. Frozen review never owns a lease.
+; 60 repeat flag, 61 active VFO selector, 62 opening key mask.
 	.h8300sx
 	.text
 	.global _scan_tool, _scan_key, _scan_turn, _scan_event
@@ -38,6 +38,8 @@ _scan_tool:
 .Lother:
 	cmp.b #7, r0l               ; RUN_RX
 	beq .Larm:16
+	cmp.b #8, r0l               ; SHORTCUT: one pass only
+	beq .Lshortcut:16
 	cmp.b #6, r0l
 	beq .Ldismiss:16
 	cmp.b #3, r0l
@@ -200,14 +202,24 @@ _scan_turn:
 	mov.b #1, r0l
 	rts
 
+.Lshortcut:
+	mov.l @held:24, er0
+	cmp.l #0x04000000, er0
+	beq .Lguard
+	cmp.l #0x08000000, er0
+	beq .Lguard
+	cmp.l #0x20000000, er0
+	bne .Ldeny:16
+	bra .Lguard
 .Larm:
+	mov.l @held:24, er0
+	cmp.l #0x01000000, er0
+	bne .Ldeny:16
+.Lguard:
 	mov.l @tx_abi:24, er0
 	cmp.l #0x54015301, er0
 	bne .Ldeny:16
 	mov.b @phase:24, r0l
-	bne .Ldeny:16
-	mov.l @held:24, er0
-	cmp.l #0x01000000, er0
 	bne .Ldeny:16
 	bsr .Lcommon:16
 	beq .Ldeny:16
@@ -251,8 +263,10 @@ _scan_turn:
 	bsr .Lacquire_pass:16
 	mov.w @er7+, r2
 	cmp.l #2, er0
-	bne .Ldeny
+	bne .Ldeny:16
 	mov.w r2, @(44,er1)
+	mov.b @held:24, r0l
+	mov.b r0l, @(62,er1)
 	bsr .Lvfo_record:16
 	mov.b @split:24, r0l
 	and.b #0x80, r0l
@@ -528,9 +542,21 @@ _scan_event:
 	beq .Labort:16
 	bsr .Lcount:16
 	beq .Labort:16
+	; A shortcut must be released within one second. Never reinterpret a
+	; held or replaced opening key as a request for another pass.
+	sub.l er1, er1
+	mov.b @(62,er4), r1l
+	cmp.b #1, r1l
+	beq .Lcheck_held
+	mov.b @ticks:24, r0l
+	cmp.b #100, r0l
+	bls .Labort:16
+.Lcheck_held:
+	shll.l #16, er1
+	shll.l #8, er1
 	mov.l @held:24, er0
 	beq .Lreleased
-	cmp.l #0x01000000, er0
+	cmp.l er1, er0
 	bne .Labort:16
 	bra .Ldone:16
 .Lreleased:

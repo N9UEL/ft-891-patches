@@ -27,6 +27,8 @@ tx_call:
 	mov.w @er7+, r0
 	cmp.b #1, r0l
 	beq .Lstart:16
+	cmp.w #0x0104, r0            ; Quick Tune shortcut only
+	beq .Lstart:16
 	cmp.b #2, r0h
 	beq .Lscan
 	btst #2, @txb_active:24
@@ -152,15 +154,14 @@ _txb_seq_poll:
 	and.b	#0x80, r0l
 	bne	.Lsp_interrupt:16
 
-	; Stock can suppress chord callbacks while MULTI owns the opening
+	; Stock can suppress chord callbacks while a key owns the opening
 	; gesture. Catch a second key here, but leave standalone presses to
 	; the modal handler so it can consume them before stock acts.
 	mov.l	@held_keys:24, er0
-	btst	#0, @held_keys:24
-	beq	.Lsp_band:8
-	cmp.l	#0x01000000, er0
+	mov.l	er0, er1
+	dec.l	#1, er1
+	and.l	er1, er0		; nonzero if two or more keys down
 	bne	.Lsp_cancel:16
-.Lsp_band:
 	; Abort if [BAND] or [FAST] pressed (covers ft891_bandupdown which
 	; intercepts keys 11/12 at 0xCE82 ahead of key-bus modal_key).
 	mov.b	@debounced_key_matrix_1:24, r0l
@@ -288,22 +289,15 @@ _txb_power_cap:
 	rts
 
 
-; Quick Tune starts on RUN_RX; scan requests one point after release.
-; Restore stock SPLIT RX before publishing the request and power lock.
+; Both Quick Tune starts use the same guards. Restore stock SPLIT RX
+; before publishing the request and power lock.
 .Lstart:
-	mov.b r0h, r1h
+	mov.w r0, r1
 	mov.b @txb_active:24, r0l
 	bne .Lno:16                 ; includes power lock during teardown
 	mov.l @held_keys:24, er0
-	cmp.b #2, r1h
-	beq .Lreleased
-	cmp.l #0x01000000, er0       ; MULTI alone
+	jsr @txb_start_keys:24
 	bne .Lno:16
-	bra .Llink
-.Lreleased:
-	mov.l er0, er0
-	bne .Lno:16
-.Llink:
 	mov.b @panel_link:24, r0l
 	and.b #0x90, r0l
 	cmp.b #0x80, r0l

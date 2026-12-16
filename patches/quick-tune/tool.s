@@ -1,9 +1,10 @@
 ; MODS slot 1. SELECT asks Function Pages 0.4 to close F-LIST. Only the
-; synchronous RUN_RX callback can start a tune. Older providers ignore RX.
+; synchronous RUN_RX or SHORTCUT callback can start a tune.
 	.h8300sx
 	.text
 	.global _qt_tool
 	.equ RUN_RX, 7
+	.equ SHORTCUT, 8
 
 _qt_tool:
 	cmp.b #0, r0l
@@ -23,10 +24,15 @@ _qt_tool:
 	mov.w #0x5258, r0            ; RX
 	rts
 .Lrun:
-	cmp.b #RUN_RX, r0l
+	mov.w @tx_abi:24, r1
+	cmp.w #0x5401, r1
 	bne .Lno
-	mov.w @tx_abi:24, r0
-	cmp.w #0x5401, r0
+	cmp.b #SHORTCUT, r0l
+	bne .Lgrid
+	mov.w #0x0104, r0           ; older buses reject the new operation
+	jmp @tx_call:24
+.Lgrid:
+	cmp.b #RUN_RX, r0l
 	bne .Lno
 	mov.w #0x0101, r0           ; Quick Tune: guarded start
 	jmp @tx_call:24

@@ -178,6 +178,25 @@ _main:
 	bset #6, @motion:24
 	mov.l #0x54015301, er0
 	mov.l er0, @tx_abi:24
+	; Busy workspace: both starts return synchronously with no lease.
+	mov.b #2, r0l
+	mov.b r0l, @provider_phase:24
+	mov.l #4, er0
+	mov.l er0, @provider_token:24
+	mov.b #7, r0l
+	jsr @_scan_tool:24
+	mov.b #4, r0l
+	mov.b r0l, @held:24
+	mov.b #8, r0l
+	jsr @_scan_tool:24
+	mov.b @phase:24, r0l
+	bne .Lbad:16
+	mov.l @lease:24, er0
+	bne .Lbad:16
+	mov.b r0l, @provider_phase:24
+	mov.l er0, @provider_token:24
+	mov.b #1, r0l
+	mov.b r0l, @held:24
 	mov.b #7, r0l
 	jsr @_scan_tool:24
 	mov.b @phase:24, r0l

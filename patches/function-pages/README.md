@@ -6,7 +6,7 @@
 Tap F through the stock pages. With subscribers, MODS appears between the
 last enabled page and FUNCTION-1. Turn MULTI to highlight a tool and push
 it once to select. Tap F to continue or hold F to close. The MODS cursor
-survives a visit, not a restart. No soft-key assignments.
+survives a visit, not a restart. A saved shortcut survives both.
 
 **The patch alone adds no visible page.** [Profiles](../profiles/README.md)
 registers PROFL, which opens its own four-slot selection screen. Tap F there
@@ -14,6 +14,35 @@ to return to MODS without losing your place, or hold F to exit. [Quick Tune](../
 registers QTUNE. **Pressing MULTI on QTUNE immediately requests a tuning
 carrier.** There is no confirmation screen. [Synthetic SWEEP](../swr-replay/README.md) remains a test fixture.
 The grid itself needs no PANEL changes. No hardware qualification.
+
+## Assign MODS or a tool to a plain key
+
+Use Function Pages 0.5 with [Soft-key pages 1.1](../softkey-pages/README.md)
+and at least one grid tool. No computer or CAT command is needed. **QTUNE
+and SWEEP can transmit.** These versions are simulator-only.
+
+1. In receive, choose **P1** or **P2** with **F + CLAR**. Tap **F** through
+   F-LIST until **MODS** appears. Stay on the grid, not a tool's own screen.
+2. **For a tool**, highlight **QTUNE** or **SWEEP** with MULTI. Don't push
+   MULTI: that runs the tool. **For the grid itself**, tap **CLAR** on the
+   grid and check for `BIND MODS: A B C`. Tap CLAR or F again to cancel.
+   A short letter tap, MULTI push or turn also cancels the prompt.
+3. Hold **A**, **B** or **C** alone for about a second. `MODS P2 B SAVED`,
+   for example, confirms the new P2 B shortcut. `DENIED` leaves the previous
+   assignment alone. **PROFL** and **PLOT** are grid-only. Hold F to exit.
+4. Check the label before using the key. **MODS** opens the grid without
+   selecting anything. On idle RX a fresh **QTUNE** press immediately requests
+   [Quick Tune](../quick-tune/README.md). Tap **SWEEP** for [one automatic
+   pass](../swr-sweep/README.md); a long hold cancels instead of repeating.
+   A new press stops an active tool. Assignment and restart never start one.
+
+To replace a shortcut, repeat the steps, hold the letter on a stock F-LIST
+function (even the original one), or use the numbered Menu's two-tap
+assignment. **F + letter** is still the separate Shift favorite. Without
+Soft-key pages, navigation and MULTI still work but there's no bind hint
+or assignment. If the grid or a saved tool disappears, the current Soft-key
+pages shows **N/A**. The key stays inert until replaced or the same action
+returns. Recheck all six labels after changing a build.
 
 ## How it fits
 
@@ -55,6 +84,10 @@ Use ER0–3 and flags for scratch; preserve ER4–6 and SP. Return normally.
   and calls the same tool synchronously, before release. The tool must check
   its own RX and safety conditions. Older providers never send RUN_RX.
   Quick Tune occupies slot 1 (0x49004); Profiles uses slot 3 (0x4900c).
+- R0L = 8: SHORTCUT, only on the initial press of a bound plain letter.
+  Recheck the actual held matrix and all normal tool guards. No synthetic
+  MULTI press, SELECT, release callback or retry. The resolved visible
+  ordinal is set first so SWEEP can route live and frozen frames correctly.
 
 The cursor on MODS stays fixed while its selected tool owns a child.
 Picker (PG) state is disposable. No dismissal event runs for pickers.
@@ -72,6 +105,30 @@ clears preview ownership and calls the selected tool once with R0L = 6
 (DISMISS). Release active resources synchronously. If slot zero has already
 revoked a lease, finish teardown during lifecycle CLEANUP instead. Reset
 uses INIT, not DISMISS. See the [SWEEP fixture](../../tests/acceptance/swr-session/session.s).
+
+### Assignment interface and configuration handoff
+
+Each owner declares `[[actions]]` in `patch.toml`. The public fields
+`type`, `id`, `label` and `assignable` feed the [v1 configuration registry](https://github.com/rwjblue/ft-891-firmware-study/blob/d717bd47dcb6a9653d79e6df6863d2bed7d732c2/docs/configuration-presets.md#where-the-registry-comes-from).
+Use the selected manifests, not the example registry. For `pages` (`PAGES`)
+the destinations are `P1A P1B P1C P2A P2B P2C`. `PAGE:MODS` requires a
+nonempty grid; `TOOL:QTUNE` and `TOOL:SWEEP` are assignable if installed;
+`TOOL:PROFL` and `TOOL:PLOT` are not. This is panel support, not a CAT provider.
+
+`code` is a permanent internal byte for the typed ID. Never recycle or
+renumber one when moving a registration, changing a label or dropping a
+provider. `callback` connects a tool to its erased pointer. The [builder](../../tools/patchbuild.py)
+emits eight bytes at `0x49E00 + 8 × slot` (page in row 6): code, policy
+(only 1 opts in), label length and five padded characters. No descriptor
+means grid-only. Allocation checks reject duplicate IDs and codes; structure
+checks require a declaration for each shipping registration.
+
+On MAIN, check `FPA1` at `0x4901C` before calling `0x49020` with the code
+in R0L. R0H = 0 only resolves a label (ER1 or null); 1 dispatches a fresh
+press. The grid checks `SKA1` at `0x45DFC` before asking `0x45E00` to save
+(R0H physical key, R0L code; returns R0H success and R0L destination).
+Both preserve ER4–6. The grid owns four more RAM bytes at `0xFF8F90` for
+press, prompt/result, destination and timeout. No new stock hooks.
 
 The local allocations in [patch.toml](patch.toml) are provisional. Check
 upstream ledgers again before distributing this or the expanded key bus.

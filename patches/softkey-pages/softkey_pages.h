@@ -53,7 +53,7 @@ typedef struct {
     uint8_t ram_buf[8]; /* [0]='P', [1]=active_page (0|1), [2..4]=p0, [5..7]=p1 */
     uint8_t fram[8];
 
-    /* Separate numbered-key overrides. No Menu ID in a stock function slot. */
+    /* Separate numbered-key and MODS overrides. No Menu ID in a stock function slot. */
     uint8_t records[6][4];
     uint8_t pending_slot;
     uint8_t pending_menu;
@@ -106,10 +106,15 @@ static inline void skp_ensure_loaded(SoftkeyPagesState *s) {
 }
 
 /* Input here is a local ABC slot 0..2, after key-bus and screen guards. */
-static inline uint8_t skp_menu(const SoftkeyPagesState *s, unsigned int key) {
+static inline uint8_t skp_override(const SoftkeyPagesState *s, unsigned int key) {
     if (key >= 3u || s->ram_buf[1] > 1u) return 0xffu;
     unsigned int n = s->ram_buf[1] * 3u + key;
     const uint8_t *r = s->records[n];
+    if (r[0] == 'M') {
+        if (r[1] != n || r[2] < 0xa0u || r[2] == 0xffu || (r[2] ^ r[3]) != 0xffu)
+            return 0x9fu; /* inert, not a stock fallback */
+        return r[2];
+    }
     if (r[0] != 'K' || r[1] != n || r[2] > 158u || (r[2] ^ r[3]) != 0xffu)
         return 0xffu;
     return r[2];

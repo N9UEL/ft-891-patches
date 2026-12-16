@@ -67,8 +67,12 @@ static inline void txb_ensure_init(txb_state_t *s) {
     }
 }
 
-static inline uint8_t txb_can_start(const txb_state_t *s, uint8_t owner) {
-    if (s->active || s->held_keys != (owner == TXB_QUICK_TUNE ? 1u : 0u) ||
+static inline uint8_t txb_can_start(const txb_state_t *s, uint8_t owner, int shortcut) {
+    if (shortcut) {
+        if (owner != TXB_QUICK_TUNE || (s->held_keys != 4u && s->held_keys != 8u &&
+                                        s->held_keys != 32u)) return 0u;
+    } else if (s->held_keys != (owner == TXB_QUICK_TUNE ? 1u : 0u)) return 0u;
+    if (s->active ||
         (s->panel_link & 0x90u) != 0x80u) return 0u;
     if ((s->panel_test_mode_flags & 8u) || (s->panel_tx_trigger_flags & 0x80u)) return 0u;
     if ((s->io_phdr & 4u) || (s->swr_display_flags & 0x50u)) return 0u;
@@ -94,7 +98,7 @@ static inline uint8_t txb_can_start(const txb_state_t *s, uint8_t owner) {
 static inline void txb_run_rx(txb_state_t *s, uint8_t owner) {
     if (owner != TXB_QUICK_TUNE && owner != TXB_SCAN) return;
     txb_ensure_init(s);
-    if (!txb_can_start(s, owner)) return;
+    if (!txb_can_start(s, owner, 0)) return;
     if (!s->tx_band_allowed) {
         s->error_beeps++;
         return;
@@ -121,7 +125,7 @@ static inline void txb_on_seq_poll(txb_state_t *s) {
     if ((s->cw_spot_flags & 0x02u) != 0u ||
         (s->mox_flags & 0xf8u) != 0u ||
         (s->cat_control_flags & 0x80u) != 0u ||
-        ((s->held_keys & 1u) && s->held_keys != 1u) ||
+        (s->held_keys & (s->held_keys - 1u)) ||
         (s->debounced_key_matrix_1 & 0x18u) != 0u ||
         s->panel_enc1_raw != s->enc1_snap ||
         (s->swr_display_flags & 0x50u) != 0u ||

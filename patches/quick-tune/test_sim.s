@@ -3,6 +3,7 @@
 	.include "patches/tx-bus/test_stubs.s"
 	.include "patches/tx-bus/abi.s"
 	.include "patches/tx-bus/entry.s"
+	.include "patches/tx-bus/start-keys.s"
 
 ; SELECT requests a close. Function Pages then sends RUN_RX on the same press.
 	.macro select_tool
@@ -267,6 +268,27 @@ _main:
 	cmp.l #0x20204869, er0
 	bne .Lfail8:16
 
+	; Only SHORTCUT accepts one letter. No held chord, MULTI, or
+	; bare release can start via the new TX Bus operation.
+	.macro shortcut mask, expected
+	mov.l #\mask, er0
+	mov.l er0, @held_keys:24
+	mov.w #8, r0
+	jsr @_qt_tool:24
+	mov.b @txb_active:24, r0l
+	cmp.b #\expected, r0l
+	bne .Lbad_select:16
+	.endm
+	shortcut 0, 0
+	shortcut 0x01000000, 0
+	shortcut 0x06000000, 0
+	shortcut 0x04000001, 0
+	shortcut 0x20000000, 3
+	mov.l #0x22000000, er0
+	mov.l er0, @held_keys:24
+	jsr @_txb_seq_poll:24
+	mov.b @txb_active:24, r0l
+	bne .Lbad_select:16
 	sub.b	r0l, r0l
 	rts
 

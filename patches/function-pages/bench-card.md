@@ -14,3 +14,23 @@ Simulator only. Do not install the synthetic subscribers on a radio.
   Cover simultaneous key edges, timeout in a held gesture, loss of RX and
   all stock popups. Recheck against community builds and physical allocation
   ledgers. No hardware or RF procedure is part of this prototype.
+
+## 0.5 · panel assignments (RadioSim only)
+
+Use [the operator steps](README.md#assign-mods-or-a-tool-to-a-plain-key).
+Run `mise -E h8 run test-acceptance function-pages -k InertShortcut` first,
+then `mise -E h8 run test-acceptance function-pages softkey-pages quick-tune swr-sweep`.
+
+- Check the inert last-slot probe, a hole, an unregistered or revoked code,
+  a shifted registration and a renamed label. With no binding owner, verify
+  the original grid. With no grid, verify N/A and stock replacement.
+- Bind on P1 and P2. Check the visible destination, reboot, flip and replace
+  with the original stock ID and a Menu row. PROFL and PLOT must be denied.
+  Preserve Shift favorites and every unrelated record.
+- Sample the sequencer, CW request, TX Bus and sweep arm during presses,
+  chords, holds, cancellation, loss of RX and late release. Opening MODS on
+  QTUNE must be inert. No selection on bind, redraw, boot or preview.
+- Only then test a fresh QTUNE press, cancellation during the hold, denial,
+  timeout and power lock. Check a single SWEEP pass, long-hold cancellation,
+  abort and an occupied scratch lease, individually and stacked. No repeat
+  unless explicitly requested with MULTI. No flashing or RF trial.

@@ -1,6 +1,6 @@
 # Bench verification card: `quick-tune`
 
-## Version 2.2 · simulator only
+## Version 2.3 · simulator only
 
 The [December 13 wattmeter check](../../docs/bench-2026-12-13.md) was for
 **1.0**, not this version. The steps below are unverified hardware checks
@@ -23,7 +23,7 @@ for a future, separately authorized trial. Start with RadioSim:
 
 ## Pre-flight
 
-- [ ] Build Key Bus 1.1, Lifecycle Bus, Function Pages 0.4, TX Bus 0.3, Display Bus 0.1 and Quick Tune 2.2 together against verified stock MAIN. Check the provisional allocations first.
+- [ ] Build Key Bus 1.1, Lifecycle Bus, Function Pages 0.5, TX Bus 0.4, Display Bus 0.1 and Quick Tune 2.3 together against verified stock MAIN. Check the provisional allocations first.
 - [ ] Connect a **50 Ω dummy load** and inline **external RF wattmeter**.
 - [ ] Flash MAIN via `891flash`, power-cycle the radio, and verify it boots cleanly into **RX** (no accidental TX on cold boot!).
 

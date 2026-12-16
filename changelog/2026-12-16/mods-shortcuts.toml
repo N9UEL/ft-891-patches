@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "With Soft-key pages, hold A, B or C on QTUNE or SWEEP to assign it on P1 or P2. Tap CLAR first to assign the MODS grid instead. A fresh tool press can transmit immediately for Quick Tune or request one SWR Sweep pass. Simulator only."
+mods = ["softkey-pages", "quick-tune", "swr-sweep"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/145"]

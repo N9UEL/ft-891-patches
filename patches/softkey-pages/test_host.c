@@ -189,17 +189,41 @@ static void test_confirmed_menu_records(void) {
             s.prompt_shown = true;
             s.pending_ticks = 200;
             assert(skp_browse_tap(&s, key, (uint8_t)menu));
-            assert(skp_menu(&s, key) == menu);
+            assert(skp_override(&s, key) == menu);
             assert(s.fram_write_calls == writes + 1);
             for (unsigned int i = 0; i < 4; ++i) {
                 s.records[slot][i] ^= 1u;
-                assert(skp_menu(&s, key) == 0xffu);
+                assert(skp_override(&s, key) == 0xffu);
                 s.records[slot][i] ^= 1u;
             }
         }
     }
     assert(!memcmp(s.soft_key_assignments, "\x04\x07\x00", 3));
     assert(!s.save_16e_calls && !s.save_170_calls);
+}
+
+static void test_mod_records(void) {
+    SoftkeyPagesState s = make_state();
+    skp_ensure_loaded(&s);
+    for (unsigned slot = 0; slot < 6; ++slot) {
+        s.ram_buf[1] = (uint8_t)(slot / 3u);
+        unsigned key = slot % 3u;
+        uint8_t *r = s.records[slot];
+        r[0] = 'M';
+        for (unsigned code = 0; code <= 255; ++code) {
+            r[2] = (uint8_t)code;
+            r[3] = (uint8_t)~code;
+            for (unsigned dest = 0; dest < 6; ++dest) {
+                r[1] = (uint8_t)dest;
+                int valid = slot == dest && code >= 0xa0 && code < 0xff;
+                assert(skp_override(&s, key) == (valid ? code : 0x9fu));
+                r[3] ^= 1u;
+                assert(skp_override(&s, key) == 0x9fu);
+                r[3] ^= 1u;
+            }
+        }
+    }
+    assert(!s.fram_write_calls);
 }
 
 static void test_prompt_guards(void) {
@@ -222,7 +246,7 @@ static void test_prompt_guards(void) {
         case 7: v.wait_display_flags = 0x80; break;
         }
         assert(!skp_browse_tap(&v, 0, 0x86));
-        assert(!v.fram_write_calls && skp_menu(&v, 0) == 0xffu);
+        assert(!v.fram_write_calls && skp_override(&v, 0) == 0xffu);
     }
 }
 
@@ -234,6 +258,7 @@ int main(void) {
     test_current_page_only_uses_a_free_rx_badge();
     test_confirmed_menu_records();
     test_prompt_guards();
-    puts("softkey-pages host C tests: 7/7 passed");
+    test_mod_records();
+    puts("softkey-pages host C tests: 8/8 passed");
     return 0;
 }

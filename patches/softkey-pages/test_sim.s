@@ -83,6 +83,14 @@ skp_shift: .space 1
 skp_hint: .space 1
 	.align 4
 sim_records: .space 24
+	.global fp_marker, fp_action, held_keys, panel_link, scan_flags, quick_flags
+fp_marker: .space 4
+held_keys: .space 4
+panel_link: .space 1
+scan_flags: .space 1
+quick_flags: .space 1
+invocations: .space 1
+record_writes: .space 1
 	.global fav_api_marker, fav_preview_ptr, key_hold_a_ptr
 fav_api_marker: .space 4
 fav_preview_ptr: .space 4
@@ -116,6 +124,21 @@ panel_operating_frame: .space 183
 	.align 2
 	.global panel_operating_continue, panel_build_menu_screen
 	.global panel_popup_aux_timer_noop, fav_api_recall
+fp_action:
+	sub.l er1, er1
+	cmp.b #0xa1, r0l
+	bne .Lunknown
+	mov.l #test_label, er1
+	cmp.b #1, r0h
+	bne .Lunknown
+	mov.b @invocations:24, r0l
+	inc.b r0l
+	mov.b r0l, @invocations:24
+.Lunknown:
+	rts
+test_label:
+	.byte 5
+	.ascii "QTUNE"
 panel_operating_continue:
 panel_build_menu_screen:
 panel_popup_aux_timer_noop:
@@ -160,6 +183,9 @@ fram_write_block:
 	bne	.Lold_write:8
 	cmp.w	#4, r2
 	bne	.Lbad_fram:16
+	mov.b @record_writes:24, r0l
+	inc.b r0l
+	mov.b r0l, @record_writes:24
 	mov.l	#sim_records, er1
 	mov.b	#4, r0h
 	bra	.Lfw_loop:8
@@ -432,6 +458,53 @@ _main:
 	mov.l	@sim_records:24, er0
 	cmp.l	#0xffffffff, er0
 	bne	.Lfail_6:16
+	jsr @reset_flags
+	mov.l #0x46504131, er0
+	mov.l er0, @fp_marker:24
+	mov.l #0x04000000, er0
+	mov.l er0, @held_keys:24
+	mov.b #0x80, r0l
+	mov.b r0l, @panel_link:24
+	mov.b r0l, @panel_popup_screen_flags:24
+	mov.w #0x02a1, r0
+	jsr @_skp_bind
+	mov.w #0x02a1, r0
+	jsr @_skp_bind              ; idempotent
+	mov.w #0x02a2, r0
+	jsr @_skp_bind              ; uninstalled
+	mov.l @sim_records:24, er0
+	cmp.l #0x4d00a15e, er0
+	bne .Lfail_6:16
+	sub.w r0, r0
+	mov.w r0, @skp_ram_magic:24
+	jsr @reset_flags
+	jsr @_skp_labels
+	mov.l @panel_operating_frame+101:24, er0
+	cmp.l #0x05515455, er0
+	bne .Lfail_6:16
+	mov.b @invocations:24, r0l
+	bne .Lfail_6:16
+	mov.w #2, r0
+	jsr @_skp_key
+	mov.w #0x0102, r0
+	jsr @_skp_key
+	mov.w #0x0202, r0
+	jsr @_skp_key
+	mov.w #0x0302, r0
+	jsr @_skp_key
+	bset #0, @skp_records+3:24  ; damaged inverse
+	mov.w #2, r0
+	jsr @_skp_key
+	jsr @_skp_labels
+	mov.l @panel_operating_frame+101:24, er0
+	cmp.l #0x034e2f41, er0
+	bne .Lfail_6:16
+	mov.b @invocations:24, r0l
+	cmp.b #1, r0l
+	bne .Lfail_6:16
+	mov.b @record_writes:24, r0l
+	cmp.b #3, r0l               ; menu save, stock restore, MODS save
+	bne .Lfail_6:16
 	sub.b	r0l, r0l
 	rts
 

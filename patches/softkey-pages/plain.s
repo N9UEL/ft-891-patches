@@ -1,9 +1,10 @@
 ; Page-local numbered keys. Keep stock function IDs in both the live slots
-; and the original page banks. Only these independent overrides name Menus.
+; and the original page banks. Only these independent overrides name Menus or MODS.
 	.h8300sx
 	.section .text
 	.align 2
 	.global _skp_load_menus
+	.global record, write_record, rx_common
 	.global _skp_labels
 	.global _skp_menu_frame
 	.global _skp_tick
@@ -56,10 +57,13 @@ record:
 	mov.b	r0l, r0h
 	rts
 
-; Return index in r0l, or 0xff for absent, misplaced or torn data.
+; Return Menu index, MODS code (0xa0..0xfe), 0x9f for damaged MODS
+; records (stay inert), or 0xff for absent/invalid legacy Menu records.
 lookup:
 	jsr	@record:24
 	mov.b	@er3, r0l
+	cmp.b	#0x4d, r0l
+	beq	.Lmods:8
 	cmp.b	#0x4b, r0l
 	bne	.Labsent:8
 	mov.b	@(1:16, er3), r0l
@@ -72,6 +76,23 @@ lookup:
 	mov.b	@(2:16, er3), r0h
 	cmp.b	r0h, r0l
 	bne	.Labsent:8
+	rts
+.Lmods:
+	mov.b	@(1,er3), r0l
+	cmp.b	r0h, r0l
+	bne	.Ldamaged
+	mov.b	@(2,er3), r0l
+	cmp.b	#0xa0, r0l
+	blo	.Ldamaged
+	cmp.b	#0xff, r0l
+	beq	.Ldamaged
+	mov.b	@(3,er3), r0h
+	not.b	r0h
+	cmp.b	r0h, r0l
+	bne	.Ldamaged
+	rts
+.Ldamaged:
+	mov.b	#0x9f, r0l
 	rts
 .Labsent:
 	mov.b	#0xff, r0l
@@ -136,6 +157,13 @@ _skp_labels:
 	jsr	@lookup:24
 	cmp.b	#0xff, r0l
 	beq	.Lnext:8
+	cmp.b	#0x9f, r0l
+	blo	.Lmenu_label
+	stm.l	er1-er2, @-er7
+	jsr	@mods_label:24
+	ldm.l	@er7+, er1-er2
+	bra	.Lnext
+.Lmenu_label:
 	mov.b	#3, r0h
 	mulxu.b	r0h, r0
 	extu.l	er0
@@ -165,6 +193,10 @@ _skp_labels:
 ; Z clear only on RX, outside special and secondary screens. The caller
 ; distinguishes numbered browse from operating, edit and F-LIST.
 rx_ok:
+	mov.b	@panel_popup_screen_flags:24, r0l
+	and.b	#0xf0, r0l
+	bne	.Lblocked:16
+rx_common:
 	mov.b	@wait_display_flags:24, r0l
 	btst	#7, r0l
 	bne	.Lblocked:16
@@ -202,9 +234,6 @@ rx_ok:
 	bne	.Lblocked:8
 	mov.b	@panel_list_screen_flags:24, r0l
 	and.b	#0x90, r0l
-	bne	.Lblocked:8
-	mov.b	@panel_popup_screen_flags:24, r0l
-	and.b	#0xf0, r0l
 	bne	.Lblocked:8
 	mov.b	#1, r0l
 	rts
@@ -258,6 +287,12 @@ handle_key:
 	bne	.Lconsume:16
 	jsr	@rx_ok:24
 	beq	.Lconsume:16
+	cmp.b	#0x9f, r6l
+	blo	.Lrecall_menu
+	bset	#0, @key_event_flags:24 ; own this press even across a screen change
+	jsr	@mods_press:24
+	bra	.Lconsume:16
+.Lrecall_menu:
 	jsr	@panel_popup_aux_close:24
 	mov.l	@fav_api_marker:24, er0
 	cmp.l	#0x46505731, er0	; FPW1, menu-favorites >= 0.3

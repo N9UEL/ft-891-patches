@@ -3,6 +3,82 @@
 	.text
 	.global _fp_event, _fp_cycle, _fp_turn, _fp_key, _fp_frame
 
+; FPA1 at 0x49020: R0L = durable code. R0H = 0 for read-only lookup,
+; 1 for a fresh operating press. ER1 = six-byte label or null on lookup.
+; Neither lookup nor binding calls a tool, even to get its name.
+	.global _fp_action
+_fp_action:
+	mov.b @fp_count:24, r1l
+	beq .Lunknown:16
+	mov.b @fp_descriptors+48:24, r1l
+	cmp.b r0l, r1l
+	beq .Lpage
+	mov.w r0, @-er7
+	mov.l #fp_tools, er3
+	sub.b r0h, r0h              ; visible ordinal, not a registration slot
+.Lfind:
+	bsr next_tool:16
+	beq .Lno_match
+	bsr descriptor:16
+	mov.l er3, @-er7
+	mov.b @er1, r3l
+	cmp.b r0l, r3l
+	beq .Lmatch
+	mov.l @er7+, er3
+	inc.b r0h
+	bra .Lfind
+.Lno_match:
+	adds #2, er7
+	bra .Lunknown
+.Lmatch:
+	adds #4, er7
+	mov.b r0h, r3h
+	mov.w @er7+, r0
+	bra .Lfound
+.Lpage:
+	mov.l #fp_descriptors+48, er1
+	sub.l er2, er2
+.Lfound:
+	mov.b @(1,er1), r3l
+	cmp.b #1, r3l
+	bne .Lunknown
+	adds #2, er1
+	cmp.b #0, r0h
+	beq .Lreturn_action
+	cmp.b #1, r0h
+	bne .Lunknown
+	mov.b @fp_active:24, r3l
+	bne .Lunknown
+	mov.l er2, er2
+	beq .Lopen
+	mov.b r3h, @fp_cursor:24    ; route SWEEP frames to the resolved tool
+	mov.w #8, r0                ; SHORTCUT, never SELECT or MULTI hold
+	jmp @er2
+.Lopen:
+	mov.b @fp_cursor:24, r1l
+	mov.b @fp_count:24, r1h
+	cmp.b r1h, r1l
+	blo .Lvalid
+	sub.b r1l, r1l
+	mov.b r1l, @fp_cursor:24
+.Lvalid:
+	bset #7, @popup:24
+	mov.b #1, r1l
+	mov.b r1l, @fp_active:24
+.Lreturn_action:
+	rts
+.Lunknown:
+	sub.l er1, er1
+	rts
+
+; ER3 points just past the selected pointer. Descriptors are twice as wide.
+descriptor:
+	mov.l er3, er1
+	sub.l #fp_tools+4, er1
+	shll.l er1
+	add.l #fp_descriptors, er1
+	rts
+
 ; ER3 iterates immutable tool slots. Return the next callback in ER2 or 0.
 next_tool:
 	cmp.l #fp_tools+24, er3
@@ -44,9 +120,11 @@ _fp_event:
 	mov.b r0l, @fp_cursor:24
 	mov.b r0l, @fp_count:24
 	mov.b r0l, @fp_timer:24
+	sub.l er1, er1
+	mov.l er1, @fp_press:24
 	mov.l @key_bus_api:24, er1
 	cmp.l #0x4b425431, er1   ; KBT1: turn and extended phases
-	bne .Ldone
+	bne .Ldone:16
 	mov.l #fp_tools, er3
 .Lcount:
 	bsr next_tool
@@ -58,19 +136,27 @@ _fp_event:
 	rts
 .Levent:
 	mov.b @fp_active:24, r1l
-	beq .Ldone
+	beq .Ldone:16
 	cmp.b #1, r0l
 	bne .Lcancel
 	bsr grid_rx:16
 	beq .Lcancel
 	mov.b @fp_active:24, r1l
 	cmp.b #1, r1l
-	beq .Ldone
+	bne .Lnot_root
+	mov.b @fp_notice:24, r1l
+	beq .Ldone:16
+	dec.b r1l
+	mov.b r1l, @fp_notice:24
+	bne .Ldone:16
+	mov.b r1l, @fp_feedback:24
+	rts
+.Lnot_root:
 	cmp.b #VIEW, r1l
 	beq .Ldone                 ; bounded by the preview's own lease
 	; Expire between frames, not midway through a stock grid build.
 	mov.b @fp_timer:24, r1l
-	bne .Ldone
+	bne .Ldone:16
 .Lcancel:
 	; A held F must not become a shortcut or re-open the grid on release.
 	mov.l @held_keys:24, er1
@@ -82,6 +168,8 @@ _fp_event:
 	bsr dismiss_view:16
 	sub.b r0l, r0l
 	mov.b r0l, @fp_active:24
+	mov.w #0, r1
+	mov.w r1, @fp_press:24
 .Ldone:
 	rts
 
@@ -132,6 +220,8 @@ _fp_cycle:
 	mov.w @er7+, r0
 	sub.b r1l, r1l
 	mov.b r1l, @fp_active:24
+	mov.b r1l, @fp_feedback:24
+	mov.b r1l, @fp_press:24
 	mov.b r0l, @stock_page:24
 	jmp @stock_page_save:24
 
@@ -165,6 +255,31 @@ _fp_key:
 	beq .Lpass:16
 	bsr grid_rx:16
 	beq .Ldisarm:16
+	mov.b @fp_active:24, r1l
+	cmp.b #1, r1l
+	bne .Lordinary
+	mov.l @skp_marker:24, er2
+	cmp.l #0x534b4131, er2      ; SKA1
+	bne .Lordinary
+	cmp.b #2, r0l
+	blo .Lother_key
+	cmp.b #5, r0l
+	bls bind_key:16
+.Lother_key:
+	mov.b @fp_feedback:24, r1l
+	cmp.b #1, r1l
+	bne .Lclear_notice
+	; Do not let a MULTI press cancelling BIND MODS select a live tool.
+	cmp.b #1, r0l
+	bne cancel_bind:16
+	cmp.b #1, r0h
+	beq cancel_bind:16
+	cmp.b #0, r0h
+	beq .Lhandled:16
+.Lclear_notice:
+	sub.w r1, r1
+	mov.w r1, @fp_press:24
+.Lordinary:
 	cmp.b #1, r0l
 	bne .Lbutton
 	; Let a short F release reach the stock cycle only at the root.
@@ -244,6 +359,8 @@ _fp_key:
 	jsr @er2
 	bra .Lhandled
 .Ldisarm:
+	sub.w r1, r1
+	mov.w r1, @fp_press:24
 	mov.b @fp_active:24, r1l
 	cmp.b #3, r1l
 	bne .Ldrop
@@ -279,6 +396,8 @@ _fp_turn:
 	jsr @er2
 	bra .Lrefresh
 .Lroot_turn:
+	sub.w r1, r1
+	mov.w r1, @fp_press:24
 	mov.b @fp_count:24, r1h
 	mov.b @fp_cursor:24, r1l
 	; Like the stock grid, step once per routed movement. The raw delta
@@ -299,6 +418,68 @@ _fp_turn:
 .Lsave:
 	mov.b r1l, @fp_cursor:24
 	bra .Lhandled
+
+; Only an uninterrupted single-letter hold from this root may write.
+; Do not set suppress on down: stock needs to count to the hold threshold.
+bind_key:
+	cmp.b #0, r0h
+	bne .Lbind_end
+	mov.b r0l, @fp_press:24
+	bra .Lhandled:16
+.Lbind_end:
+	mov.b @fp_press:24, r1l
+	cmp.b r0l, r1l
+	bne .Ldrop:16
+	sub.b r1l, r1l
+	mov.b r1l, @fp_press:24
+	cmp.b #4, r0l
+	bne .Lletter
+	cmp.b #1, r0h
+	bne cancel_bind
+	mov.b @fp_feedback:24, r1l
+	cmp.b #1, r1l
+	beq cancel_bind
+	mov.b #1, r1l
+	mov.b r1l, @fp_feedback:24
+	sub.b r1l, r1l
+	mov.b r1l, @fp_notice:24
+	bra .Ldrop:16
+cancel_bind:
+	sub.w r1, r1
+	mov.w r1, @fp_press:24
+	bra .Ldrop:16
+.Lletter:
+	cmp.b #2, r0h
+	bne cancel_bind
+	bset #0, @key_flags:24
+	mov.w r0, @-er7
+	mov.b @fp_feedback:24, r1l
+	cmp.b #1, r1l
+	beq .Lbind_page
+	bsr selected_tool:16
+	beq .Lno_tool
+	bsr descriptor:16
+	bra .Lbind
+.Lbind_page:
+	mov.l #fp_descriptors+48, er1
+.Lbind:
+	mov.w @er7+, r0
+	mov.b r0l, r0h
+	mov.b @er1, r0l             ; R0H = key code, not local slot
+	jsr @skp_bind:24             ; validates policy, matrix, destination and RX
+	mov.b r0l, @fp_slot:24
+	mov.b #2, r1l
+	cmp.b #0, r0h
+	bne .Lresult
+	inc.b r1l
+.Lresult:
+	mov.b r1l, @fp_feedback:24
+	mov.b #180, r1l
+	mov.b r1l, @fp_notice:24
+	bra .Lhandled:16
+.Lno_tool:
+	adds #2, er7
+	bra cancel_bind
 
 ; Keep the common operating payload. Replace only the 109-byte grid block
 ; in the function-screen builder, before stock comparison and transmission.
@@ -336,6 +517,20 @@ _fp_frame:
 	mov.b @(layouts:32,er1), r0l
 	mov.b r0l, @(1,er5)
 	mov.l #heading, er1
+	mov.l @skp_marker:24, er2
+	cmp.l #0x534b4131, er2
+	bne .Lheading
+	mov.l #hint, er1
+	mov.b @fp_feedback:24, r0l
+	beq .Lheading
+	mov.l #prompt, er1
+	cmp.b #1, r0l
+	beq .Lheading
+	mov.l #saved, er1
+	cmp.b #2, r0l
+	beq .Lheading
+	mov.l #denied, er1
+.Lheading:
 	add.l #3, er5
 	mov.b #16, r0l
 .Ltitle:
@@ -344,6 +539,20 @@ _fp_frame:
 	adds #1, er5
 	dec.b r0l
 	bne .Ltitle
+	mov.b @fp_feedback:24, r0l
+	cmp.b #2, r0l
+	blo .Lcells
+	mov.b @fp_slot:24, r0l
+	mov.b #0x31, r0h
+	cmp.b #3, r0l
+	blo .Ldest
+	add.b #-3, r0l
+	inc.b r0h
+.Ldest:
+	add.b #0x41, r0l
+	mov.b r0h, @grid+9:24
+	mov.b r0l, @grid+11:24
+.Lcells:
 	mov.l er5, er1
 	mov.b #90, r0l
 	sub.b r0h, r0h
@@ -375,3 +584,7 @@ _fp_frame:
 	.section .rodata
 layouts: .byte 5, 5, 5, 10, 3, 3, 2
 heading: .ascii "MODS            "
+hint:   .ascii "MODS  CLAR:BIND "
+prompt: .ascii "BIND MODS: A B C"
+saved:  .ascii "MODS P1 A SAVED "
+denied: .ascii "MODS P1 A DENIED"

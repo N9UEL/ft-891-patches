@@ -5,6 +5,22 @@
 	.global popup, key_flags, held_keys, radio_mode, cw_edit, panel_list
 	.global special_mode, wait_flags, tx_seq, stock_page, grid
 fp_tools: .long -1, tool, 0, 0x40001, 0x60000, tool
+	.global fp_descriptors, fp_press, fp_feedback, fp_slot, fp_notice
+	.global skp_marker, skp_bind
+fp_descriptors:
+	.space 8
+	.byte 0xa1, 1, 5
+	.ascii "FIRST"
+	.space 24
+	.byte 0xa2, 1, 5
+	.ascii "OTHER"
+	.byte 0xa0, 1, 4
+	.ascii "MODS "
+fp_press: .byte 0
+fp_feedback: .byte 0
+fp_slot: .byte 0
+fp_notice: .byte 0
+skp_marker: .long -1
 key_bus_api: .long 0
 held_keys: .long 0
 
@@ -42,9 +58,14 @@ wait_flags: .byte 0
 tx_seq: .byte 0
 stock_page: .byte 2
 picked: .byte 0
+bound: .byte 0
 grid: .space 109
 	.text
 	.global stock_page_save, stock_build_grid, _main
+skp_bind:
+	mov.b r0l, @bound:24
+	mov.w #0x0102, r0
+	rts
 stock_page_save:
 stock_build_grid:
 	rts
@@ -147,12 +168,73 @@ _main:
 	sub.w r0, r0
 	jsr @_fp_key
 	cmp.b #1, r0l
-	bne .Lfail
+	bne .Lfail:16
 	check picked, 7
 	check fp_active, 0
 	check key_flags, 1
 	check popup, 0
 	check stock_page, 2
+	; Lookup skips sparse slots; revoked policy and missing tools have no
+	; label. No query, page open or bind ever invokes the current cursor.
+	mov.l er7, er6
+	mov.w #0xa2, r0
+	jsr @_fp_action
+	cmp.l #fp_descriptors+42, er1
+	bne .Lfail:16
+	mov.w #0xa3, r0
+	jsr @_fp_action
+	mov.l er1, er1
+	bne .Lfail:16
+	mov.b #9, r0l
+	mov.b r0l, @fp_cursor:24
+	mov.w #0x01a0, r0
+	jsr @_fp_action
+	check fp_cursor, 0
+	check fp_active, 1
+	check picked, 7
+	mov.l #0x534b4131, er0
+	mov.l er0, @skp_marker:24
+	mov.w #5, r0
+	jsr @_fp_key
+	mov.w #0x0305, r0
+	jsr @_fp_key
+	mov.w #0x0205, r0
+	jsr @_fp_key
+	check bound, 0
+	mov.w #5, r0
+	jsr @_fp_key
+	mov.w #0x0205, r0
+	jsr @_fp_key
+	check bound, 0xa1
+	check fp_slot, 2
+	check picked, 7
+	mov.b #2, r0l
+	jsr @_fp_event
+	mov.w #0x01a2, r0
+	jsr @_fp_action
+	check picked, 8
+	check fp_cursor, 1
+	bclr #0, @fp_descriptors+41:24
+	mov.w #0x01a2, r0
+	jsr @_fp_action
+	mov.l er1, er1
+	bne .Lfail:16
+	mov.l #-1, er0
+	mov.l er0, @fp_tools+20:24
+	bset #0, @fp_descriptors+41:24
+	mov.w #0xa2, r0
+	jsr @_fp_action
+	mov.l er1, er1
+	bne .Lfail:16
+	; A relocated tool with a renamed label retains its code.
+	mov.b #0xa2, r0l
+	mov.b r0l, @fp_descriptors+8:24
+	mov.w #0xa2, r0
+	jsr @_fp_action
+	cmp.l #fp_descriptors+10, er1
+	bne .Lfail:16
+	cmp.l er6, er7
+	bne .Lfail:16
 	sub.l er0, er0
 	rts
 .Lfail:

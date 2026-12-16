@@ -19,6 +19,8 @@ PROFILE_PATH = ROOT / "data" / "stock-2022-12.toml"
 HOOK_SIZE = 4
 PTR_SIZE = 4
 LIFECYCLE_TABLE = range(0x48200, 0x48220)  # MAIN ABI 1, byte addresses
+MODS_TOOLS = range(0x49000, 0x49018, PTR_SIZE)
+MODS_DESCRIPTORS = 0x49E00
 ROM_SECTIONS = (".text", ".rodata")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 PATCH_ID = re.compile(r"[a-z][a-z0-9_-]{1,39}")
@@ -136,6 +138,36 @@ class Workspace:
 
 
 @dataclass(frozen=True)
+class Action:
+    type: str
+    id: str
+    label: str
+    assignable: bool
+    code: int
+    callback: str | None
+
+    def descriptor(self, ptrs):
+        # Six tool descriptors follow the pointer table's slot order. The page
+        # has its own fixed row. A legacy registration leaves its row erased.
+        slot = len(MODS_TOOLS)
+        if self.type == "tool":
+            matches = [
+                p.address
+                for p in ptrs
+                if p.symbol == self.callback
+                and p.address in MODS_TOOLS
+                and p.over == "erased"
+            ]
+            if len(matches) != 1:
+                raise ValueError(f"{self.id}: expected one matching MODS registration")
+            slot = MODS_TOOLS.index(matches[0])
+        data = bytes((self.code, self.assignable, len(self.label))) + self.label.encode(
+            "ascii"
+        ).ljust(5)
+        return Region(MODS_DESCRIPTORS + 8 * slot, data, True, b"\xff" * 8)
+
+
+@dataclass(frozen=True)
 class Spec:
     root: Path
     name: str
@@ -149,6 +181,7 @@ class Spec:
     lifecycle: Lifecycle | None = None
     workspace: Workspace | None = None
     bus_abi: int | None = None
+    actions: tuple[Action, ...] = ()
 
 
 def major_minor(version):
@@ -354,7 +387,42 @@ def _allocations(value):
     )
 
 
-def _target(root, board, value, profile):
+def _action(entry):
+    _table(entry, "type id label assignable code callback", "actions")
+    kind = entry.get("type")
+    if kind not in ("page", "tool"):
+        raise ValueError("actions: expected page or tool")
+    key = _text(entry.get("id"), "actions.id")
+    label = _text(entry.get("label"), "actions.label")
+    if not re.fullmatch(r"[A-Z][A-Z0-9]{0,17}", key) or not re.fullmatch(
+        r"[A-Z0-9]{1,5}", label
+    ):
+        raise ValueError("actions: invalid v1 ID or LCD label")
+    if type(entry.get("assignable")) is not bool:
+        raise ValueError("actions.assignable: explicit boolean required")
+    code = entry.get("code")
+    if type(code) is not int or not 0xA0 <= code < 0xFF:
+        raise ValueError("actions.code: expected stable byte 0xa0..0xfe")
+    callback = entry.get("callback")
+    if kind == "tool":
+        _symbol(callback, "actions.callback")
+    elif callback is not None:
+        raise ValueError("actions: page cannot have a callback")
+    return Action(kind, key, label, entry["assignable"], code, callback)
+
+
+def validate_actions(actions):
+    ids, codes = set(), set()
+    for action in actions:
+        if (action.type, action.id) in ids or action.code in codes:
+            raise ValueError(
+                f"duplicate MODS action ID or code: {action.type}:{action.id} ({action.code:#x})"
+            )
+        ids.add((action.type, action.id))
+        codes.add(action.code)
+
+
+def _target(root, board, value, profile, actions):
     where = f"target.{board}"
     if board not in ("main", "panel"):
         raise ValueError(f"{where}: unsupported target; use main or panel")
@@ -382,6 +450,8 @@ def _target(root, board, value, profile):
     edits = tuple(
         _edit(v, f"{where}.bytes[{i}]") for i, v in enumerate(entries("bytes"))
     )
+    if board == "main":
+        edits += tuple(a.descriptor(ptrs) for a in actions)
     if not (places or hooks or ptrs or edits):
         raise ValueError(f"{where}: no regions")
     symbols = value.get("symbols", {})
@@ -459,7 +529,7 @@ def read_spec(path, *, profile=None):
         value = tomllib.load(f)
     _table(
         value,
-        "name version note target allocations requires conflicts testing lifecycle workspace bus_abi",
+        "name version note target allocations requires conflicts testing lifecycle workspace bus_abi actions",
         "spec",
     )
     targets = value.get("target")
@@ -476,12 +546,18 @@ def read_spec(path, *, profile=None):
         raise ValueError(
             f"spec: patches cannot be in both requires and conflicts: {', '.join(sorted(overlap))}"
         )
+    actions = tuple(_action(a) for a in _array(value.get("actions", []), "actions"))
+    validate_actions(actions)
+    if actions and "main" not in targets:
+        raise ValueError("actions: require MAIN")
+    if any(a.type == "page" for a in actions) and slug != "function-pages":
+        raise ValueError("actions: only function-pages owns the MODS page")
     if profile is None:
         profile = load_profile()
     return Spec(
         path.parent,
         *(_text(value.get(k), k) for k in ("name", "version", "note")),
-        {k: _target(path.parent, k, v, profile) for k, v in targets.items()},
+        {k: _target(path.parent, k, v, profile, actions) for k, v in targets.items()},
         _allocations(value.get("allocations")),
         requires,
         conflicts,
@@ -489,6 +565,7 @@ def read_spec(path, *, profile=None):
         _bus_client(value, "lifecycle", Lifecycle),
         _bus_client(value, "workspace", Workspace),
         _address(value["bus_abi"], "bus_abi") if "bus_abi" in value else None,
+        actions,
     )
 
 

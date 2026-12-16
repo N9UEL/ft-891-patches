@@ -1,6 +1,6 @@
 # Quick Tune (`quick-tune`)
 
-**Quick Tune 2.2 is simulator-only.** It adds timing and stop feedback to
+**Quick Tune 2.3 is simulator-only.** It adds optional plain keys for
 **MODS → QTUNE** (which replaced **F + A/B**). The [2026-12-13 radio
 check](../../docs/bench-2026-12-13.md) covered 1.0 only. It does not qualify
 this version or the new display.
@@ -16,6 +16,11 @@ Tap **F** through F-LIST to **MODS**. Turn MULTI to highlight **QTUNE**.
 Highlighting alone does nothing, and MODS remembers the cursor until restart.
 Press MULTI once. The grid closes and Quick Tune checks for idle RX and an
 allowed transmit frequency. A rejected request is not queued for later.
+
+With [Soft-key pages 1.1](../function-pages/README.md#assign-mods-or-a-tool-to-a-plain-key),
+hold a letter on QTUNE to assign it, then hold F to exit. **Pressing the
+assigned letter on idle RX requests transmission immediately**, just like
+pushing MULTI on the tool. Don't press it to preview the assignment.
 
 Quick Tune requests a CW carrier at the lower of 5 W and the active power
 setting and leaves the operating mode alone. `TUNE 7s`, for example, shows
@@ -52,7 +57,7 @@ matched, or how much power is coming out.
 
 ## Stacking & compatibility
 
-- **Requires:** MAIN 01-10, [Function Pages](../function-pages/README.md) 0.4, [Key Bus](../key-bus/README.md) 1.1, [TX Bus](../tx-bus/README.md) 0.3, [Display Bus](../display-bus/README.md) 0.1 and [Lifecycle Bus](../lifecycle-bus/README.md). The countdown and stop feedback use the stock PANEL. No PANEL patch, scratch lease or saved settings of its own. Build together from stock, never over an earlier Quick Tune.
+- **Requires:** MAIN 01-10, [Function Pages](../function-pages/README.md) 0.5, [Key Bus](../key-bus/README.md) 1.1, [TX Bus](../tx-bus/README.md) 0.4, [Display Bus](../display-bus/README.md) 0.1 and [Lifecycle Bus](../lifecycle-bus/README.md). The countdown and stop feedback use the stock PANEL. No PANEL patch, scratch lease or saved settings of its own. Build together from stock, never over an earlier Quick Tune.
 - With [`dual-tx-meter`](../dual-tx-meter/README.md), Quick Tune sets `panel_meter_mode_byte` (`0xFF2C2E`) to SWR before the meter routine runs at `0x022F94`. The top meter shows SWR and Page 4 shows PO. Check actual power with an external meter.
 - `bandupdown` 1.1 intercepts FAST and short BAND releases at `0xCE82` but lets the stock dispatcher time a BAND hold. Quick Tune checks both keys in the debounced matrix. Test the exact combination separately.
 
@@ -60,9 +65,9 @@ matched, or how much power is coming out.
 
 | Resource | Address / Size | Purpose |
 | --- | --- | --- |
-| MAIN code and labels | 454 B at `0x4A000` | [Modal key and meter hooks](entry.s), [MODS selection](tool.s), [operating text](display.s). |
+| MAIN code and labels | 466 B at `0x4A000` + 8 B descriptor at `0x49E08` | [Modal key and meter hooks](entry.s), [MODS selection](tool.s), [operating text](display.s). |
 | Function Pages | `0x49004` (tool 1) | SELECT closes F-LIST before RUN_RX checks whether to start. |
-| Key Bus | `0x402A4` (modal 1) | Cancel on a new press or chord. No shortcut registration. |
+| Key Bus | `0x402A4` (modal 1) | Cancel on a new press or chord. Soft-key pages handles assigned keys. |
 | MAIN stock hooks | `0x02B3FA`, `0x022F5A` | SWR bar and badge. Display Bus slot 1 (`0x44304`) adds the top-center banner after stock and Favorites overlays. |
 | MAIN scratch RAM | 0 B | [TX Bus](../tx-bus/README.md) owns the request and notice state, sequencer and power hooks. |
 | External SPI FRAM | `0 B` | — |

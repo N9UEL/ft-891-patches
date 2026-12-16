@@ -4,8 +4,8 @@ import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from tools.acceptance import RadioTestCase
-from tools.patchbuild import Place, Ptr, binutils_dir, link_target, read_spec
+from tools.acceptance import UPSTREAM_RECOMMENDED, RadioTestCase
+from tools.patchbuild import Action, Place, Ptr, binutils_dir, link_target, read_spec
 
 BASE = ("key-bus", "lifecycle-bus", "function-pages")
 PAGE = 0xFF8CF1
@@ -14,7 +14,7 @@ GRID = 0xFF2A19
 PROBE = 0xFF9054  # Test-only selected ID and call counter
 
 
-def with_tools(session, patches, slots):
+def with_tools(session, patches, slots, action=None):
     main, panel = session.build_stack(patches)
     image = bytearray(main)
     root = Path(__file__).resolve().parent
@@ -27,14 +27,155 @@ def with_tools(session, patches, slots):
         symbols={"probe_selected": PROBE, "probe_calls": PROBE + 1},
     )
     with tempfile.TemporaryDirectory() as tmp:
-        for region in link_target(
+        regions = link_target(
             fixture, root, binutils_dir(), None, Path(tmp) / "fixture"
-        ):
+        )
+        if action:
+            regions.append(action.descriptor(fixture.ptrs))
+        for region in regions:
             span = slice(region.address, region.address + len(region.data))
             if image[span] != b"\xff" * len(region.data):
                 raise ValueError("tool fixture collision")
             image[span] = region.data
     return session.snapshot_images(bytes(image), panel)[0]
+
+
+RECORDS = 0x5B80
+PROBE_ACTION = Action("tool", "TEST", "QTUNE", True, 0xFE, "_qtune")
+
+
+class Assignments:
+    def watch_rx(self, ms):
+        for _ in range(ms):
+            self.advance(1)
+            self.assert_ram(0xFF9034, b"\0")  # TX Bus request and lock
+            self.assertEqual(self.ram(0xFF2019)[0] & 2, 0)  # CW carrier
+            self.assertEqual(self.ram(0xFF2018)[0] & 0x4F, 0)  # MOX/REQ/VOX
+            self.assertEqual(self.ram(0xFF201C)[0] & 0x80, 0)  # TXW
+            self.assert_ram(0xFF23FC, b"\0")
+            self.assertFalse(self.sim.main_io_shadow(0xFFFBA4) & 4)
+            self.assert_ram(0xFF9092, b"\0")  # no sweep arm, even before TX
+
+    def inert(self, key, ms=100):
+        self.sim.key_down(key)
+        self.watch_rx(ms)
+        self.sim.key_up(key)
+        self.watch_rx(260)
+
+    def bind_mod(self, page, letter, code):
+        slot = (page - 1) * 3 + "ABC".index(letter)
+        before = bytearray(self.sim.fram_bytes())
+        writes = self.sim.status().fram_write_count
+        self.inert(letter, 1400)
+        expected = f"MODS P{page} {letter} " + ("SAVED" if code else "DENIED")
+        self.assertEqual(self.panel_ram(GRID + 3, 16).strip(), expected.encode())
+        offset = RECORDS + 4 * slot
+        if code:
+            before[offset : offset + 4] = bytes([ord("M"), slot, code, code ^ 255])
+        else:
+            self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), bytes(before))
+
+    def prompt(self):
+        self.inert("CLAR")
+        self.assertEqual(self.panel_ram(GRID + 3, 16), b"BIND MODS: A B C")
+
+
+class InertShortcut(Assignments, RadioTestCase):
+    patches = (*BASE, "softkey-pages")
+
+    @classmethod
+    def stack_snapshot(cls, session):
+        return with_tools(
+            session, cls.patches, [(0, "_sweep"), (5, "_qtune")], PROBE_ACTION
+        )
+
+    def test_sparse_page_and_one_press_only(self):
+        self.highlight_mod(b"QTUNE")
+        for key in ("A", "F", "CLAR", "MULTI"):
+            self.prompt()
+            self.inert(key)
+            self.assert_ram(STATE, bytes([1, 1, 2]))
+        self.prompt()
+        self.bind_mod(1, "A", 0xA0)
+        self.bind_mod(1, "C", 0xFE)
+        self.turn_multi(1)
+        self.bind_mod(1, "C", None)  # Legacy entry without metadata.
+        self.turn_multi(1)
+        self.long_hold("F")
+        self.assert_softkey(0, "MODS", board="panel")
+        self.assert_softkey(2, "QTUNE", board="panel")
+        writes = self.sim.status().fram_write_count
+        self.inert("A", 1700)
+        self.assert_ram(STATE, bytes([1, 1, 2]))
+        self.assert_ram(PROBE, bytes(2))
+        self.long_hold("F")
+        self.press("C", settle_ms=130)
+        self.assert_ram(PROBE, bytes([2, 1]))
+        self.watch_rx(2200)
+        self.release("C")
+        self.assert_ram(PROBE, bytes([2, 1]))
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+
+    def test_missing_revoked_returning_and_reordered(self):
+        self.highlight_mod(b"QTUNE")
+        self.bind_mod(1, "B", 0xFE)
+        self.long_hold("F")
+        saved = self.sim.fram_bytes()
+        for stack in (
+            self._session.boot_snapshot(("key-bus", "softkey-pages"))[0],
+            self._session.boot_snapshot(self.patches)[0],
+            with_tools(self._session, self.patches, [(5, "_sweep")]),
+            with_tools(
+                self._session,
+                self.patches,
+                [(5, "_qtune")],
+                replace(PROBE_ACTION, assignable=False),
+            ),
+        ):
+            self.sim.restore(stack)
+            self.sim.load_fram(saved)
+            self.power_cycle()
+            self.assert_softkey(1, "N/A", board="panel")
+            writes = self.sim.status().fram_write_count
+            self.inert("B", 1300)
+            self.assertEqual(self.sim.status().fram_write_count, writes)
+            self.assert_ram(PROBE, bytes(2))
+            self.assertFalse(self.ram(0xFF202B)[0] & 2)  # no stock scope
+            self.assert_fram(RECORDS, saved[RECORDS : RECORDS + 24])
+        self.sim.restore(
+            with_tools(
+                self._session,
+                self.patches,
+                [(1, "_qtune"), (4, "_sweep")],
+                replace(PROBE_ACTION, label="NEW"),
+            )
+        )
+        self.sim.load_fram(saved)
+        self.power_cycle()
+        self.assert_softkey(1, "NEW", board="panel")
+        self.assert_ram(PROBE, bytes(2))
+        self.inert("B")
+        self.assert_ram(PROBE, bytes([2, 1]))
+
+    def test_interrupted_binding_and_loss_of_grid_never_leak_the_hold(self):
+        self.highlight_mod(b"QTUNE")
+        before = self.sim.fram_bytes()
+        self.press("C")
+        self.turn_multi(1)
+        self.watch_rx(1300)
+        self.release("C")
+        self.assert_ram(STATE, bytes([1, 1, 2]))
+        self.prompt()
+        self.press("A")
+        self.ptt(True)
+        self.assertFalse(self.in_flist())
+        self.ptt(False)
+        self.watch_rx(1300)
+        self.release("A")
+        self.assert_on_operating_screen()
+        self.assert_ram(PROBE, bytes(2))
+        self.assertEqual(self.sim.fram_bytes(), before)
 
 
 class EmptyPages(RadioTestCase):
@@ -53,7 +194,7 @@ class EmptyPages(RadioTestCase):
         self.assertEqual(actual, list(walk()))
 
 
-class TwoTools(RadioTestCase):
+class TwoTools(Assignments, RadioTestCase):
     patches = (
         *BASE,
         "scratch-bus",
@@ -77,7 +218,7 @@ class TwoTools(RadioTestCase):
         self.assert_in_flist()
         self.assertEqual(
             self.panel_ram(GRID, 31),
-            b"\0\x05\0" + b"MODS".ljust(16) + b"\x05SWEEP\x05QTUNE",
+            b"\0\x05\0" + b"MODS  CLAR:BIND " + b"\x05SWEEP\x05QTUNE",
         )
 
     def test_full_stack_turn_select_and_wrap(self):
@@ -117,7 +258,8 @@ class TwoTools(RadioTestCase):
         self.open_page()
         before = self.sim.fram_bytes()
         for key in ("A", "B", "C"):
-            self.long_hold(key)
+            self.inert(key)
+            self.inert(key, 1600)  # No descriptor: still grid-only.
             self.chord("F", key)
         for key in ("MULTI", "QMB", "AB", "CLAR"):
             self.chord("F", key)
@@ -243,3 +385,126 @@ class SixTools(RadioTestCase):
         self.assertEqual(self.panel_ram(GRID), b"\x05")
         self.tap("MULTI")
         self.assert_ram(PROBE, bytes([2, 1]))
+
+
+class QuickShortcut(Assignments, RadioTestCase):
+    patches = (*BASE, "softkey-pages", "tx-bus", "display-bus", "quick-tune")
+
+    def setup_key(self):
+        self.cat("FA014200000;MD02;")
+        self.highlight_mod(b"QTUNE")
+        self.bind_mod(1, "B", 0xA1)
+        self.prompt()
+        self.bind_mod(1, "A", 0xA0)
+        self.inert("F", 1200)
+        self.assert_softkeys("MODS", "QTUNE", "NB", board="panel")
+
+    def test_bind_cancel_page_recall_then_one_guarded_request(self):
+        self.setup_key()
+        before = self.sim.fram_bytes()
+        self.inert("A", 1250)
+        self.assert_ram(STATE, bytes([1, 0, 1]))
+        self.prompt()
+        self.inert("MULTI")
+        self.inert("F", 1250)
+        self.assert_on_operating_screen()
+        self.press("B", settle_ms=180)
+        self.assert_ram(0xFF9034, b"\x03")
+        self.assertTrue(self.dsp().tx_active)
+        self.advance(1250)
+        self.assertLess(int.from_bytes(self.ram(0xFF9032, 2)), 900)
+        self.press("F", settle_ms=300)  # Abort even with opening B held.
+        self.watch_rx(200)
+        self.release("F")
+        self.release("B", settle_ms=0)
+        self.watch_rx(350)
+        self.assertEqual(self.sim.fram_bytes(), before)
+        self.tap("B")
+        self.assertTrue(self.dsp().tx_active)
+        self.tap("B")
+        self.watch_rx(300)
+        self.assert_wdt_healthy()
+
+    def test_rejection_does_not_queue_or_leak_scope(self):
+        self.setup_key()
+        self.ptt(True)
+        self.assertTrue(self.dsp().tx_active)
+        self.press("B")
+        self.assert_ram(0xFF9034, b"\0")
+        self.ptt(False)
+        self.watch_rx(1300)
+        self.release("B", settle_ms=0)
+        self.watch_rx(300)
+        self.assertFalse(self.ram(0xFF202B)[0] & 2)
+        self.cat("FA010000000;")
+        self.assert_cat("FA;", "FA010000000;")
+        self.inert("B", 1500)
+        self.assert_on_operating_screen()
+
+
+class StackedAssignments(Assignments, RadioTestCase):
+    patches = (
+        *TwoTools.patches,
+        "profiles",
+        "swr-meter",
+        "swr-replay",
+        "swr-plot",
+        "swr-sweep",
+    )
+    upstream_patches = UPSTREAM_RECOMMENDED
+
+    def test_both_banks_cold_boot_replacement_and_shift(self):
+        self.cat("FA014200000;MD02;")
+        original = self.ram(0xFF8CEE, 3)
+        favorites = self.fram(0x5800, 4)
+        self.highlight_mod(b"QTUNE")
+        self.bind_mod(1, "A", 0xA1)
+        self.turn_multi(1)  # PLOT
+        self.bind_mod(1, "A", None)
+        self.turn_multi(1)  # PROFL
+        self.bind_mod(1, "A", None)
+        self.prompt()
+        self.bind_mod(1, "C", 0xA0)
+        self.inert("F", 1200)
+        self.assert_softkeys("QTUNE", "SCP", "MODS", board="panel")
+        self.assert_ram(0xFF8CEE, original)
+        self.chord("F", "A")
+        self.assert_toast("KEYER TYPE", board="panel")
+        self.inert("F")
+        self.chord("F", "CLAR")
+        self.assert_softkeys("WDH", "DNR", "MON", board="panel")
+        self.highlight_mod(b"SWEEP")
+        self.bind_mod(2, "C", 0xA2)
+        self.prompt()
+        self.bind_mod(2, "A", 0xA0)
+        self.inert("F", 1200)
+        self.assert_softkeys("MODS", "DNR", "SWEEP", board="panel")
+        saved = self.fram(RECORDS, 24)
+        self.power_cycle()
+        self.assert_fram(RECORDS, saved)
+        self.assert_softkeys("MODS", "DNR", "SWEEP", board="panel")
+        self.inert("A")
+        self.assert_ram(STATE, bytes([1, 0, 4]))  # QTUNE highlighted
+        self.assertEqual(self.panel_ram(GRID + 20, 5), b"QTUNE")
+        self.inert("F", 1200)
+        self.long_hold("F", hold_ms=2250)
+        index = self.menu_state().index
+        self.tap("C")
+        self.tap("C")
+        self.tap("F")
+        self.assert_fram(RECORDS + 20, bytes([ord("K"), 5, index, index ^ 255]))
+        self.assert_fram(RECORDS, saved[:20])
+        self.chord("F", "CLAR")
+        self.assert_softkeys("QTUNE", "SCP", "MODS", board="panel")
+        self.inert("C")
+        self.tap("F")  # wrap from MODS to FUNCTION-1
+        self.assertEqual(self.panel_ram(GRID + 3, 10), b"FUNCTION-1")
+        self.turn_multi(9)
+        self.inert("A", 1300)  # restore SFT, the same underlying ID
+        self.assert_softkey(0, "SFT", board="panel")
+        self.assert_fram(RECORDS, b"\xff" * 4)
+        self.assert_fram(RECORDS + 4, saved[4:20])
+        self.assert_fram(0x5800, favorites)
+        self.power_cycle()
+        self.assert_softkeys("SFT", "SCP", "MODS", board="panel")
+        self.assert_wdt_healthy()

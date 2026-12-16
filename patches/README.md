@@ -62,6 +62,7 @@ in the client manifest, not as overlapping physical RAM allocations. The
   shows the current page; **PG1/PG2** over CLAR previews the destination.
   In Menu browse, tap A/B/C, check the page and tap the same key again to
   assign a numbered item. A long hold still assigns the Shift favorite.
+  On [MODS](function-pages/README.md#assign-mods-or-a-tool-to-a-plain-key), hold a letter on **QTUNE** or **SWEEP** to assign it. Tap CLAR first to assign the grid instead. **Both tool shortcuts can transmit.**
   Choose pages **or** the community per-mode keys, not both.
 - [Idle MULTI](idle-multi/README.md) gives the knob two assignments, plain
   and with **F** held. [Profiles](profiles/README.md) opens four settings
@@ -127,24 +128,24 @@ conflict is declared, not that every combination has been tested.
 | [`data-wide-default`](data-wide-default/patch.toml) · [test](data-wide-default/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 0 | 0 | 0 | — | — |
 | [`display-bus`](display-bus/patch.toml) · [test](display-bus/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 78 | 0 | 0 | — | — |
 | [`dual-tx-meter`](dual-tx-meter/patch.toml) · [test](dual-tx-meter/bench-card.md) | `1.0.0` | Radio tested | MAIN: 148, PANEL: 200 | 0 | 0 | — | — |
-| [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.4.0` | Simulator tested | MAIN: 967 | 4 | 0 | key-bus, lifecycle-bus | — |
+| [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.5.0` | Simulator tested | MAIN: 1639 | 8 | 0 | key-bus, lifecycle-bus | — |
 | [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | `0.2.0` | Known issue | MAIN: 1628 | 7 | 3 | key-bus | — |
 | [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | `1.1.0` | Simulator tested | MAIN: 1140 | 1 | 0 | — | — |
 | [`lifecycle-bus`](lifecycle-bus/patch.toml) · [test](lifecycle-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 158 | 2 | 0 | — | — |
 | [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.2.0` | Simulator tested | MAIN: 3285 | 10 | 4 | key-bus, display-bus | — |
 | [`mode-select`](mode-select/patch.toml) · [test](mode-select/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 626 | 1 | 0 | key-bus | — |
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 258 | 0 | 0 | — | — |
-| [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 1540 | 7 | 848 | function-pages | — |
-| [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.2.0` | Simulator tested | MAIN: 454 | 0 | 0 | key-bus, function-pages, tx-bus, display-bus | — |
+| [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.3.1` | Simulator tested | MAIN: 1540 | 7 | 848 | function-pages | — |
+| [`quick-tune`](quick-tune/patch.toml) · [test](quick-tune/bench-card.md) | `2.3.0` | Simulator tested | MAIN: 466 | 0 | 0 | key-bus, function-pages, tx-bus, display-bus | — |
 | [`s-meter-hold`](s-meter-hold/patch.toml) · [test](s-meter-hold/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 608 | 64 | 0 | badge-bus | — |
 | [`scratch-bus`](scratch-bus/patch.toml) · [test](scratch-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 322 | 104 | 0 | lifecycle-bus | — |
-| [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.0.0` | Radio tested | MAIN: 2304 | 41 | 32 | key-bus | modekeys |
+| [`softkey-pages`](softkey-pages/patch.toml) · [test](softkey-pages/bench-card.md) | `1.1.0` | Simulator tested | MAIN: 2698 | 41 | 32 | key-bus | modekeys |
 | [`swr-hold`](swr-hold/patch.toml) · [test](swr-hold/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 520 | 10 | 0 | badge-bus, swr-meter | — |
 | [`swr-meter`](swr-meter/patch.toml) · [test](swr-meter/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 104 | 0 | 0 | — | — |
-| [`swr-plot`](swr-plot/patch.toml) · [test](swr-plot/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 750 | 4 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay | — |
+| [`swr-plot`](swr-plot/patch.toml) · [test](swr-plot/bench-card.md) | `0.1.1` | Simulator tested | MAIN: 750 | 4 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay | — |
 | [`swr-replay`](swr-replay/patch.toml) · [test](swr-replay/bench-card.md) | `0.3.0` | Simulator tested | PANEL: 1794 | 0 | 0 | — | — |
-| [`swr-sweep`](swr-sweep/patch.toml) · [test](swr-sweep/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 2959 | 52 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay, tx-bus | — |
-| [`tx-bus`](tx-bus/patch.toml) · [test](tx-bus/bench-card.md) | `0.3.0` | Simulator tested | MAIN: 1020 | 6 | 0 | — | — |
+| [`swr-sweep`](swr-sweep/patch.toml) · [test](swr-sweep/bench-card.md) | `0.4.0` | Simulator tested | MAIN: 3035 | 52 | 0 | key-bus, function-pages, lifecycle-bus, scratch-bus, swr-meter, swr-replay, tx-bus | — |
+| [`tx-bus`](tx-bus/patch.toml) · [test](tx-bus/bench-card.md) | `0.4.0` | Simulator tested | MAIN: 1052 | 6 | 0 | — | — |
 
 ### MAIN bus consumers
 

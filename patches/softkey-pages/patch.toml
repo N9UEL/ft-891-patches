@@ -1,6 +1,6 @@
 name = "FT-891 Soft-Key Paging ([F]+[CLAR])"
-version = "1.0.0"
-note = "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Tap a key twice in Menu browse to assign a numbered item after checking the destination. Hold still binds a shared Shift favorite with menu-favorites. Stores six independent menu overrides in 0x5b80..0x5b97. Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys."
+version = "1.1.0"
+note = "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Tap a key twice in Menu browse to assign a numbered item after checking the destination. Hold still binds a shared Shift favorite with menu-favorites. Stores six independent Menu or MODS overrides in 0x5b80..0x5b97. Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys."
 requires = ["key-bus"]
 conflicts = ["modekeys"]
 
@@ -22,7 +22,7 @@ note = "Six numbered-key records, confirmation state and Shift marker"
 [[allocations.fram]]
 start = 0x5b80
 end = 0x5b98
-note = "Six independent menu overrides: K, page/slot, index, inverse index"
+note = "Six independent overrides: K (Menu) or M (MODS), slot, code, inverse code"
 
 [[allocations.fram]]
 start = 0x5807
@@ -42,7 +42,19 @@ size = 520
 address = 0x45000
 sources = ["plain.s", "menu_abbr_table.s"]
 over = "erased"
-size = 1784
+size = 1864
+
+# SKA1: hold-to-bind on the MODS root. Optional, no hard dependency.
+[[target.main.bytes]]
+address = 0x45dfc
+hex = "534b4131"
+expect = "ffffffff"
+
+[[target.main.place]]
+address = 0x45e00
+sources = ["mods.s"]
+over = "erased"
+size = 314
 
 # Last modal slot, after profiles, quick-tune and live power dismissal.
 [[target.main.ptr]]
@@ -100,6 +112,12 @@ insn = "jsr"
 symbol = "_skp_current_page"
 
 [target.main.symbols]
+fp_marker = 0x4901c
+fp_action = 0x49020
+held_keys = 0xff2410
+panel_link = 0xff202f
+scan_flags = 0xff2026
+quick_flags = 0xff201c
 skp_records = 0xff9070
 skp_prompt = 0xff9088
 skp_ticks = 0xff908a

@@ -4,7 +4,13 @@ import sys
 import tomllib
 from pathlib import Path
 
-from tools.patchbuild import HOOK_SIZE, LIFECYCLE_TABLE, PTR_SIZE, read_spec
+from tools.patchbuild import (
+    HOOK_SIZE,
+    LIFECYCLE_TABLE,
+    PTR_SIZE,
+    read_spec,
+    validate_actions,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM_PATH = ROOT / "data" / "upstream-allocations.toml"
@@ -182,6 +188,7 @@ def validate_allocations(patch_specs, upstream=None):
 
     allowed_conflicts = _validate_dependencies(specs_by_slug)
     _validate_bus_clients(specs_by_slug)
+    validate_actions(a for spec in specs_by_slug.values() for a in spec.actions)
 
     def upstream_spans(kind):
         return [
@@ -284,6 +291,17 @@ def validate_allocations(patch_specs, upstream=None):
                 else:
                     flash_hooks[hook_key].append((ptr.address, end, label))
             for edit in target.edits:
+                # Generated MODS descriptors share the registration rules.
+                if edit.erased:
+                    erased_ptrs[board].append(
+                        (
+                            edit.address,
+                            edit.address + len(edit.data),
+                            slug,
+                            spec.requires,
+                        )
+                    )
+                    continue
                 flash_hooks[hook_key].append(
                     (edit.address, edit.address + len(edit.data), label)
                 )

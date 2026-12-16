@@ -1,7 +1,15 @@
 name = "FT-891 Quick Tune Carrier"
-version = "2.2.0"
-note = "Press MULTI once on MODS > QTUNE for a CW carrier request: up to 5 W for 10 s, live SWR, countdown and stop feedback. Press again to stop. Requires Function Pages 0.4, Key Bus 1.1, TX Bus 0.3 and Display Bus 0.1. Simulator only."
+version = "2.3.0"
+note = "Press MULTI on MODS > QTUNE or an assigned plain key for a CW carrier request: up to 5 W for 10 s, live SWR, countdown and stop feedback. Press again to stop. Requires Function Pages 0.5, Key Bus 1.1, TX Bus 0.4 and Display Bus 0.1. Simulator only."
 requires = ["key-bus", "function-pages", "tx-bus", "display-bus"]
+
+[[actions]]
+type = "tool"
+id = "QTUNE"
+label = "QTUNE"
+assignable = true
+code = 0xa1
+callback = "_qt_tool"
 
 [testing]
 status = "bench"
@@ -19,7 +27,7 @@ release = "01-10"
 address = 0x4a000
 sources = ["entry.s", "tool.s", "display.s"]
 over = "erased"
-size = 454
+size = 466
 
 # MODS slot 1
 [[target.main.ptr]]

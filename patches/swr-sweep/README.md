@@ -1,7 +1,7 @@
 # SWR Sweep · experimental bench candidate
 
 **SWEEP transmits automatically on 41 frequencies per pass.** This is
-not a receive-only analyzer. Version 0.3 has been tested only in RadioSim.
+not a receive-only analyzer. Version 0.4 has been tested only in RadioSim.
 Repeat can accumulate substantial transmit time despite the RX rests. Do
 not leave SWEEP unattended or use it on-air. Never adjust or touch an
 antenna during a sweep. See the [bench card](bench-card.md) for limits.
@@ -12,6 +12,10 @@ antenna during a sweep. See the [bench card](bench-card.md) for limits.
   left-to-right pass (RUN). Hold for about a second and release for repeat
   (RPT). Each pass returns to the exact starting frequency for an RX rest,
   then starts another pass until you stop it. A two-second hold cancels.
+- With [Soft-key pages 1.1](../function-pages/README.md#assign-mods-or-a-tool-to-a-plain-key),
+  hold a letter on SWEEP to bind it. After exiting, tap the letter on RX for
+  **one pass**. The press arms the normal guarded scan. All keys must clear
+  within about one second or the request is cancelled. Only MULTI can repeat.
 - Click MULTI during a pass or its RX rest to stop and freeze the readings.
   Turn MULTI on the frozen graph (AUT) to inspect. Click to start a new pass
   or hold and release for repeat. Tap F to exit. The graph has no review timeout.
@@ -46,12 +50,12 @@ full saves on both VFOs still prevent startup.
 ## Build
 
 Pair MAIN 01-10 with PANEL 01-01. Include Key Bus, Lifecycle Bus, Scratch
-Bus, Function Pages, TX Bus 0.2 or later with the same Sweep ABI,
+Bus, Function Pages 0.5, TX Bus 0.4,
 SWR Meter and the SWR Plot Display 0.3
 provider. Quick Tune is optional. Never combine with a synthetic subscriber
 or overlay older provider versions. Not part of Recommended.
 
-MAIN uses 2,959 bytes at 0x4C000, four dispatch pointers and one display
+MAIN uses 3,035 bytes at 0x4C000, an 8-byte descriptor at 0x49E20, four dispatch pointers and one display
 builder hook at 0x021FFC. It reserves 52 bytes across unused RAM gaps
 listed in [the manifest](patch.toml) and leases 64 bytes during acquisition.
 The frozen graph uses private RAM, not FRAM. No saved scan or auto-resume.

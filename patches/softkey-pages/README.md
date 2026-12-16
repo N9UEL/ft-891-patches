@@ -1,6 +1,6 @@
 # Two-Page Soft-Key Toggle (`softkey-pages`)
 
-Doubles your front-panel `[A]`/`[B]`/`[C]` soft keys from **3 to 6** by letting **`[F]` + `[CLAR]`** flip between two independent customizable pages — while leaving plain **`[CLAR]`** 100% stock for RIT/XIT (`05-18 CLAR SELECT`) and Menu default-reset.
+Doubles your front-panel `[A]`/`[B]`/`[C]` soft keys from **3 to 6** by letting **`[F]` + `[CLAR]`** flip between two independent customizable pages — while leaving plain **`[CLAR]`** available on the operating screen for RIT/XIT (`05-18 CLAR SELECT`) and Menu default-reset.
 
 ![FT-891 160x48 LCD mockup showing Page 1 soft keys, holding [F] to preview PG2 above [CLAR], and the toggled Page 2 soft keys WDH DNR MON](../../docs/mockups/softkey-pages.png)
 
@@ -20,7 +20,8 @@ Doubles your front-panel `[A]`/`[B]`/`[C]` soft keys from **3 to 6** by letting 
   - **Page 1** is seeded automatically from whatever `[A]`/`[B]`/`[C]` soft keys you already have configured on your radio (so nothing is overwritten).
   - **Page 2** starts with **`WDH`**, **`DNR`**, **`MON`**.
 - **Set or restore an F-LIST key:** Use the normal stock **`F-LIST`** gesture (short-tap `[F]`, highlight any function, long-hold `[A]`, `[B]`, or `[C]`) on whichever page is active. Whenever you flip pages, `softkey-pages` snapshots your current `[A]`/`[B]`/`[C]` assignments into the departing page, loads the incoming page, and saves both pages to FRAM so they survive power cycles.
-- **Plain `[CLAR]` is untouched:** Quick-tapping `[CLAR]` still toggles RIT/XIT on the operating screen, and pressing `[CLAR]` while editing a Menu item still resets it to default.
+- **Assign MODS or a tool (1.1, simulator only):** On [MODS](../function-pages/README.md#assign-mods-or-a-tool-to-a-plain-key), highlight **QTUNE** or **SWEEP** and hold a letter. To bind the page instead, tap **CLAR** first. Check the bank and `SAVED` or `DENIED` in the heading. A fresh press on RX can transmit immediately for QTUNE or start a single pass for SWEEP. MODS itself only opens the grid. Replace one of these just like a numbered key.
+- **Elsewhere:** Quick-tapping `[CLAR]` still toggles RIT/XIT on the operating screen, and pressing `[CLAR]` while editing a Menu item still resets it to default.
 
 ### Example: plain A for HF PWR, Shift A for KEYER TYPE
 
@@ -52,6 +53,7 @@ Two `key-bus` slots handle switching and preview. A third handles plain keys and
 - During `[F]`-hold preview (`≥ 250 ms`), `f_preview[1]` rewrites the 4th soft-key box (`payload + 118..123`) to inverted `"PG2"` or `"PG1"`.
 
 - Numbered keys use six separate four-byte records at `0x5B80 + 4 × slot`, ordered P1 A/B/C then P2 A/B/C. Each holds `K`, slot (0–5), Menu index (0–158) and its bytewise complement. Invalid or misplaced records leave the stock key alone. No rewrite on boot; only an explicit bind or successful F-LIST replacement writes that record. Old builds ignore the records; returning to 0.3 can reveal them again.
+- The same records can instead hold `M`, slot, permanent MODS code (`0xA0`–`0xFE`) and complement. A damaged `M` record, missing provider or ineligible code displays `N/A` and consumes the key. Lookup never repairs or invokes. Rebinding the same action skips the write. Older builds ignore `M` and can expose the underlying stock function. Replace shortcuts before downgrading: an ignored record could reappear after a later upgrade. No Favorites format change.
 - The Menu header temporarily uses the selected row's ten-character group field. The second short tap must match the rendered question on the same page and row. The operating frame substitutes [the same generated abbreviations](../menu-favorites/shift-labels.toml) after all key formatters, except during the shared Shift preview. The stock IDs and knob focus aren't replaced with Menu indices. With the optional `FPW1` marker, plain recall calls the shared numbered handler. During TX a numbered key does not call the handler or the function underneath.
 
 In RadioSim with stock PANEL 01-01, identical assignments on both pages gave identical 160×48 images on 0.1. On 0.2 only the digit changed (12 pixels). Restarting on `P2` reproduced the same screen. The [acceptance tests](test_acceptance.py) check both the minimal stack and the earlier `0CC-000QW3` MAIN selection rebuilt with current sources, not the later paired installation.
@@ -60,11 +62,11 @@ In RadioSim with stock PANEL 01-01, identical assignments on both pages gave ide
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
-| `key-bus` pointer slots | `f_chord[4]` (`0x40210`) + `f_preview[1]` (`0x40284`) + `modal_key[3]` (`0x402AC`) — 3 × 4 B | Leaves plain `[CLAR]` untouched. |
+| `key-bus` pointer slots | `f_chord[4]` (`0x40210`) + `f_preview[1]` (`0x40284`) + `modal_key[3]` (`0x402AC`) — 3 × 4 B | Operating-screen CLAR stays stock. |
 | MAIN hooks | `0x022F42`, `0x022284`, `0x022402`, `0x02A93C`, `0x0055E2`, `0x005656`, `0x005684` | Badge, labels, Menu header, timer and stock assignment saves. |
-| MAIN flash cave | `0x40D00`–`0x40F07` and `0x45000`–`0x456F7` (2304 B total) | High erased arena. |
+| MAIN flash cave | `0x40D00`–`0x40F07`, `0x45000`–`0x45747`, `0x45DFC`–`0x45F39` (2698 B code/tables + 4 B marker) | High erased arena. |
 | MAIN scratch RAM | `0xFF900C`–`0xFF9015` and `0xFF9070`–`0xFF908E` (41 B) | Existing page cache, numbered records and prompt state. |
-| External SPI FRAM | `0x5807`–`0x580E` and `0x5B80`–`0x5B97` (32 B) | Original eight-byte page bank plus six independent numbered keys. |
+| External SPI FRAM | `0x5807`–`0x580E` and `0x5B80`–`0x5B97` (32 B) | Original eight-byte page bank plus six independent Menu or MODS overrides. |
 
 ### Build & verify
 
