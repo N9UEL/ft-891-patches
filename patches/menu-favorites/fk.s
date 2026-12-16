@@ -1,8 +1,8 @@
 ; MAIN 01-10, FK v1. Stock owns framing, case folding, queue and transmission.
 ; Parse the counted parameters, never a sentinel in the 60-byte staging slot.
-; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot (0..2 FAV, 40..45 PAGES, 80..82 KEYS,
-; c0..cb MODEKEYS) or pending destination error. R2L = cursor or proposed
-; entry (ff means ineligible).
+; ER6 walks up to ER5 (exclusive). R4L = operation, R4H = slot (0..2 FAV,
+; 20..21 MULTI, 40..45 PAGES, 80..82 KEYS, c0..cb MODEKEYS) or pending
+; destination error. R2L = cursor or proposed entry (ff means ineligible).
 	.h8300sx
 	.text
 	.align 2
@@ -53,12 +53,17 @@ _fav_fk:
 	cmp.l #0x4641562c, er0         ; FAV, including the delimiter
 	beq .Lletter
 	cmp.b #8, r3h
-	bne .Lpages
+	bne .Lfive
 	jsr @fk_modekeys_slot:24
 	bra .Loperation
-.Lpages:
+.Lfive:
 	cmp.b #5, r3h
 	bne .Lkeys
+	cmp.l #0x4d554c54, er0        ; MULT
+	bne .Lpages
+	jsr @fk_multi_slot:24
+	bra .Loperation
+.Lpages:
 	jsr @fk_pages_slot:24
 	bra .Loperation
 .Lkeys:
@@ -150,7 +155,7 @@ _fav_fk:
 	bne .Lformat:16
 	bsr .Lpair:16
 	bcs .Lformat:16
-	cmp.b #0x40, r4h
+	cmp.b #0x20, r4h
 	blo .Lfav_func
 	cmp.b #42, r0l                ; F-LIST saves before checking mode validity
 	bhi .Lcomplete
@@ -193,17 +198,10 @@ _fav_fk:
 	mov.l #.Lresource_row, er0
 	cmp.b #0, r2l
 	beq .Lappend:16
-	mov.l er3, er0
-	bne .Llayout
-	jsr @fk_layout_row:24
-.Llayout:
+	jsr @fk_extra_row:24
 	mov.l er0, er0
-	beq .Lfav_only
-	cmp.b #1, r2l
-	beq .Lappend:16
-	dec.b r2l                     ; at most one plain layout after FAV
-.Lfav_only:
-	cmp.b #1, r2l
+	bne .Lappend:16
+	mov.b r2l, r2l
 	bne .Lcursor:16
 	bra .Lend
 .Lslot:
@@ -219,6 +217,12 @@ _fav_fk:
 	mov.l #.Llist_end, er0
 	bra .Lappend:16
 .Lbinding:
+	btst #5, r4h
+	beq .Lprobe
+	cmp.b #'R', r4l
+	beq .Lread_write
+	jsr @fk_multi_allowed:24
+.Lprobe:
 	cmp.b #'Q', r4l
 	bne .Lread_write
 	mov.l #.Lyes, er0
@@ -239,14 +243,20 @@ _fav_fk:
 	btst #7, r1l
 	bne .Lplain
 	btst #6, r1l
+	bne .Lpage
+	btst #5, r1l
 	beq .Lload:16
+	jsr @fk_multi_binding:24
+	bra .Ltagged_result
+.Lpage:
 	and.b #0x3f, r1l
 	jsr @fk_pages_binding:24
+	mov.l #cat_cmd_buffer+15, er1
+.Ltagged_result:
 	cmp.b #0xfe, r0l
 	beq .Lbusy:16
 	cmp.b #0xff, r0l
 	beq .Lsave_error:16
-	mov.l #cat_cmd_buffer+15, er1
 	cmp.b #0xa0, r0l
 	bne .Lreport_key:16
 	mov.b #'V', r0h

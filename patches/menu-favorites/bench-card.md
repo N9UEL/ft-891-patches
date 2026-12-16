@@ -2,6 +2,13 @@
 
 Use this checklist when testing `patches/menu-favorites` on a physical FT-891 running stock MAIN `01-10` (decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`).
 
+## 1.6 · Idle MULTI — future receive-only qualification, not performed
+
+- [ ] Follow the [dial checklist](../idle-multi/bench-card.md) with Idle MULTI
+  0.3. On each layout below expect `MULTI,003` immediately before `END`.
+  Without a compatible dial owner, check the original walks below and
+  `RESOURCE` on `FK01R,MULTI,NORMAL;`. Don't write to missing resources.
+
 ## 1.5 · Per-mode A/B/C — future receive-only qualification, not performed
 
 - [ ] Use the CAT precautions below with community modekeys 1.0, **not**

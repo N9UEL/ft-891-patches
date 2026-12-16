@@ -6,6 +6,7 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 
 *(Mockup highlights the Shift-layer favorite boxes in red for clarity; they render as inverted monochrome black boxes on the actual 160×48 LCD.)*
 
+> **1.6 adds [both Idle MULTI 0.3 bindings](../idle-multi/README.md#configure-both-dials-over-cat) on any key layout.** Simulator only.
 > **1.5 adds [per-mode key configuration](#changing-a-per-mode-key-over-cat) for community modekeys 1.0.** Simulator only.
 > **1.4 connects the shared FK handler to [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat).** Simulator only.
 > **1.3 adds [plain A/B/C configuration](#changing-a-plain-key-over-cat) to the [FK interface](#changing-a-favorite-over-cat) introduced in 1.2.** Both are simulator-only.
@@ -74,8 +75,11 @@ To point **F+B** at **16-03** without opening the editor, use one exclusive
 CAT connection on idle receive. Close popups, release the keys and leave TX
 Watch off. Check `AI;` returns `AI0;` first. Stop if not; FK never changes AI.
 Send one request at a time and wait for its exact reply. Walk discovery to
-`END` and probe every proposed change before writing any. With the default
-F+B and an older, panel-only Soft-key pages build:
+`END` and probe every proposed change before writing any. The examples here
+omit Idle MULTI. With [Idle MULTI 0.3](../idle-multi/README.md#configure-both-dials-over-cat),
+expect `MULTI,003` just before `END`, even if there is no plain-key resource.
+
+For example, with the default F+B and an older, panel-only Soft-key pages build:
 
 | Request | Reply |
 | --- | --- |
@@ -95,8 +99,8 @@ read again instead of retrying.
 On that layout only `FAV` is available. `FK01A,FAV,B,000;` returns `FK01A,FAV,B,000,END;`:
 there are no dynamic actions. Use `MENU:` with four digits or `FUNC:` with
 two (e.g. WIDTH is `FUNC:10`). `Q` returns `N` for unavailable actions,
-including functions 18, 19, 41 and 42. See the pinned [CAT protocol](https://github.com/rwjblue/ft-891-firmware-study/blob/74e7f6ae43f3d5d3b197432273822bd266babcce/docs/configuration-protocol.md)
-and [preset IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/74e7f6ae43f3d5d3b197432273822bd266babcce/docs/configuration-presets.md).
+including functions 18, 19, 41 and 42. See the pinned [CAT protocol](https://github.com/rwjblue/ft-891-firmware-study/blob/0f6151ddead0fea2de11650362de6c0d0751f483/docs/configuration-protocol.md)
+and [preset IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/0f6151ddead0fea2de11650362de6c0d0751f483/docs/configuration-presets.md).
 
 ### Changing a plain key over CAT
 
@@ -194,7 +198,7 @@ Optional MAIN interface: check `FPW1` at `0x43FFC` before calling `0x44000` with
 Stock normalizes case and can reject TX Watch traffic or a 55-byte request
 with `?;` before dispatch. Check version before syntax, including the 46-byte
 v1 limit. Validate the counted fields before checking idle RX, destination,
-cursor and eligibility. The longest negative probe reply is 39 bytes for KEYS, 42 for PAGES or 47 for MODEKEYS,
+cursor and eligibility. The longest negative probe reply is 39 bytes for KEYS, 42 for PAGES, 45 for MULTI or 47 for MODEKEYS,
 within the 56-byte limit. Reuse the 60-byte staging slot and stock reply
 routine at `0x1936A`.
 
@@ -242,18 +246,23 @@ Invalid or incomplete records return `SAVE`, not guessed defaults. The
 owner has no checksum: corruption to another valid ID is indistinguishable
 from an assignment.
 
+[MULTI](fk-multi.s) appends a row after any plain-key provider, or after
+`FAV` alone. Both discovery and direct access require [the matching dial
+owner](../idle-multi/README.md#optional-fk-owner). `Q` and `W` use its panel
+validator, not the favorite or plain-key function lists.
+
 ### Resource footprint
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
 | MAIN hooks | `0x00B940`, `0x02A940`, `0x019444` | Encoder route, tick and FK handler pointer. Display Bus slot 0 (`0x44300`) supplies the live toast. |
-| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45DB4`, `0x46000`–`0x4618C`, `0x46500`–`0x467A3` (4558 B total) | FK uses 1461 + 397 + 676 B, up 728 B from 1.4. |
+| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45DD0`, `0x46000`–`0x4618C`, `0x46500`–`0x467A3`, `0x46800`–`0x46939` (4900 B total) | FK uses 1489 + 397 + 676 + 314 B, up 342 B from 1.5. |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |
 
 Checked against the [upstream ledgers](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/docs),
-local manifests and a stock MAIN image. The three FK regions leave room for
+local manifests and a stock MAIN image. The four FK regions leave room for
 [the MODS shortcut work](https://github.com/rwjblue/ft-891-patches/pull/154)
 at `0x45DFC`–`0x45F39` and FKP1 at `0x461F8`–`0x46488`. No new RAM, FRAM or hooks.
 
@@ -265,13 +274,13 @@ After [toolchain setup](../../CONTRIBUTING.md#optional-h8sx-cross-toolchain-and-
 [study v1 inputs](https://github.com/rwjblue/ft-891-firmware-study/tree/74e7f6ae43f3d5d3b197432273822bd266babcce/data/configuration/v1).
 The H8SX harness injects short reads, dropped saves, stale neighbors and
 late transitions. It checks balanced returns and a 48-byte stack guard with
-stubbed stock calls, not a hardware stack bound. With [study `79f901ae`](https://github.com/rwjblue/ft-891-firmware-study/tree/79f901ae7c87b73ec0769c35ed4bae41cf5d0cc8)
+stubbed stock calls, not a hardware stack bound. With [study `0f6151dd`](https://github.com/rwjblue/ft-891-firmware-study/tree/0f6151ddead0fea2de11650362de6c0d0751f483)
 (same fixtures) and the [pinned 891flash inputs](../../data/891flash.toml),
 run `mise -E h8 run test-acceptance menu-favorites -k test_fk` with private
 stock. RadioSim exercised 159 Menu and 39 function codes for FAV, all 43
 functions for KEYS and MODEKEYS, all twelve per-mode slots, ten mode choices,
-layout exclusion,
-write counts, panel rebinding, restart, AI, TX Watch, 54/55-byte framing,
+both dials with and without a plain-key provider, all 155 editable Menu and
+17 adjustable function codes for MULTI, layout exclusion, write counts, panel rebinding, restart, AI, TX Watch, 54/55-byte framing,
 ID, EX, VS and the scope **MAIN** ZS parser, not scope DSP. A split write
 completed with a 5 ms simulated gap; at 50 ms the partial request expired.
 These timings are not serial-port guarantees.

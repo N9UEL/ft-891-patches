@@ -1,6 +1,6 @@
 name = "FT-891 Two-Dial Idle & Shifted MULTI Knob"
-version = "0.2.0"
-note = "Adds two on-radio customizable MULTI knob dials for MAIN 01-10: Dial 1 fires only when plain MULTI would otherwise be a stock no-op (non-adjustable focused soft key), and Dial 2 ([F] + turn MULTI) is available on the RX operating screen. Both dials support any adjustable F-LIST item or editable Menu item (e.g., 16-01 HF SSB PWR) with a live operating-screen toast. Stacks cleanly with patches/key-bus and patches/menu-favorites."
+version = "0.3.0"
+note = "Adds two on-radio customizable MULTI knob dials for MAIN 01-10: Dial 1 fires only when plain MULTI would otherwise be a stock no-op (non-adjustable focused soft key), and Dial 2 ([F] + turn MULTI) is available on the RX operating screen. Both dials support any adjustable F-LIST item or editable Menu item (e.g., 16-01 HF SSB PWR) with a live operating-screen toast. With Menu Favorites 1.6, FK v1 reads and replaces both bindings on idle RX without adjusting either setting."
 requires = ["key-bus"]
 
 [testing]
@@ -31,6 +31,33 @@ address = 0x41200
 sources = ["entry.s"]
 over = "erased"
 size = 1628
+
+# FKM1: identify both panel bind handlers and the rotation hook.
+[[target.main.ptr]]
+address = 0x469f0
+symbol = "_im_long_hold"
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x469f4
+symbol = "_im_f_chord"
+over = "erased"
+
+[[target.main.ptr]]
+address = 0x469f8
+symbol = "_im_multi_knob"
+over = "erased"
+
+[[target.main.bytes]]
+address = 0x469fc
+hex = "464b4d31"
+expect = "ffffffff"
+
+[[target.main.place]]
+address = 0x46a00
+sources = ["fk-multi.s"]
+over = "erased"
+size = 352
 
 # key-bus slot 0 (MULTI push) across all 5 tables (0x40000..0x40200)
 [[target.main.ptr]]
@@ -82,6 +109,8 @@ insn = "jsr"
 symbol = "_im_toast_overlay"
 
 [target.main.symbols]
+fk_idle = 0x46000
+cat_cmd_buffer = 0xff81c8
 fram_read_block = 0x00379c
 fram_write_block = 0x00387c
 function_grid_cursor_to_func_id = 0x0042e0

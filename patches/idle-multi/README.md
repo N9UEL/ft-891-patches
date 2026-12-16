@@ -6,6 +6,8 @@ Gives the **MULTI** knob **two on-radio programmable functions** — one when yo
 
 *(Mockup highlights the live toast bars and Shift preview in red for clarity; they render monochrome black on the actual 160×48 LCD.)*
 
+> **0.3: simulator only.** With [Menu Favorites](../menu-favorites/README.md) 1.6, [configure both dials over CAT](#configure-both-dials-over-cat). This adds no gesture and does not resolve [#70](https://github.com/rwjblue/ft-891-patches/issues/70).
+>
 > **0.2: simulator only (`cpu`).** Menu dials now show the setting and value on separate lines on stock PANEL. No change to bindings or dial routing. **Suspected problem** on [2026-12-12, MAIN build `0CC-000QW3`](../../docs/bench-2026-12-12.md) (v0.1, `5e7769b3221f…` only). F + turn beeped and dismissed Shift preview; plain MULTI showed no effect after an attempted WDH binding. Actual value changes are unknown ([#70](https://github.com/rwjblue/ft-891-patches/issues/70)). See the [open bench checks](bench-card.md).
 
 ## How to use it
@@ -31,6 +33,44 @@ Gives the **MULTI** knob **two on-radio programmable functions** — one when yo
 - **Editable Menu items** step through the radio's own Menu value editor, persist automatically to FRAM, and display the item name above its value (for example, `HF SSB PWR` above `49`, in watts). This is a setting, not a measurement.
 - Non-editable Menu entries (`17-01 RESET` and `18-01`–`18-03` firmware version displays) are excluded from binding and stay 100% stock.
 
+### Configure both dials over CAT
+
+Build **Idle MULTI 0.3** with **Menu Favorites 1.6**, Key Bus and Display Bus
+from stock MAIN. Neither feature requires the other for panel use. Older
+versions don't offer the `MULTI` resource. Check discovery, not the build code.
+
+`NORMAL` is Dial 1 (idle turn, bit 0); `SHIFT` is Dial 2 (F + turn, bit 1).
+For example, replace Dial 2's default power binding with MONITOR without
+changing power, monitor level or Dial 1. Follow the [idle receive and
+confirmation rules](../menu-favorites/README.md#changing-a-favorite-over-cat).
+Use one exclusive connection with TX Watch off and `AI;` → `AI0;`.
+
+| Request | Reply on a global-key build |
+| --- | --- |
+| `FK01C,00;` | `FK01C,00,FAV,007,01;` |
+| `FK01C,01;` | `FK01C,01,KEYS,007,02;` |
+| `FK01C,02;` | `FK01C,02,MULTI,003,03;` |
+| `FK01C,03;` | `FK01C,03,END;` |
+| `FK01R,MULTI,NORMAL;` | `FK01V,MULTI,NORMAL,FUNC:10;` |
+| `FK01R,MULTI,SHIFT;` | `FK01V,MULTI,SHIFT,MENU:1601;` |
+| `FK01Q,MULTI,SHIFT,FUNC:03;` | `FK01Q,MULTI,SHIFT,FUNC:03,Y;` |
+| **After confirmation:** `FK01W,MULTI,SHIFT,FUNC:03;` | `FK01V,MULTI,SHIFT,FUNC:03;` |
+| `FK01R,MULTI,SHIFT;` | `FK01V,MULTI,SHIFT,FUNC:03;` |
+
+Follow each next cursor to `END`. `PAGES` or `MODEKEYS` can replace `KEYS`.
+If the plain layout has no compatible provider, `FK01C,01;` instead returns
+`FK01C,01,MULTI,003,02;`, followed by `END` at `02`.
+
+Only adjustable F-LIST functions and editable Menu items through `16-23`
+qualify, just like the panel. Probe first. `FUNC:04` (SPL), reset, version
+rows, pages and tools get `N`; `FK01A,MULTI,NORMAL,000;` returns
+`FK01A,MULTI,NORMAL,000,END;`. A `Y` does not enable the function. **Hold F
+without turning** to check `MLT:MON` after the exchange. The next intentional
+turn is a separate action and can change a setting.
+
+Stop on any error or uncertain reply. `SAVE` doesn't imply rollback: reconnect,
+rediscover and reread **both** slots before considering a new change.
+
 ## Stacking & compatibility
 
 - **Target:** MAIN `01-10` only (no PANEL or DSP patch).
@@ -46,13 +86,33 @@ Gives the **MULTI** knob **two on-radio programmable functions** — one when yo
 - **Menu stepping & toast overlay (`0x022F6C`):** For Menu bindings (`0x00`–`0x9A`), temporarily selects `menu_item_index`, invokes stock `menu_edit_step` (`0x00FE20`) + `menu_save_if_dirty` (`0x004E38`), restores the user's prior menu cursor, and sets the center overlay enable (payload byte 7, bit 0). The stock formatter writes 15 bytes; staging at the start of the 28-byte slot lets us copy the first 14 to line 2 before filling line 1 with the title. In 0.1, the timer and text could both be present with no visible box.
 - **Shift preview (`f_preview[2]`):** While `[F]` is held ≥ 250 ms, renders `MLT:` + Dial 2's stock title into `op_sub_text_line` (enable bit 0 at `payload + 36`, text at `+41..55`) on Page 4.
 
+### Optional FK owner
+
+[Menu Favorites](../menu-favorites/fk-multi.s) matches `FKM1` at `0x469FC`
+and the three preceding pointers against the installed long hold, F chord
+and rotation call. [The owner](fk-multi.s) exports the panel validator at
+`0x46A00` and read/write at `0x46A04`. Only FK calls them. No second CAT hook.
+
+Reads use the live pair after a panel edit. Before the cache is loaded, FK
+reads all three bytes into CAT staging offsets 48–50. A bad marker or either
+invalid dial means **both** defaults, after a second read with different
+initial bytes confirms the bad record. FK never seeds on a read, rejection
+or unchanged assignment. A first **panel preview** can still seed defaults.
+
+A loaded pair must be valid and match FRAM before any write, even a no-op.
+A changed assignment rechecks idle RX, primes a cold cache in RAM only and
+uses the panel's `save_dial` once. FK checks all three saved and live bytes
+against the proposed record, not just the requested dial. Failed verification
+invalidates the cache. The format has no checksum or atomic rollback: damage
+that still encodes a valid pair cannot be distinguished from an assignment.
+
 ### Resource footprint
 
 | Resource | Usage | Notes |
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` key `0` (`MULTI`) + `press[1]` (`[F]`) + `f_preview[2]` (`0x40288`) — 7 × 4 B | Erased slots at `0x40000`, `0x40004`, `0x40080`, `0x40100`, `0x40180`, `0x40200`, `0x40288`. |
 | MAIN flash hooks | `0x00B98C` (`jsr`), `0x022F6C` (`jsr`) — 2 × 4 B | `multi_knob_route_dispatch` + `panel_build_operating_payload`. |
-| MAIN flash cave | `0x41200`–`0x4185B` (1628 B) | High erased arena. |
+| MAIN flash cave | `0x41200`–`0x4185B`, `0x46A00`–`0x46B5F` (1980 B placed code) | Plus 16 B at `0x469F0`–`0x469FF` for FKM1 pointers and marker. |
 | MAIN scratch RAM | `0xFF9006`–`0xFF900B` and `0xFF9017` (7 B) | Cache magic, FRAM mirror, active toast state, Dial 2 ownership for the current F press. |
 | External SPI FRAM | `0x5804`–`0x5806` (3 B) | Magic `'M'` (`0x4D`) + Dial 1 + Dial 2. |
 

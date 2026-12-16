@@ -2,6 +2,22 @@
 
 Use this checklist when testing `patches/idle-multi` (stacked with `patches/key-bus`, and optionally `patches/menu-favorites`) on a physical FT-891 running stock MAIN `01-10`.
 
+## 0.3 · FK v1 — future receive-only qualification, not performed
+
+- [ ] Use Menu Favorites 1.6, Key Bus and Display Bus. Record build, layout,
+  CAT rate, Menu cursor, power and monitor level. Use exclusive idle RX with
+  TX Watch off, no keys held and `AI;` → `AI0;`. Stop on any error, unsolicited
+  data, timeout or mismatch. Never retry an uncertain write.
+- [ ] Walk discovery through `END`, recording `MULTI,003` separately from the
+  plain layout. Record both assignments. Follow the [Shift example](README.md#configure-both-dials-over-cat)
+  if not already bound to MON. Check no spontaneous preview, toast, focus,
+  setting or key change. Hold F **without turning** and check `MLT:MON`.
+- [ ] Change NORMAL to a different receive-only binding, checking `Q` and
+  confirming before `W`. Reread both, restart and check again. Rebind one
+  dial from the panel and read it immediately after exit. Restore and verify
+  both after a cold restart. Record timing and any errors. Keep turn behavior
+  and [#70](https://github.com/rwjblue/ft-891-patches/issues/70) separate.
+
 ## Suspected problem · 2026-12-12
 
 [MAIN-only build `0CC-000QW3`, stock PANEL and DSP](../../docs/bench-2026-12-12.md) · v0.1, patch SHA-256 `5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632` only.

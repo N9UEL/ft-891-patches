@@ -70,7 +70,9 @@ in the client manifest, not as overlapping physical RAM allocations. The
   modekeys 1.0 and Favorites, [configure all four sets over CAT](menu-favorites/README.md#changing-a-per-mode-key-over-cat)
   without changing mode.
 - [Idle MULTI](idle-multi/README.md) gives the knob two assignments, plain
-  and with **F** held. [Profiles](profiles/README.md) opens four settings
+  and with **F** held. With Favorites 1.6 and Idle MULTI 0.3,
+  [configure either dial over CAT](idle-multi/README.md#configure-both-dials-over-cat)
+  without changing its setting. [Profiles](profiles/README.md) opens four settings
   slots from **MODS → PROFL**. A profile is not a full settings backup.
 
 ## Change what the radio remembers or shows
@@ -134,10 +136,10 @@ conflict is declared, not that every combination has been tested.
 | [`display-bus`](display-bus/patch.toml) · [test](display-bus/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 78 | 0 | 0 | — | — |
 | [`dual-tx-meter`](dual-tx-meter/patch.toml) · [test](dual-tx-meter/bench-card.md) | `1.0.0` | Radio tested | MAIN: 148, PANEL: 200 | 0 | 0 | — | — |
 | [`function-pages`](function-pages/patch.toml) · [test](function-pages/bench-card.md) | `0.5.0` | Simulator tested | MAIN: 1639 | 8 | 0 | key-bus, lifecycle-bus | — |
-| [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | `0.2.0` | Known issue | MAIN: 1628 | 7 | 3 | key-bus | — |
+| [`idle-multi`](idle-multi/patch.toml) · [test](idle-multi/bench-card.md) | `0.3.0` | Known issue | MAIN: 1980 | 7 | 3 | key-bus | — |
 | [`key-bus`](key-bus/patch.toml) · [test](key-bus/bench-card.md) | `1.1.0` | Simulator tested | MAIN: 1140 | 1 | 0 | — | — |
 | [`lifecycle-bus`](lifecycle-bus/patch.toml) · [test](lifecycle-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 158 | 2 | 0 | — | — |
-| [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.5.0` | Simulator tested | MAIN: 4558 | 10 | 4 | key-bus, display-bus | — |
+| [`menu-favorites`](menu-favorites/patch.toml) · [test](menu-favorites/bench-card.md) | `1.6.0` | Simulator tested | MAIN: 4900 | 10 | 4 | key-bus, display-bus | — |
 | [`mode-select`](mode-select/patch.toml) · [test](mode-select/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 626 | 1 | 0 | key-bus | — |
 | [`panel-relay`](panel-relay/patch.toml) · [test](panel-relay/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 258 | 0 | 0 | — | — |
 | [`profiles`](profiles/patch.toml) · [test](profiles/bench-card.md) | `0.3.1` | Simulator tested | MAIN: 1540 | 7 | 848 | function-pages | — |

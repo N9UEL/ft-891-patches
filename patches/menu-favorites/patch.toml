@@ -1,6 +1,6 @@
 name = "FT-891 Customizable Menu & F-LIST Favorites ([F]+[A]/[B]/[C])"
-version = "1.5.0"
-note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, edit 04-01 KEYER TYPE, global 11-07 SSB BFO, or any of the six HF and 50 MHz power settings (16-01 through 16-06) in a live overlay. Turning MULTI saves each change to that specific setting. CAT FK v1 reads and replaces these shortcuts and, on unpaged global layouts only, the plain A/B/C functions on idle RX without invoking them. With Soft-key pages 1.2, configure either page instead of global A/B/C. With compatible community modekeys 1.0 instead of pages, configure A/B/C in any mode class without switching modes."
+version = "1.6.0"
+note = "Adds 3 on-radio customizable shortcuts ([F]+[A], [F]+[B], [F]+[C]) that can each hold either any numbered menu item (01-01..18-03) or a non-momentary F-LIST function (excluding MOX, TXW and manual ATAS directions), backed by 4 bytes of external FRAM (0x5800..0x5803) and 10 bytes of MAIN scratch RAM. On RX, edit 04-01 KEYER TYPE, global 11-07 SSB BFO, or any of the six HF and 50 MHz power settings (16-01 through 16-06) in a live overlay. Turning MULTI saves each change to that specific setting. CAT FK v1 reads and replaces these shortcuts and, on unpaged global layouts only, the plain A/B/C functions on idle RX without invoking them. With Soft-key pages 1.2, configure either page instead of global A/B/C. With compatible community modekeys 1.0 instead of pages, configure A/B/C in any mode class without switching modes. With Idle MULTI 0.3, configure both dials independently of the key layout."
 requires = ["key-bus", "display-bus"]
 
 [testing]
@@ -48,7 +48,7 @@ size = 620
 address = 0x45800
 sources = ["fk.s"]
 over = "erased"
-size = 1461
+size = 1489
 
 [[target.main.place]]
 address = 0x46000
@@ -61,6 +61,12 @@ address = 0x46500
 sources = ["fk-modekeys.s"]
 over = "erased"
 size = 676
+
+[[target.main.place]]
+address = 0x46800
+sources = ["fk-multi.s"]
+over = "erased"
+size = 314
 
 # cat_handler_table[36], replacing only the stock FK rejection.
 [[target.main.ptr]]
@@ -177,6 +183,12 @@ symbol = "_fav_f_preview"
 over = "erased"
 
 [target.main.symbols]
+fk_multi_marker = 0x469fc
+fk_multi_valid = 0x46a00
+fk_multi_owner = 0x46a04
+multi_turn_call = 0x00b98c
+key_bus_multi_hold = 0x40100
+key_bus_f_multi = 0x40200
 fk_pages_marker = 0x461fc
 fk_pages_binding = 0x46200
 key_bus_f_clar = 0x40210

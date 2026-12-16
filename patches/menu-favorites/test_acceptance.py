@@ -896,6 +896,7 @@ class OwnedLayout:
         ):
             self.assert_cat(f"FK01{body};", "FK01E,RESOURCE;")
         self.assert_cat("FK01W,KEYS,B,FUNC:0;", "FK01E,FORMAT;")
+        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01E,RESOURCE;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.assertEqual(self.sim.fram_bytes(), image)
         self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, live)
@@ -914,7 +915,7 @@ class PagedCATTests(OwnedLayout, RadioTestCase):
         self.assert_no_global_keys(pages=True)
 
 
-class LegacyPagesCATTests(OwnedLayout, RadioTestCase):
+class LegacyPagesStack:
     patches = PagedCATTests.patches
 
     @classmethod
@@ -926,8 +927,260 @@ class LegacyPagesCATTests(OwnedLayout, RadioTestCase):
         image[0x461F8:0x46200] = b"\xff" * 8
         return session.snapshot_images(bytes(image), panel)[0]
 
+
+class LegacyPagesCATTests(LegacyPagesStack, OwnedLayout, RadioTestCase):
     def test_fk_old_pages_suppress_both_plain_resources(self):
         self.assert_no_global_keys()
+
+
+class MultiLayout:
+    """Exercise the same owner with each plain layout, including no plain API."""
+
+    def test_fk_multi_walk_and_independent_writes(self):
+        image = bytearray(self.sim.fram_bytes())
+        writes = self.sim.status().fram_write_count
+        state = self.ram(0xFF9006, 6)
+        resources = ["FAV,007"]
+        if self.layout:
+            resources.append(self.layout)
+        resources.append("MULTI,003")
+        for i, resource in enumerate(resources):
+            self.assert_cat(f"FK01C,{i:02};", f"FK01C,{i:02},{resource},{i + 1:02};")
+        end = len(resources)
+        self.assert_cat(f"FK01C,{end:02};", f"FK01C,{end:02},END;")
+        self.assert_cat(f"FK01C,{end + 1:02};", "FK01E,CURSOR;")
+        for slot, value in (("NORMAL", "FUNC:10"), ("SHIFT", "MENU:1601")):
+            self.assert_cat(f"FK01A,MULTI,{slot},000;", f"FK01A,MULTI,{slot},000,END;")
+            self.assert_cat(
+                f"FK01Q,MULTI,{slot},{value};", f"FK01Q,MULTI,{slot},{value},Y;"
+            )
+            self.assert_cat(f"FK01R,MULTI,{slot};", f"FK01V,MULTI,{slot},{value};")
+            self.assert_cat(
+                f"FK01W,MULTI,{slot},{value};", f"FK01V,MULTI,{slot},{value};"
+            )
+        self.assert_ram(0xFF9006, state)
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), image)
+        # No preview yet: even a changed first write must not seed twice.
+        for slot, value, record in (
+            ("SHIFT", "FUNC:03", b"M\xca\xc3"),
+            ("NORMAL", "MENU:1603", b"M\x86\xc3"),
+        ):
+            for _ in range(2):
+                self.assert_cat(
+                    f"FK01W,MULTI,{slot},{value};", f"FK01V,MULTI,{slot},{value};"
+                )
+                self.assert_cat(f"FK01R,MULTI,{slot};", f"FK01V,MULTI,{slot},{value};")
+            image[0x5804:0x5807] = record
+            writes += 3
+            self.assertEqual(self.sim.status().fram_write_count, writes)
+            self.assertEqual(self.sim.fram_bytes(), image)
+            self.assert_ram(0xFF9006, b"\x1d\x1e" + record)
+        self.assertIsNone(self.sub_line(board="panel"))
+        self.assertEqual(self.toast_timer(), 0)
+        self.assert_on_operating_screen()
+        self.assertFalse(self.dsp().tx_active)
+        with self.hold("F"):
+            self.assert_sub_line("MLT:MON", board="panel")
+        self.assert_cat(*VECTORS["exchange"]["change"])
+        if self.layout:
+            target = {
+                "KEYS,007": "KEYS,B",
+                "PAGES,03F": "PAGES,P2B",
+                "MODEKEYS,FFF": "MODEKEYS,CWB",
+            }[self.layout]
+            self.assert_cat(f"FK01W,{target},FUNC:10;", f"FK01V,{target},FUNC:10;")
+        else:
+            self.assert_cat("FK01R,KEYS,B;", "FK01E,RESOURCE;")
+            self.assert_cat("FK01R,PAGES,P2B;", "FK01E,RESOURCE;")
+        self.power_cycle()
+        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,MENU:1603;")
+        self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,FUNC:03;")
+        for bank, *_, request, reply in VECTORS["bindings"]:
+            if bank == "multi":
+                self.assert_cat(request, reply)
+        self.assert_fram(0x5804, b"M\x86\x84")
+        self.assert_cat(*VECTORS["exchange"]["verify"])
+        if self.layout:
+            self.assert_cat(f"FK01R,{target};", f"FK01V,{target},FUNC:10;")
+        self.assert_cat("EX1601;", "EX1601050;")
+        self.assert_wdt_healthy()
+
+
+class MultiCATTests(MultiLayout, RadioTestCase):
+    patches = (*FavoritesCATTests.patches, "idle-multi")
+    layout = "KEYS,007"
+
+    def test_fk_multi_panel_eligibility_and_no_invocation(self):
+        # The panel's adjustable controls, not all F-LIST IDs or FAV's exclusions.
+        adjustable = {2, 3, 8, 9, 10, 11, 12, 14, 15, 17, 30, 32, 33, 36, 37, 38, 39}
+        choices = [
+            (f"FUNC:{n:02}", 0xC0 + n if n in adjustable else None)
+            for n in STOCK["functions"].values()
+        ]
+        choices.extend(
+            (
+                f"MENU:{section:02}{row:02}",
+                self.menu_index(f"{section:02}-{row:02}") if section <= 16 else None,
+            )
+            for section, count in enumerate(STOCK["menu_counts"], 1)
+            for row in range(1, count + 1)
+        )
+        image = bytearray(self.sim.fram_bytes())
+        settings = self.ram(0xFF8DCC, 6)
+        cursor = self.ram(0xFF8CD6, 2)
+        focus = self.ram(0xFF8CED, 4)
+        active = self.ram(0xFF241C)
+        for value, entry in choices:
+            flag = "N" if entry is None else "Y"
+            self.assert_cat(
+                f"FK01Q,MULTI,NORMAL,{value};",
+                f"FK01Q,MULTI,NORMAL,{value},{flag};",
+                wait_ms=15,
+            )
+            reply = "FK01E,VALUE;" if entry is None else f"FK01V,MULTI,NORMAL,{value};"
+            self.assert_cat(f"FK01W,MULTI,NORMAL,{value};", reply, wait_ms=15)
+            if entry is not None:
+                image[0x5804:0x5807] = bytes((0x4D, entry, 0x84))
+            self.assertEqual(self.sim.fram_bytes(), image)
+            self.assert_ram(0xFF241C, active)
+            self.assert_ram(0xFF8DCC, settings)
+            self.assert_ram(0xFF8CD6, cursor)
+            self.assert_ram(0xFF8CED, focus)
+            self.assert_ram(0xFF9060, bytes(4))
+            self.assertEqual(self.toast_timer(), 0)
+            self.assertFalse(self.dsp().tx_active)
+        self.assert_on_operating_screen()
+        self.assert_wdt_healthy()
+
+    def test_fk_multi_invalid_and_busy_are_read_only(self):
+        writes = self.sim.status().fram_write_count
+        for slot in ("SHIFT", "NORMAL"):
+            for value in (
+                "MENU:0000",
+                "MENU:1624",
+                "FUNC:43",
+                "FUNC:99",
+                "PAGE:MODS",
+                "TOOL:QTUNE",
+                "TOOL:ABCDEFGHIJKLMNOPQR",
+            ):
+                self.assert_cat(
+                    f"FK01Q,MULTI,{slot},{value};", f"FK01Q,MULTI,{slot},{value},N;"
+                )
+                self.assert_cat(f"FK01W,MULTI,{slot},{value};", "FK01E,VALUE;")
+        for body, error in (
+            ("A,MULTI,NORMAL,999", "CURSOR"),
+            ("A,MULTI,NORMA,999", "SLOT"),
+            ("W,MULTI,SHIFTA,FUNC:43", "SLOT"),
+            ("R,MULTI,SHIFT01", "FORMAT"),
+            ("Q,MULTI,SHIFT,TOOL:ABCDEFGHIJKLMNOPQRS", "FORMAT"),
+            ("R,MULTIX,NORMAL", "RESOURCE"),
+            ("R,MULTI,SHIF", "SLOT"),
+        ):
+            self.assert_cat(f"FK01{body};", f"FK01E,{error};")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assert_fram(0x5804, b"\xff" * 3)
+        with self.hold("F"):
+            # Preview itself seeds FRAM. Isolate that event from CAT.
+            self.assert_fram(0x5804, b"M\xca\x84")
+            image = self.sim.fram_bytes()
+            writes = self.sim.status().fram_write_count
+            for body in (
+                "C,02",
+                "A,MULTI,NORMAL,002",
+                "R,MULTI,SHIFT",
+                "Q,MULTI,NORMAL,FUNC:04",
+                "W,MULTI,X,FUNC:10",
+                "W,MULTI,SHIFT,FUNC:03",
+            ):
+                self.assert_cat(f"FK01{body};", "FK01E,BUSY;")
+            self.assert_cat("FK02R,MULTI,SHIFT;", "FK01E,VERSION;")
+            self.assert_cat("FK01W,MULTI,NORMAL,FUNC:0;", "FK01E,FORMAT;")
+        self.assert_cat("FK01W,MULTI,SHIFT,MENU:1601;", "FK01V,MULTI,SHIFT,MENU:1601;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.cat("FA014200000;")
+        self.ptt(True)
+        self.assertTrue(self.ram(0xFF2011)[0] & 0x80)
+        self.assert_cat("FK01W,MULTI,NORMAL,MENU:1603;", "FK01E,BUSY;")
+        self.ptt(False)
+        self.assert_fram(0x5804, b"M\xca\x84")
+
+    def test_fk_multi_panel_edits_and_divergence(self):
+        self.long_hold("F", hold_ms=2250)
+        self.turn_multi(self.menu_index("02-01"))
+        self.long_hold("MULTI")
+        self.assert_cat("FK01W,MULTI,SHIFT,FUNC:03;", "FK01E,BUSY;")
+        self.tap("F")
+        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,MENU:0201;")
+        self.tap("F")
+        self.turn_multi(3)
+        self.chord("F", "MULTI", pre_ms=150)
+        self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,FUNC:03;")
+        image = bytearray(self.sim.fram_bytes())
+        image[0x5806] = 0xCA
+        self.sim.load_fram(bytes(image))
+        writes = self.sim.status().fram_write_count
+        self.assert_cat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,FUNC:03;")
+        self.assert_cat("FK01W,MULTI,SHIFT,FUNC:03;", "FK01E,SAVE;")
+        self.assert_cat("FK01W,MULTI,NORMAL,MENU:1601;", "FK01E,SAVE;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assertEqual(self.sim.fram_bytes(), image)
+        self.assert_ram(0xFF9008, b"M\x03\xc3")
+
+    def test_fk_multi_bad_record_defaults_as_a_pair(self):
+        for invalid in (b"X\x03\xc3", b"M\xc4\xc3", b"M\x03\xff", b"M\x03\x9b"):
+            self.sim.restore(self._boot_snapshot)
+            image = bytearray(self.sim.fram_bytes())
+            image[0x5804:0x5807] = invalid
+            self.sim.load_fram(bytes(image))
+            writes = self.sim.status().fram_write_count
+            self.assert_cat("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,FUNC:10;")
+            self.assert_cat(
+                "FK01W,MULTI,SHIFT,MENU:1601;", "FK01V,MULTI,SHIFT,MENU:1601;"
+            )
+            self.assertEqual(self.sim.status().fram_write_count, writes)
+            self.assertEqual(self.sim.fram_bytes(), image)
+            self.assert_cat(
+                "FK01W,MULTI,SHIFT,MENU:1623;", "FK01V,MULTI,SHIFT,MENU:1623;"
+            )
+            image[0x5804:0x5807] = b"M\xca\x9a"
+            self.assertEqual(self.sim.status().fram_write_count, writes + 3)
+            self.assertEqual(self.sim.fram_bytes(), image)
+
+
+class IncompatibleMultiCATTests(RadioTestCase):
+    patches = MultiCATTests.patches
+
+    @classmethod
+    def stack_snapshot(cls, session):
+        main, panel = session.build_stack(cls.patches)
+        assert main[0x469FC:0x46A00] == b"FKM1"
+        image = bytearray(main)
+        image[0x469FC:0x46A00] = b"FKM2"
+        return session.snapshot_images(bytes(image), panel)[0]
+
+    def test_fk_multi_unknown_abi_not_discoverable_or_callable(self):
+        with self.hold("F"):
+            self.assert_sub_line("MLT:HF SSB PWR", board="panel")
+        writes = self.sim.status().fram_write_count
+        self.assert_cat("FK01C,01;", "FK01C,01,KEYS,007,02;")
+        self.assert_cat("FK01C,02;", "FK01C,02,END;")
+        for body in (
+            "R,MULTI,NORMAL",
+            "A,MULTI,BAD,001",
+            "Q,MULTI,SHIFT,FUNC:10",
+            "W,MULTI,SHIFT,FUNC:10",
+        ):
+            self.assert_cat(f"FK01{body};", "FK01E,RESOURCE;")
+        self.assertEqual(self.sim.status().fram_write_count, writes)
+        self.assert_fram(0x5804, b"M\xca\x84")
+
+
+class MultiLegacyPagesCATTests(MultiLayout, LegacyPagesStack, RadioTestCase):
+    patches = (*LegacyPagesStack.patches, "idle-multi")
+    layout = None
 
 
 class ModeKeysStack:
@@ -1055,7 +1308,8 @@ class ModeKeysCATTests(ModeKeysStack, OwnedLayout, RadioTestCase):
             self.assert_ram(MAIN_SOFT_KEY_ASSIGNMENTS, bytes((9, 13, 8)))
 
 
-class MixedModeKeysCATTests(ModeKeysStack, RadioTestCase):
+class MixedModeKeysCATTests(MultiLayout, ModeKeysStack, RadioTestCase):
+    layout = "MODEKEYS,FFF"
     patches = (
         *ModeKeysStack.patches,
         "idle-multi",
@@ -1126,7 +1380,7 @@ class MixedModeKeysCATTests(ModeKeysStack, RadioTestCase):
             self.assert_cat(f"FK01W,MODEKEYS,{slot},FUNC:99;", "FK01E,SLOT;")
         self.assert_cat("FK01R,MODEKEYX,CWA;", "FK01E,RESOURCE;")
         self.assert_cat("FK01A,MODEKEYS,FMB,001;", "FK01E,CURSOR;")
-        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01E,RESOURCE;")
+        self.assert_cat("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,FUNC:10;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.assertEqual(self.sim.fram_bytes(), image)
         self.assert_cat(*VECTORS["exchange"]["change"])
@@ -1163,7 +1417,8 @@ class FavoritesCATBusTests(RadioTestCase):
         self.assert_wdt_healthy()
 
 
-class FavoritesCATStackTests(EmbeddedMainStack, RadioTestCase):
+class FavoritesCATStackTests(MultiLayout, EmbeddedMainStack, RadioTestCase):
+    layout = "PAGES,03F"
     patches = (*EmbeddedMainStack.patches, "tx-bus")
 
     @classmethod

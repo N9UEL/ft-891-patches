@@ -46,6 +46,15 @@ mode_saves: .space 1
 mode_fault: .space 1
 	.align 4
 mode_fram: .space 14
+	.align 4
+	.global fk_multi_marker, multi_turn_call, key_bus_multi_hold, key_bus_f_multi
+multi_hold: .space 4
+multi_chord: .space 4
+multi_turn: .space 4
+fk_multi_marker: .space 4
+multi_turn_call: .space 4
+key_bus_multi_hold: .space 4
+key_bus_f_multi: .space 4
 
 	.section .rodata
 fk_pairs:
@@ -157,6 +166,35 @@ fk_plain:
 	.asciz "FK01W,KEYS,A,FUNC:10X;", "FK01E,FORMAT;"
 	.asciz "FK01Q,KEYS,B,TOOL:QTUNE;", "FK01Q,KEYS,B,TOOL:QTUNE,N;"
 	.asciz "FK01R,FAV,B;", "FK01V,FAV,B,MENU:1603;"
+	.byte 0
+fk_missing_multi:
+	.asciz "FK01C,02;", "FK01C,02,END;"
+	.asciz "FK01W,MULTI,NORMAL,FUNC:10;", "FK01E,RESOURCE;"
+	.asciz "FK01A,MULTI,BAD,001;", "FK01E,RESOURCE;"
+	.byte 0
+fk_multi:
+	.asciz "FK01C,01;", "FK01C,01,KEYS,007,02;"
+	.asciz "FK01C,02;", "FK01C,02,MULTI,003,03;"
+	.asciz "FK01C,03;", "FK01C,03,END;"
+	.asciz "FK01C,04;", "FK01E,CURSOR;"
+	.asciz "FK01A,MULTI,NORMAL,000;", "FK01A,MULTI,NORMAL,000,END;"
+	.asciz "FK01A,MULTI,SHIFT,001;", "FK01E,CURSOR;"
+	.asciz "FK01Q,MULTI,NORMAL,TOOL:ABCDEFGHIJKLMNOPQR;", "FK01Q,MULTI,NORMAL,TOOL:ABCDEFGHIJKLMNOPQR,N;"
+	.asciz "FK01Q,MULTI,SHIFT,FUNC:10;", "FK01Q,MULTI,SHIFT,FUNC:10,Y;"
+	.asciz "FK01W,MULTI,NORMAL,FUNC:04;", "FK01E,VALUE;"
+	.asciz "FK01W,MULTI,SHIFT,MENU:1701;", "FK01E,VALUE;"
+	.asciz "FK01W,MULTI,SHIFT,MENU:1601;", "FK01V,MULTI,SHIFT,MENU:1601;"
+	.asciz "FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,FUNC:10;"
+	.asciz "FK01W,MULTI,NORMAL,FUNC:10;", "FK01V,MULTI,NORMAL,FUNC:10;"
+	.asciz "FK01W,MULTI,NORMAL,MENU:1601;", "FK01E,SAVE;"
+	.asciz "FK01W,MULTI,SHIFT,FUNC:10;", "FK01E,BUSY;"
+	.asciz "FK01W,MULTI,SHIFTT,FUNC:43;", "FK01E,SLOT;"
+	.asciz "FK01R,MULTX,SHIFT;", "FK01E,RESOURCE;"
+	.byte 0
+fk_multi_only:
+	.asciz "FK01C,01;", "FK01C,01,MULTI,003,02;"
+	.asciz "FK01C,02;", "FK01C,02,END;"
+	.asciz "FK01C,03;", "FK01E,CURSOR;"
 	.byte 0
 fk_plain_invalid:
 	.asciz "FK01R,KEYS,A;", "FK01E,SAVE;"
@@ -303,6 +341,35 @@ fk_pages_binding:
 	rts
 .Lpage_ok:
 	mov.b r1h, r0l
+	rts
+
+; Exercise the parser ABI here; idle-multi/test_sim.s runs the real owner.
+	.global fk_multi_valid, fk_multi_owner
+fk_multi_valid:
+	mov.l #0xdead0001, er1
+	cmp.b #0x84, r0l
+	beq .Lvalid_dial
+	cmp.b #0xca, r0l
+	beq .Lvalid_dial
+	sub.b r0l, r0l
+	rts
+.Lvalid_dial:
+	mov.b #1, r0l
+	rts
+fk_multi_owner:
+	mov.b #0xca, r0l
+	cmp.w #0xff00, r1
+	beq .Lreturn_dial
+	cmp.w #0xca00, r1
+	beq .Lreturn_dial
+	mov.b #0x84, r0l
+	cmp.w #0x8401, r1
+	beq .Lreturn_dial
+	mov.b #0xfe, r0l
+	cmp.w #0xca01, r1
+	beq .Lreturn_dial
+	mov.b #0xff, r0l
+.Lreturn_dial:
 	rts
 
 test_fk:
@@ -472,48 +539,48 @@ test_fk:
 	bclr #0, @key_bus_f_clar:24
 	no_layout
 	bset #0, @key_bus_f_clar:24
-	.macro mode_cases name
+	.macro run_cases name
 	mov.l #\name, er4
 	bsr .Lcases:16
 	bne .Lfk_bad:16
 	.endm
 	bclr #0, @modekeys_magic:24
-	mode_cases fk_transition
+	run_cases fk_transition
 	bset #0, @modekeys_magic:24
 	bset #1, @operating_mode:24
-	mode_cases fk_transition
+	run_cases fk_transition
 	bclr #1, @operating_mode:24
 	mov.b #0xfe, r0l
 	mov.b r0l, @soft_key_assignments:24
-	mode_cases fk_mode_invalid
+	run_cases fk_mode_invalid
 	mov.b #9, r0l
 	mov.b r0l, @soft_key_assignments:24
-	mode_cases fk_modes
+	run_cases fk_modes
 	bset #0, @busy_during_load:24
-	mode_cases fk_mode_busy
+	run_cases fk_mode_busy
 	bclr #0, @busy_during_load:24
 	bclr #0, @tx_rx_seq_state:24
 	bset #0, @mode_fault:24
-	mode_cases fk_mode_busy
+	run_cases fk_mode_busy
 	bclr #0, @mode_fault:24
 	bclr #1, @operating_mode:24
 	bset #1, @mode_fault:24
-	mode_cases fk_mode_failed
+	run_cases fk_mode_failed
 	bclr #1, @mode_fault:24
 	mov.b @mode_saves:24, r0l
 	cmp.b #1, r0l
 	bne .Lfk_bad:16
 	bset #0, @drop_write:24
-	mode_cases fk_mode_failed
+	run_cases fk_mode_failed
 	bclr #0, @drop_write:24
 	bset #3, @mode_fault:24
-	mode_cases fk_mode_failed
+	run_cases fk_mode_failed
 	bclr #3, @mode_fault:24
 	bset #2, @mode_fault:24
-	mode_cases fk_mode_failed
+	run_cases fk_mode_failed
 	bclr #2, @mode_fault:24
 	bclr #1, @mode_fault:24
-	mode_cases fk_mode_changed
+	run_cases fk_mode_changed
 	mov.b @mode_saves:24, r0l
 	cmp.b #5, r0l
 	bne .Lfk_bad:16
@@ -526,7 +593,7 @@ test_fk:
 	; Verification succeeds in FRAM, but an invalid live target must
 	; abort publication rather than replace the bad byte and report OK.
 	bset #4, @mode_fault:24
-	mode_cases fk_mode_live_invalidated
+	run_cases fk_mode_live_invalidated
 	bclr #4, @mode_fault:24
 	mov.l @soft_key_assignments:24, er0
 	cmp.l #0x09fe0803, er0
@@ -537,6 +604,33 @@ test_fk:
 	mov.b @keys_saves:24, r0l
 	cmp.b #4, r0l
 	bne .Lfk_bad:16
+	mov.l #0x5e000000+mode_task, er0
+	mov.l er0, @mode_task_call:24
+	mov.l #0x41240, er0
+	mov.l er0, @multi_hold:24
+	mov.l er0, @key_bus_multi_hold:24
+	mov.l #0x41280, er0
+	mov.l er0, @multi_chord:24
+	mov.l er0, @key_bus_f_multi:24
+	mov.l #0x41400, er0
+	mov.l er0, @multi_turn:24
+	mov.l #0x5e041400, er0
+	mov.l er0, @multi_turn_call:24
+	run_cases fk_missing_multi
+	mov.l #0x464b4d31, er0
+	mov.l er0, @fk_multi_marker:24
+	.macro mismatch address
+	bnot #0, @\address:24
+	run_cases fk_missing_multi
+	bnot #0, @\address:24
+	.endm
+	mismatch fk_multi_marker+3
+	mismatch key_bus_multi_hold
+	mismatch key_bus_f_multi
+	mismatch multi_turn_call
+	run_cases fk_multi
+	bclr #0, @key_bus_f_clar:24
+	run_cases fk_multi_only
 	sub.b r0l, r0l
 	rts
 

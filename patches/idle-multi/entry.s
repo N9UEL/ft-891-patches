@@ -26,6 +26,7 @@
 	.section .text
 	.align 2
 
+	.global entry_is_valid, save_dial
 	.global _im_f_press
 	.global _im_key_press
 	.global _im_short_release

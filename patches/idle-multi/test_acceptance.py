@@ -131,6 +131,11 @@ class ReportedDialTests(ReportedMainStack, DialFeedback, RadioTestCase):
 class IdleMultiAcceptanceTests(DialFeedback, RadioTestCase):
     patches = ("key-bus", "idle-multi")
 
+    def test_fk_multi_without_favorites_has_no_cat_handler(self):
+        self.assert_cat("FK01C,00;", "?;")
+        self.assert_cat("FK01W,MULTI,SHIFT,FUNC:03;", "?;")
+        self.assert_fram(FRAM_IM_BASE, b"\xff" * 3)
+
     def test_shift_preview_renders_dial2_label_on_page4(self) -> None:
         self.assert_on_operating_screen()
         with self.hold("F"):

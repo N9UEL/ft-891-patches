@@ -169,9 +169,15 @@ fram_read_block:
 	mov.b	@er1+, r0l
 	mov.b	r0l, @er3
 	add.l	#1, er3
+	btst #7, @multi_fault:24
+	beq .Lread_tail
+	bset #0, @im_ram_dials:24
+.Lread_tail:
+	btst #1, @multi_fault:24
+	bne .Lclobber:16
 	mov.b	@er1+, r0l
 	mov.b	r0l, @er3
-	rts
+	bra .Lclobber:16
 
 	.global fram_write_block
 fram_write_block:
@@ -182,6 +188,8 @@ fram_write_block:
 	mov.b	@fram_write_calls:24, r0l
 	inc.b	r0l
 	mov.b	r0l, @fram_write_calls:24
+	btst #2, @multi_fault:24
+	bne .Lclobber:16
 	mov.l	#sim_fram, er1
 	mov.b	@er3+, r0l
 	mov.b	r0l, @er1
@@ -189,8 +197,26 @@ fram_write_block:
 	mov.b	@er3+, r0l
 	mov.b	r0l, @er1
 	add.l	#1, er1
+	btst #3, @multi_fault:24
+	bne .Lclobber
 	mov.b	@er3+, r0l
 	mov.b	r0l, @er1
+	btst #4, @multi_fault:24
+	beq .Lsaved_fault
+	bset #1, @multi_fault:24
+.Lsaved_fault:
+	btst #5, @multi_fault:24
+	beq .Llive_fault
+	bclr #0, @sim_fram+2:24
+.Llive_fault:
+	btst #6, @multi_fault:24
+	beq .Lclobber
+	bset #0, @im_ram_dials:24
+.Lclobber:
+	mov.l #0xdead0001, er0
+	mov.l #0xdead0002, er1
+	mov.l #0xdead0003, er2
+	mov.l #0xdead0004, er3
 	rts
 
 .Lbad_fram:
@@ -673,8 +699,7 @@ _main:
 	cmp.b	#0x50, r0l		; 'P'
 	bne	.Lfail_10:16
 
-	sub.b	r0l, r0l
-	rts
+	jmp @test_fk_multi
 
 .Lfail_1:
 	mov.b	#1, r0l
@@ -705,4 +730,124 @@ _main:
 	rts
 .Lfail_10:
 	mov.b	#10, r0l
+	rts
+
+	.section .bss
+	.align 4
+	.global cat_cmd_buffer
+cat_cmd_buffer: .space 60
+stage_guard: .space 4
+multi_fault: .space 1
+
+	.text
+	.align 2
+	.global fk_idle
+fk_idle:
+	btst #0, @multi_fault:24       ; busy after SPI load
+	bne .Lblocked
+	mov.b #1, r0l
+	rts
+.Lblocked:
+	sub.b r0l, r0l
+	rts
+
+; Include space for the handler's saved registers, calls and slot pointer
+; in the 48-byte stack budget. Clobber ER0..3 in each SPI stub.
+	.macro binding request, result
+	mov.l #0x12345678, er0
+	mov.l er0, @(-28:16,er7)
+	mov.w #\request, r1
+	jsr @fk_multi_owner
+	cmp.b #\result, r0l
+	bne .Lfail_fk:16
+	mov.l @(-28:16,er7), er0
+	cmp.l #0x12345678, er0
+	bne .Lfail_fk:16
+	.endm
+	.macro writes n
+	mov.b @fram_write_calls:24, r0l
+	cmp.b #\n, r0l
+	bne .Lfail_fk:16
+	.endm
+	.macro cold
+	sub.w r0, r0
+	mov.w r0, @im_ram_magic:24
+	.endm
+	.macro fault bit, value, result
+	bset #\bit, @multi_fault:24
+	binding \value, \result
+	bclr #\bit, @multi_fault:24
+	.endm
+
+test_fk_multi:
+	jsr @reset_io
+	cold
+	mov.l #0x11223344, er0
+	mov.l er0, @im_ram_buf:24
+	mov.l er0, @stage_guard:24
+	mov.l #0x4dc3c4aa, er0        ; valid NORMAL, corrupt SHIFT (use both defaults)
+	mov.l er0, @sim_fram:24
+	binding 0xff00, 0xca
+	binding 0x8401, 0x84
+	fault 0, 0xc901, 0xfe
+	mov.l @im_ram_buf:24, er0
+	cmp.l #0x11223344, er0
+	bne .Lfail_fk:16
+	mov.w @im_ram_magic:24, r0
+	bne .Lfail_fk:16
+	fault 1, 0x8600, 0xff         ; short initial reads cannot seed over a sibling
+	writes 0
+	binding 0xc901, 0xc9
+	binding 0xc901, 0xc9
+	binding 0xff00, 0xca
+	writes 1
+	mov.l @sim_fram:24, er0
+	cmp.l #0x4dcac9aa, er0
+	bne .Lfail_fk:16
+	bset #0, @sim_fram+1:24       ; live and saved now disagree
+	binding 0xff00, 0xca
+	binding 0xc901, 0xff
+	binding 0x8601, 0xff
+	bclr #0, @sim_fram+1:24
+	bset #5, @im_ram_dials:24     ; invalid live sibling
+	binding 0xff01, 0xff
+	binding 0x8601, 0xff
+	bclr #5, @im_ram_dials:24
+	fault 7, 0x8601, 0xff         ; sibling changed during the preflight read
+	bclr #0, @im_ram_dials:24
+	fault 0, 0x8601, 0xfe
+	fault 1, 0x8601, 0xff
+	writes 1
+	fault 2, 0x8601, 0xff         ; dropped write, no phantom binding
+	binding 0xff01, 0xc9
+	fault 3, 0x8601, 0xff         ; short write drops target
+	binding 0xff01, 0xc9
+	fault 4, 0x8600, 0xff         ; short verification drops unchanged sibling
+	bclr #1, @multi_fault:24
+	binding 0xff00, 0x86
+	fault 5, 0xca00, 0xff         ; corrupt saved sibling, target correct
+	binding 0xff01, 0xc8
+	fault 6, 0x8401, 0xff         ; corrupt live sibling, persisted result correct
+	binding 0xff00, 0xca
+	binding 0xff01, 0x84
+	writes 6
+	mov.l @sim_fram:24, er0
+	cmp.l #0x4dca84aa, er0
+	bne .Lfail_fk:16
+	mov.l @stage_guard:24, er0
+	cmp.l #0x11223344, er0
+	bne .Lfail_fk:16
+	mov.b @im_ram_toast_entry:24, r0l
+	cmp.b #0x44, r0l
+	bne .Lfail_fk:16
+	mov.b @stock_adjust_calls:24, r0l
+	bne .Lfail_fk
+	mov.b @menu_edit_calls:24, r0l
+	bne .Lfail_fk
+	mov.b @menu_save_calls:24, r0l
+	bne .Lfail_fk
+	sub.b r0l, r0l
+	rts
+.Lfail_fk:
+	mov.b #11, r0l
 	rts

@@ -14,6 +14,39 @@ FAVORITES = Path(__file__).parents[1] / "patches/menu-favorites"
 
 
 class FKTests(unittest.TestCase):
+    def test_multi_optional_abi_and_shared_allocations(self):
+        dial = tomllib.loads((FAVORITES.parent / "idle-multi/patch.toml").read_text())
+        main = dial["target"]["main"]
+        handler = tomllib.loads((FAVORITES / "patch.toml").read_text())["target"][
+            "main"
+        ]
+        symbols = handler["symbols"]
+        marker = symbols["fk_multi_marker"]
+        self.assertIn(
+            {"address": marker, "hex": b"FKM1".hex(), "expect": "ffffffff"},
+            main["bytes"],
+        )
+        owners = {p["address"]: p["symbol"] for p in main["ptr"] + main["hook"]}
+        for offset, slot in (
+            (12, "key_bus_multi_hold"),
+            (8, "key_bus_f_multi"),
+            (4, "multi_turn_call"),
+        ):
+            self.assertEqual(owners[marker - offset], owners[symbols[slot]])
+        api = next(p for p in main["place"] if "fk-multi.s" in p["sources"])
+        self.assertEqual(api["address"], symbols["fk_multi_valid"])
+        self.assertEqual(api["address"] + 4, symbols["fk_multi_owner"])
+        self.assertEqual(
+            main["symbols"]["fk_idle"],
+            next(p["address"] for p in handler["place"] if "fk-keys.s" in p["sources"]),
+        )
+        self.assertEqual(main["symbols"]["cat_cmd_buffer"], symbols["cat_cmd_buffer"])
+        self.assertEqual(symbols["cat_cmd_param_len"] - symbols["cat_cmd_buffer"], 60)
+        self.assertEqual(
+            [(a["start"], a["end"]) for a in dial["allocations"]["fram"]],
+            [(0x5804, 0x5807)],
+        )
+
     def test_pages_permanent_read_ids_match_action_owners(self):
         # An unavailable action must retain its public identity. This table
         # decodes old records, not picker availability or assignment policy.
@@ -80,7 +113,7 @@ class FKTests(unittest.TestCase):
             [tuple(example[key]) for key in ("probe", "before", "change", "verify")],
         )
         for bank, *_, request, reply in vectors["bindings"]:
-            if bank in {"favorites", "plain", "modes"}:
+            if bank in {"favorites", "plain", "modes", "multi"}:
                 self.assertIn((request, reply), pairs)
         blocked = vectors["blocked"]
         self.assertIn((blocked["request"], blocked["error"]), pairs)
