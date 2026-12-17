@@ -19,7 +19,12 @@ commit-message-default: auto
 
 ## Getting a mod onto the website
 
-A merge here does not update ft891.n1rwj.com. Follow the study's
+A merge here does not update ft891.n1rwj.com. A patch merge does not require a
+corresponding website PR. By default, leave merged changes for an explicitly
+requested publication batch in `ft-891-firmware-study` rather than opening a
+publication PR for each patch.
+
+Follow the study's
 [patch-to-site checklist](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md)
 when creating a mod, changing its controls or dependencies, or publishing a
 bundle. Include the catalog ID in the operator note when the matching web
