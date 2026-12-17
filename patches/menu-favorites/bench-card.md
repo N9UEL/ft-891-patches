@@ -2,6 +2,17 @@
 
 Use this checklist when testing `patches/menu-favorites` on a physical FT-891 running stock MAIN `01-10` (decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`).
 
+## 1.9 · Hybrid per-mode P1 + universal P2 — future receive-only qualification, not performed
+
+- [ ] With Soft-key pages 2.0, check `FK01C` reports `FAV,007`, `MODEKEYS,FFF`,
+  `PAGES,038` (plus `MULTI,002` with Shift MULTI 0.4), `END`. Confirm
+  `FK01R,PAGES,P1A;` returns `FK01E,SLOT;` and `FK01R,KEYS,A;` returns
+  `FK01E,RESOURCE;`.
+- [ ] Follow the [Soft-key pages 2.0 checklist](../softkey-pages/bench-card.md)
+  for cross-mode and cross-page `FUNC:`, `MENU:`, and `PAGE:MODS` writes without
+  switching operating mode or page. Verify community `modekeys 1.0` builds still
+  report `MODEKEYS,FFF` only (`FUNC:` only).
+
 ## 1.8 · Shift MULTI — future receive-only qualification, not performed
 
 - [ ] Follow the [Shift MULTI checklist](../shift-multi/bench-card.md) with 0.4.

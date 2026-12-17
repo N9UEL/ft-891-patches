@@ -17,19 +17,21 @@ The grid itself needs no PANEL changes. No hardware qualification.
 
 ## Assign MODS or a tool to a plain key
 
-Use Function Pages 0.5 with [Soft-key pages 1.1](../softkey-pages/README.md)
-and at least one grid tool. No computer or CAT command is needed. **QTUNE
+Use Function Pages 0.6 with [Soft-key pages 2.0](../softkey-pages/README.md)
+(or 1.x) and at least one grid tool. No computer or CAT command is needed. **QTUNE
 and SWEEP can transmit.** These versions are simulator-only.
 
-1. In receive, choose **P1** or **P2** with **F + CLAR**. Tap **F** through
-   F-LIST until **MODS** appears. Stay on the grid, not a tool's own screen.
+1. In receive, choose the desired mode bank on **P1** (SSB, CW, DATA, FM) or **P2**
+   with **F + CLAR**. Tap **F** through F-LIST until **MODS** appears. Stay on
+   the grid, not a tool's own screen.
 2. **For a tool**, highlight **QTUNE** or **SWEEP** with MULTI. Don't push
    MULTI: that runs the tool. **For the grid itself**, tap **CLAR** on the
    grid and check for `BIND MODS: A B C`. Tap CLAR or F again to cancel.
    A short letter tap, MULTI push or turn also cancels the prompt.
-3. Hold **A**, **B** or **C** alone for about a second. `MODS P2 B SAVED`,
-   for example, confirms the new P2 B shortcut. `DENIED` leaves the previous
-   assignment alone. **PROFL** and **PLOT** are grid-only. Hold F to exit.
+3. Hold **A**, **B** or **C** alone for about a second. With Soft-key pages 2.0
+   (`SKA2`), `MODS SSB A SAVED` or `MODS P2  B SAVED` confirms the new shortcut
+   (`DENY` leaves the previous assignment alone). With 1.x (`SKA1`), banners show
+   `MODS P1 A SAVED` / `DENIED`. **PROFL** and **PLOT** are grid-only. Hold F to exit.
 4. Check the label before using the key. **MODS** opens the grid without
    selecting anything. On idle RX a fresh **QTUNE** press immediately requests
    [Quick Tune](../quick-tune/README.md). Tap **SWEEP** for [one automatic
@@ -127,10 +129,11 @@ checks require a declaration for each shipping registration.
 
 On MAIN, check `FPA1` at `0x4901C` before calling `0x49020` with the code
 in R0L. R0H = 0 only resolves a label (ER1 or null); 1 dispatches a fresh
-press. The grid checks `SKA1` at `0x45DFC` before asking `0x45E00` to save
-(R0H physical key, R0L code; returns R0H success and R0L destination).
-Both preserve ER4–6. The grid owns four more RAM bytes at `0xFF8F90` for
-press, prompt/result, destination and timeout. No new stock hooks.
+press. The grid checks `SKA1` (1.x, slots 0–5) or `SKA2` (2.0 hybrid, slots 0–14)
+at `0x45DFC` before asking `0x45E00` to save (R0H physical key, R0L code;
+returns R0H success and R0L destination). Both preserve ER4–6. The grid owns
+four more RAM bytes at `0xFF8F90` for press, prompt/result, destination and
+timeout. No new stock hooks.
 
 The [CAT picker](../softkey-pages/fk-actions.s) joins the [permanent typed
 IDs](../softkey-pages/fk-pages.s) to the installed descriptors by code.

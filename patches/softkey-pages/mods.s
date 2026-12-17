@@ -1,10 +1,11 @@
-; Optional Function Pages bridge. No synthetic ID enters a stock slot.
+; Optional Function Pages bridge (SKA2: 15 slots, 0..11 mode P1, 12..14 P2).
+; No synthetic ID enters a stock slot.
 	.h8300sx
 	.text
 	.global _skp_bind, mods_label, mods_press
 
-; SKA1 at 0x45e00. R0H = physical key, R0L = requested code. Return
-; R0H = success, R0L = absolute destination for the result banner.
+; SKA2 at 0x45e00. R0H = physical key, R0L = requested code. Return
+; R0H = success, R0L = absolute destination (0..14) for the result banner.
 _skp_bind:
 	stm.l er4-er6, @-er7
 	mov.w r0, r4

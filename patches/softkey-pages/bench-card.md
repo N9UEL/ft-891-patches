@@ -22,6 +22,14 @@ That trial didn't cover exact defaults, release behavior, rebinding or persisten
 - [ ] Confirmed `891flash` (`ft891patch`) accepts stacking `key-bus` + `softkey-pages` (+ `menu-favorites` / `shift-multi`) and manually excluded `ft891_modekeys.patch.json`. `891flash` does not enforce the `conflicts` metadata; the two patches can overwrite each other’s assignments.
 - [ ] Noted current `[A]`/`[B]`/`[C]` soft keys before flashing; flashed via `891flash` and confirmed clean power-on boot.
 
+## 2.0 · Hybrid per-mode P1 + universal P2 ([#133](https://github.com/rwjblue/ft-891-patches/issues/133)) — future receive-only qualification, not performed
+
+- [ ] Verify non-destructive upgrade from existing `softkey-pages 1.x` or `modekeys 1.0` FRAM: first boot preserves prior keys without immediately erasing legacy FRAM.
+- [ ] On Page 1 (`P1`), switch between SSB, CW, DATA-U, and FM (via Mode popup, `mode-select`, band hop, `[A/B]`, or CAT `MD`): verify each mode class loads its own independent `[A]`/`[B]`/`[C]` bank immediately and survives a power cycle.
+- [ ] Toggle to universal Page 2 (`[F]` + `[CLAR]`, badge `P2`): cycle SSB → CW → DATA → FM and verify Page 2 stays active; toggle back to `P1` and verify the *new* mode's Page 1 bank loads.
+- [ ] Browse Menu on SSB, CW, and P2: check bank hints (`SSB: A B C`, `CW:  A B C`, `P2:  A B C`), double-tap prompt (`SSB A?A=OK`), and confirmation (`SSB A DONE`). Verify Menu shortcuts on one mode bank do not leak into other modes.
+- [ ] With Menu Favorites 1.9 and Function Pages 0.6, check CAT `FK01C` returns `FAV,007`, `MODEKEYS,FFF`, `PAGES,038` (+ `MULTI,002` if Shift MULTI installed), `END`; `PAGES,P1A` returns `FK01E,SLOT;`. Check cross-mode `MENU:`/`FUNC:`/`PAGE:MODS` writes without switching mode or page.
+
 ## 1.3 · MODS over CAT — future receive-only qualification, not performed
 
 - [ ] Use the precautions below with Menu Favorites 1.7, Function Pages 0.5
@@ -41,7 +49,7 @@ That trial didn't cover exact defaults, release behavior, rebinding or persisten
   favorites and power values. Use exclusive CAT, idle RX, TX Watch off and
   `AI0`. No PTT, carrier or tool presses. Stop on unexpected traffic, errors
   or timeout; don't automatically retry a write.
-- [ ] With Menu Favorites 1.4, check the [P2C exchange](README.md#configure-either-page-over-cat).
+- [ ] With Menu Favorites 1.4, check the [P2C exchange](README.md#configure-per-mode-p1-and-universal-p2-over-cat).
   Require `PAGES,03F`, no `KEYS`. Verify P1 stays visible, no menu opens,
   power stays put and only P2C changes. Recheck after a flip and cold restart.
 - [ ] On the active page, replace a numbered shortcut with the underlying

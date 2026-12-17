@@ -783,7 +783,7 @@ class SweepShortcut(ScanStack):
     def assign(self):
         self.select_sweep()
         self.long_hold("A")
-        self.assert_fram(0x5B80, b"M\0\xa2\x5d")
+        self.assert_fram(0x5BB4, b"M\0\xa2\x5d")
         self.long_hold("F")
         self.assert_softkey(0, "SWEEP", board="panel")
 

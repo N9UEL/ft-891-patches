@@ -256,6 +256,7 @@ _fav_fk:
 	bra .Ltagged_result
 .Lpage:
 	and.b #0x3f, r1l
+	mov.l er5, @-er7
 	cmp.b #0x9f, r1h              ; issued only by the checked FKA1 extension
 	bne .Lpage_stock
 	mov.b r2h, r1h
@@ -264,7 +265,20 @@ _fav_fk:
 .Lpage_stock:
 	jsr @fk_pages_binding:24
 .Lpage_result:
-	mov.l #cat_cmd_buffer+15, er1
+	mov.l @er7+, er5
+	; Find the end of "FK01x,res,slot" dynamically (PAGES=+15, MODEKEYS=+18..+20).
+	mov.l #cat_cmd_buffer+6, er1
+.Lpr_c1:
+	mov.b @er1+, r0h
+	cmp.b #',', r0h
+	bne .Lpr_c1
+.Lpr_c2:
+	cmp.l er5, er1
+	beq .Ltagged_result
+	mov.b @er1+, r0h
+	cmp.b #',', r0h
+	bne .Lpr_c2
+	subs #1, er1
 .Ltagged_result:
 	cmp.b #0xfe, r0l
 	beq .Lbusy:16

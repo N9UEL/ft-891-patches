@@ -61,9 +61,24 @@ class FKTests(unittest.TestCase):
             {"address": marker, "hex": b"FKA1".hex(), "expect": "ffffffff"},
             pages["bytes"],
         )
-        owners = {p["address"]: p["symbol"] for p in pages["ptr"]}
+        self.assertIn(
+            {
+                "address": handler["fk_pages_marker"],
+                "hex": b"FKH1".hex(),
+                "expect": "ffffffff",
+            },
+            pages["bytes"],
+        )
+        owners = {p["address"]: p["symbol"] for p in pages["ptr"] + pages["hook"]}
         for address in (marker, handler["fk_pages_marker"]):
             self.assertEqual(owners[address - 4], owners[handler["key_bus_f_clar"]])
+        self.assertEqual(
+            owners[handler["fk_pages_marker"] - 8],
+            owners[handler["mode_task_call"]],
+        )
+        pages_entry = next(p for p in pages["place"] if "fk-entry.s" in p["sources"])
+        self.assertEqual(handler["fk_pages_binding"], pages_entry["address"])
+        self.assertEqual(handler["fk_hybrid_stable"], pages_entry["address"] + 4)
         entry = next(p for p in pages["place"] if "fk-actions.s" in p["sources"])
         self.assertEqual(handler["fk_page_actions"], entry["address"])
         self.assertEqual(handler["fk_action_binding"], entry["address"] + 4)

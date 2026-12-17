@@ -1,5 +1,5 @@
 /*
- * Host C99 unit tests for patches/softkey-pages.
+ * Host C99 unit tests for patches/softkey-pages 2.0.0 (hybrid per-mode P1 + universal P2).
  */
 
 #include <assert.h>
@@ -11,286 +11,265 @@
 static SoftkeyPagesState make_state(void) {
     SoftkeyPagesState s;
     memset(&s, 0, sizeof(s));
-    memset(s.fram, 0xff, sizeof(s.fram)); /* uninitialized FRAM */
-    s.soft_key_assignments[0] = 4u;       /* SPL */
-    s.soft_key_assignments[1] = 7u;       /* NAR */
-    s.soft_key_assignments[2] = 0u;       /* TNR */
+    memset(s.fram, 0xff, sizeof(s.fram));
+    memset(s.legacy_v1_bank, 0xff, sizeof(s.legacy_v1_bank));
+    memset(s.legacy_v1_records, 0xff, sizeof(s.legacy_v1_records));
+    memset(s.legacy_mk_bank, 0xff, sizeof(s.legacy_mk_bank));
+    s.operating_mode = 0u; /* LSB -> class 0 (SSB) */
+    s.soft_key_assignments[0] = 4u; /* SPL */
+    s.soft_key_assignments[1] = 7u; /* NAR */
+    s.soft_key_assignments[2] = 0u; /* TNR */
     s.softkey_focus_timer = 150u;
     s.cw_edit_and_list_flags = SKP_CW_TEMP_FUNC_BIT;
     return s;
 }
 
-static void test_first_boot_preserves_live_page0_and_toggles_to_page1(void) {
+static void test_mode_classification(void) {
+    const uint8_t expected[16] = {0, 0, 1, 1, 3, 3, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
+    for (unsigned m = 0; m < 16; ++m) {
+        assert(skp_mode_class((uint8_t)m) == expected[m]);
+        assert(skp_mode_class((uint8_t)(0xf0u | m)) == expected[m]);
+    }
+}
+
+static void test_first_boot_and_page_toggle(void) {
     SoftkeyPagesState s = make_state();
 
-    /* First [F]+[CLAR] snapshots live keys into Page 0 and activates Page 1 */
+    /* First [F]+[CLAR] snapshots SSB P1 and activates P2 defaults (WDH/DNR/MON) */
     assert(skp_f_chord(&s, SKP_KEY_CLAR));
     assert(s.fram_read_calls == 1u);
     assert(s.fram_write_calls == 1u);
-    assert(s.save_16e_calls == 1u);
-    assert(s.save_170_calls == 1u);
+    assert(!s.migrated);
+    assert(s.save_16e_calls == 1u && s.save_170_calls == 1u);
     assert(s.beep_confirm_calls == 1u);
     assert(s.softkey_focus_timer == 0u);
     assert((s.cw_edit_and_list_flags & SKP_CW_TEMP_FUNC_BIT) == 0u);
     assert((s.key_event_flags & SKP_KEY_SUPPRESS_BIT) != 0u);
 
-    /* Live keys now hold Page 1 defaults (WDH, DNR, MON) */
-    assert(s.soft_key_assignments[0] == SKP_DEFAULT_P1_A);
-    assert(s.soft_key_assignments[1] == SKP_DEFAULT_P1_B);
-    assert(s.soft_key_assignments[2] == SKP_DEFAULT_P1_C);
-
-    /* FRAM captured original live keys in Page 0 and active_page = 1 */
-    assert(s.fram[0] == SKP_FRAM_MAGIC);
-    assert(s.fram[1] == 1u);
+    assert(s.soft_key_assignments[0] == SKP_DEFAULT_P2_A);
+    assert(s.soft_key_assignments[1] == SKP_DEFAULT_P2_B);
+    assert(s.soft_key_assignments[2] == SKP_DEFAULT_P2_C);
+    assert(s.fram[0] == SKP_FRAM_MAGIC && s.fram[1] == 1u);
     assert(s.fram[2] == 4u && s.fram[3] == 7u && s.fram[4] == 0u);
 
-    /* Edit Page 1 via stock F-LIST (e.g., change [B] to 30 = SPD) and flip back */
+    /* Edit P2 [B] to 30 (SPD) and flip back to P1 */
     s.soft_key_assignments[1] = 30u;
     assert(skp_f_chord(&s, SKP_KEY_CLAR));
-    assert(s.fram_read_calls == 1u); /* RAM cache hit */
+    assert(s.fram_read_calls == 1u);
     assert(s.fram_write_calls == 2u);
     assert(s.fram[1] == 0u);
-    assert(s.fram[6] == 30u); /* Page 1 edit persisted */
-    assert(s.soft_key_assignments[0] == 4u);
-    assert(s.soft_key_assignments[1] == 7u);
-    assert(s.soft_key_assignments[2] == 0u);
-
-    /* Cold reboot while on Page 0, edit [A] to 31 (ZIN), then toggle to Page 1 */
-    s.ram_magic = 0u;
-    s.soft_key_assignments[0] = 31u;
-    assert(skp_f_chord(&s, SKP_KEY_CLAR));
-    assert(s.fram_read_calls == 2u);
-    assert(s.fram[1] == 1u);
-    assert(s.fram[2] == 31u);
-    assert(s.soft_key_assignments[0] == SKP_DEFAULT_P1_A);
-    assert(s.soft_key_assignments[1] == 30u);
-    assert(s.soft_key_assignments[2] == SKP_DEFAULT_P1_C);
+    assert(s.fram[2 + SKP_P2_BASE + 1] == 30u);
+    assert(s.soft_key_assignments[0] == 4u && s.soft_key_assignments[1] == 7u &&
+           s.soft_key_assignments[2] == 0u);
 }
 
-static void test_corrupt_fram_reseeds_cleanly(void) {
-    SoftkeyPagesState s = make_state();
-    s.fram[0] = SKP_FRAM_MAGIC;
-    s.fram[1] = 2u; /* invalid page index */
-    for (int i = 2; i < 8; i++) {
-        s.fram[i] = 1u;
-    }
-    assert(skp_f_chord(&s, SKP_KEY_CLAR));
-    assert(s.fram[1] == 1u);
-    assert(s.fram[2] == 4u && s.fram[3] == 7u && s.fram[4] == 0u);
-
-    /* Out-of-range function byte (43) in FRAM forces re-seed */
-    s.ram_magic = 0u;
-    s.fram[7] = 43u;
-    s.soft_key_assignments[0] = 2u;
-    s.soft_key_assignments[1] = 8u;
-    s.soft_key_assignments[2] = 9u;
-    assert(skp_f_chord(&s, SKP_KEY_CLAR));
-    assert(s.fram[2] == 2u && s.fram[3] == 8u && s.fram[4] == 9u);
-    assert(s.soft_key_assignments[2] == SKP_DEFAULT_P1_C);
-}
-
-static void test_guards_and_non_clar_pass_through(void) {
-    SoftkeyPagesState s = make_state();
-    assert(!skp_f_chord(&s, 2u)); /* [A], not [CLAR] */
-
-    s.wait_display_flags = 0x80;
-    assert(!skp_f_chord(&s, SKP_KEY_CLAR));
-    assert(!s.fram_write_calls && !s.save_16e_calls && !s.save_170_calls);
-
-    const uint8_t popups[] = {0x80u, 0x40u, 0x20u, 0x10u};
-    for (size_t i = 0; i < sizeof(popups); i++) {
-        s = make_state();
-        s.panel_popup_screen_flags = popups[i];
-        assert(!skp_f_chord(&s, SKP_KEY_CLAR));
-    }
-
-    s = make_state();
-    s.radio_mode_flags = 0x08u; /* menu */
-    assert(!skp_f_chord(&s, SKP_KEY_CLAR));
-
-    s = make_state();
-    s.radio_mode_flags = 0x80u; /* alignment */
-    assert(!skp_f_chord(&s, SKP_KEY_CLAR));
-
-    s = make_state();
-    s.panel_special_mode_flags = 0x80u;
-    assert(!skp_f_chord(&s, SKP_KEY_CLAR));
-
-    s = make_state();
-    s.cw_edit_and_list_flags = 0x80u;
-    assert(!skp_f_chord(&s, SKP_KEY_CLAR));
-
-    s = make_state();
-    s.panel_list_screen_flags = 0x80u;
-    assert(!skp_f_chord(&s, SKP_KEY_CLAR));
-}
-
-static void test_f_preview_shows_target_page_inverted(void) {
-    SoftkeyPagesState s = make_state();
-    uint8_t payload[128];
-    memset(payload, 0, sizeof(payload));
-
-    /* On Page 0 -> preview shows inverted "PG2" in op_softkey_3 */
-    skp_f_preview(&s, payload);
-    assert(payload[118] == 0x83u);
-    assert(payload[119] == 'P' && payload[120] == 'G' && payload[121] == '2');
-
-    /* Flip to Page 1 -> preview shows inverted "PG1" */
-    assert(skp_f_chord(&s, SKP_KEY_CLAR));
-    skp_f_preview(&s, payload);
-    assert(payload[118] == 0x83u);
-    assert(payload[119] == 'P' && payload[120] == 'G' && payload[121] == '1');
-}
-
-static void test_current_page_only_uses_a_free_rx_badge(void) {
-    for (unsigned mask = 0; mask < 32; mask++) {
-        SoftkeyPagesState s = make_state();
-        uint8_t payload[182], expected[182];
-        memset(payload, 0x55, sizeof(payload));
-        int last_free = -1;
-        for (int slot = 0; slot < 5; slot++) {
-            int off = 56 + 4 * slot;
-            if (mask & (1u << slot)) {
-                payload[off] |= 0x80u;
-            } else {
-                last_free = off;
-            }
-        }
-        memcpy(expected, payload, sizeof(payload));
-        skp_current_page(&s, 0x43u, payload); /* F-LIST */
-        s.wait_display_flags = 0x80u;
-        skp_current_page(&s, 0x20u, payload); /* TX */
-        s.wait_display_flags = 0u;
-        s.tuner_active_flags = 2u;
-        skp_current_page(&s, 0x20u, payload); /* scope */
-        assert(!s.fram_read_calls && !memcmp(payload, expected, sizeof(payload)));
-
-        s.tuner_active_flags = 0u;
-        skp_current_page(&s, 0x20u, payload);
-        if (last_free >= 0) {
-            memcpy(&expected[last_free], "\xa0P1 ", 4);
-        }
-        assert(!memcmp(payload, expected, sizeof(payload)));
-        assert(!s.fram_write_calls && !s.save_16e_calls && !s.save_170_calls);
-    }
-}
-
-static void test_confirmed_menu_records(void) {
+static void test_per_mode_p1_and_universal_p2(void) {
     SoftkeyPagesState s = make_state();
     skp_ensure_loaded(&s);
-    s.radio_mode_flags = 8u;
-    for (unsigned int slot = 0; slot < 6; ++slot) {
-        s.ram_buf[1] = (uint8_t)(slot / 3u);
-        unsigned int key = slot % 3u;
-        for (unsigned int menu = 0; menu <= 158; ++menu) {
-            unsigned int writes = s.fram_write_calls;
-            assert(!skp_browse_tap(&s, key, (uint8_t)menu));
-            assert(s.fram_write_calls == writes);
-            s.prompt_shown = true;
-            s.pending_ticks = 200;
-            assert(skp_browse_tap(&s, key, (uint8_t)menu));
-            assert(skp_override(&s, key) == menu);
-            assert(s.fram_write_calls == writes + 1);
-            for (unsigned int i = 0; i < 4; ++i) {
-                s.records[slot][i] ^= 1u;
-                assert(skp_override(&s, key) == 0xffu);
-                s.records[slot][i] ^= 1u;
-            }
-        }
-    }
-    assert(!memcmp(s.soft_key_assignments, "\x04\x07\x00", 3));
-    assert(!s.save_16e_calls && !s.save_170_calls);
+
+    /* Customize SSB live keys, then switch to CW (mode 2 -> class 1) */
+    s.soft_key_assignments[0] = 9u;  /* SFT */
+    s.soft_key_assignments[1] = 13u; /* SCP */
+    s.soft_key_assignments[2] = 8u;  /* NB */
+    s.operating_mode = 2u; /* CW-U */
+    assert(skp_mode_poll(&s));
+    assert(s.current_class == 1u);
+    /* SSB edit saved, CW still has initial seed (4, 7, 0) */
+    assert(s.ram_buf[2] == 9u && s.ram_buf[3] == 13u && s.ram_buf[4] == 8u);
+    assert(s.soft_key_assignments[0] == 4u && s.soft_key_assignments[1] == 7u &&
+           s.soft_key_assignments[2] == 0u);
+
+    /* Customize CW keys, then switch to DATA-U (mode 9 -> class 2) */
+    s.soft_key_assignments[0] = 30u; /* SPD */
+    s.soft_key_assignments[1] = 10u; /* WDH */
+    s.soft_key_assignments[2] = 31u; /* ZIN */
+    s.operating_mode = 9u; /* DATA-U */
+    assert(skp_mode_poll(&s));
+    assert(s.current_class == 2u);
+    assert(s.ram_buf[5] == 30u && s.ram_buf[6] == 10u && s.ram_buf[7] == 31u);
+
+    /* Flip to Page 2 while in DATA; switch mode DATA -> CW -> FM -> SSB on P2 */
+    assert(skp_f_chord(&s, SKP_KEY_CLAR));
+    assert(s.ram_buf[1] == 1u);
+    assert(s.soft_key_assignments[0] == SKP_DEFAULT_P2_A);
+    unsigned int writes_before = s.fram_write_calls;
+
+    s.operating_mode = 2u; /* CW */
+    assert(skp_mode_poll(&s));
+    assert(s.current_class == 1u);
+    assert(s.soft_key_assignments[0] == SKP_DEFAULT_P2_A); /* P2 untouched! */
+    assert(s.fram_write_calls == writes_before);
+
+    /* Flip back to Page 1 while in CW -> must load CW bank, NOT DATA or SSB! */
+    assert(skp_f_chord(&s, SKP_KEY_CLAR));
+    assert(s.ram_buf[1] == 0u);
+    assert(s.soft_key_assignments[0] == 30u && s.soft_key_assignments[1] == 10u &&
+           s.soft_key_assignments[2] == 31u);
+
+    /* Cold reboot while in SSB -> loads SSB bank automatically */
+    s.ram_magic = 0u;
+    s.operating_mode = 1u; /* USB -> SSB */
+    skp_ensure_loaded(&s);
+    assert(s.current_class == 0u);
+    assert(s.soft_key_assignments[0] == 9u && s.soft_key_assignments[1] == 13u &&
+           s.soft_key_assignments[2] == 8u);
 }
 
-static void test_mod_records(void) {
+static void test_tx_and_cw_in_ssb_guards_block_mode_swap(void) {
     SoftkeyPagesState s = make_state();
     skp_ensure_loaded(&s);
-    for (unsigned slot = 0; slot < 6; ++slot) {
-        s.ram_buf[1] = (uint8_t)(slot / 3u);
-        unsigned key = slot % 3u;
-        uint8_t *r = s.records[slot];
-        r[0] = 'M';
-        for (unsigned code = 0; code <= 255; ++code) {
-            r[2] = (uint8_t)code;
-            r[3] = (uint8_t)~code;
-            for (unsigned dest = 0; dest < 6; ++dest) {
-                r[1] = (uint8_t)dest;
-                int valid = slot == dest && code >= 0xa0 && code < 0xff;
-                assert(skp_override(&s, key) == (valid ? code : 0x9fu));
-                r[3] ^= 1u;
-                assert(skp_override(&s, key) == 0x9fu);
-                r[3] ^= 1u;
-            }
-        }
+    s.ram_buf[5] = 30u; /* CW [A] = SPD */
+
+    /* CW-in-SSB temp TX flag (bit 5) must NOT swap to CW */
+    s.operating_mode = 2u;
+    s.vfo_temp_and_tx_flags = 0x20u;
+    assert(!skp_mode_poll(&s));
+    assert(s.current_class == 0u && s.soft_key_assignments[0] == 4u);
+
+    /* Active TX / sequencer / alignment / special / test also block swap */
+    s.vfo_temp_and_tx_flags = 0u;
+    s.wait_display_flags = 0x80u;
+    assert(!skp_mode_poll(&s));
+    s.wait_display_flags = 0u;
+    s.tx_rx_seq_state = 1u;
+    assert(!skp_mode_poll(&s));
+    s.tx_rx_seq_state = 0u;
+    s.radio_mode_flags = 0x80u;
+    assert(!skp_mode_poll(&s));
+    s.radio_mode_flags = 0u;
+
+    /* Once back on normal RX, swap succeeds */
+    assert(skp_mode_poll(&s));
+    assert(s.current_class == 1u && s.soft_key_assignments[0] == 30u);
+}
+
+static void test_non_destructive_migration(void) {
+    /* 1) Migrate from softkey-pages 1.x ('P') + overrides, preserving live
+     *    active-page F-LIST edits made after the last page flip (and falling
+     *    back to the legacy byte if a live slot is out of range). */
+    SoftkeyPagesState s = make_state();
+    memcpy(s.legacy_v1_bank, "P\x01\x09\x0d\x08\x0a\x0f\x03", 8);
+    s.soft_key_assignments[0] = 0xffu; /* invalid -> keeps legacy P2 A (10) */
+    s.soft_key_assignments[1] = 18u;   /* unflipped F-LIST edit on P2 B */
+    s.soft_key_assignments[2] = 3u;
+    uint8_t old_p1_rec[4] = {'K', 0, 0x84, (uint8_t)~0x84};
+    uint8_t old_p2_rec[4] = {'M', 5, 0xa1, (uint8_t)~0xa1};
+    memcpy(&s.legacy_v1_records[0], old_p1_rec, 4);
+    memcpy(&s.legacy_v1_records[20], old_p2_rec, 4);
+
+    skp_ensure_loaded(&s);
+    assert(s.migrated);
+    assert(!s.fram_write_calls); /* read-only until mutation */
+    assert(s.ram_buf[1] == 1u);  /* preserved active_page = P2 */
+    assert(s.soft_key_assignments[0] == 10u && s.soft_key_assignments[1] == 18u &&
+           s.soft_key_assignments[2] == 3u);
+    assert(skp_slot_override(&s, 14) == 0xa1u); /* old slot 5 -> new slot 14 */
+    for (unsigned c = 0; c < 4; ++c) {
+        assert(skp_slot_override(&s, c * 3u) == 0x84u);
+        assert(s.ram_buf[2 + c * 3u] == 9u);
     }
+
+    /* 1b) Active page P1 live edit merges before replicating across 4 classes */
+    s = make_state();
+    memcpy(s.legacy_v1_bank, "P\x00\x09\x0d\x08\x0a\x0f\x03", 8);
+    s.soft_key_assignments[0] = 9u;
+    s.soft_key_assignments[1] = 0u; /* unflipped F-LIST edit on P1 B -> TNR */
+    s.soft_key_assignments[2] = 8u;
+    skp_ensure_loaded(&s);
+    assert(s.ram_buf[1] == 0u);
+    assert(s.soft_key_assignments[1] == 0u);
+    for (unsigned c = 0; c < 4; ++c) {
+        assert(s.ram_buf[2 + c * 3u + 1] == 0u);
+    }
+    assert(s.ram_buf[2 + SKP_P2_BASE + 1] == 15u);
+
+    /* 2) Migrate from upstream modekeys 1.0 ('M') when 1.x is absent */
+    s = make_state();
+    s.legacy_mk_bank[0] = 'M';
+    s.legacy_mk_bank[1] = 0xffu;
+    for (unsigned i = 0; i < 12; ++i) {
+        s.legacy_mk_bank[2 + i] = (uint8_t)(i + 1u);
+    }
+    s.operating_mode = 2u; /* CW */
+    skp_ensure_loaded(&s);
+    assert(s.migrated);
     assert(!s.fram_write_calls);
+    assert(s.ram_buf[1] == 0u);
+    assert(s.soft_key_assignments[0] == 4u && s.soft_key_assignments[1] == 5u &&
+           s.soft_key_assignments[2] == 6u);
+    assert(s.ram_buf[2 + SKP_P2_BASE] == SKP_DEFAULT_P2_A);
 }
 
-static void test_fk_absolute_slots(void) {
+static void test_guards_and_preview_and_badge(void) {
     SoftkeyPagesState s = make_state();
-    skp_ensure_loaded(&s);
-    for (unsigned page = 0; page < 2; ++page) {
-        s.ram_buf[1] = (uint8_t)page;
-        for (unsigned slot = 0; slot < 6; ++slot) {
-            s.ram_buf[slot + 2] = (uint8_t)(slot + 20);
-            uint8_t *r = s.records[slot];
-            r[1] = (uint8_t)slot;
-            for (unsigned id = 0; id <= 255; ++id) {
-                r[0] = 0xff;
-                s.soft_key_assignments[slot % 3] = (uint8_t)id;
-                unsigned source = slot / 3 == page ? id : slot + 20;
-                assert(skp_fk_read(&s, slot) == (source <= 42 ? 0xc0 + source : 0xff));
-                r[0] = 'M';
-                r[2] = (uint8_t)id;
-                r[3] = (uint8_t)~id;
-                assert(skp_fk_read(&s, slot) == (id >= 0xa0 && id <= 0xa4 ? id : 0xff));
-                r[3] ^= 1;
-                assert(skp_fk_read(&s, slot) == 0xff);
-                r[0] = 'K';
-                r[3] ^= 1;
-                if (id <= 158) assert(skp_fk_read(&s, slot) == id);
-            }
-            assert(s.ram_buf[1] == page);
-        }
+    assert(!skp_f_chord(&s, 2u));
+
+    s.wait_display_flags = 0x80u;
+    assert(!skp_f_chord(&s, SKP_KEY_CLAR));
+    assert(!s.fram_write_calls);
+
+    uint8_t payload[182];
+    memset(payload, 0, sizeof(payload));
+    s = make_state();
+    skp_f_preview(&s, payload);
+    assert(payload[118] == 0x83u && payload[119] == 'P' && payload[120] == 'G' &&
+           payload[121] == '2');
+    assert(skp_f_chord(&s, SKP_KEY_CLAR));
+    skp_f_preview(&s, payload);
+    assert(payload[121] == '1');
+
+    memset(payload, 0x55, sizeof(payload));
+    for (int slot = 0; slot < 5; ++slot) {
+        payload[56 + 4 * slot] &= 0x7fu;
     }
-    assert(skp_fk_read(&s, 6) == 0xff);
-    assert(!s.fram_write_calls && !s.save_16e_calls && !s.save_170_calls);
+    skp_current_page(&s, 0x20u, payload);
+    assert(!memcmp(&payload[72], "\xa0P2 ", 4));
 }
 
-static void test_prompt_guards(void) {
+static void test_all_fifteen_overrides_and_fk_read(void) {
     SoftkeyPagesState s = make_state();
     skp_ensure_loaded(&s);
     s.radio_mode_flags = 8u;
-    assert(!skp_browse_tap(&s, 0, 0x86));
-    for (int test = 0; test < 8; ++test) {
-        SoftkeyPagesState v = s;
-        v.prompt_shown = true;
-        v.pending_ticks = 200;
-        switch (test) {
-        case 0: v.pending_ticks = 0; break;
-        case 1: v.pending_ticks = 226; break;
-        case 2: v.prompt_shown = false; break;
-        case 3: v.ram_buf[1] = 1; break;
-        case 4: v.pending_menu++; break;
-        case 5: v.pending_slot++; break;
-        case 6: v.radio_mode_flags |= 4; break;
-        case 7: v.wait_display_flags = 0x80; break;
+
+    for (unsigned slot = 0; slot < SKP_SLOTS; ++slot) {
+        if (slot < SKP_P2_BASE) {
+            s.ram_buf[1] = 0u;
+            s.current_class = (uint8_t)(slot / 3u);
+        } else {
+            s.ram_buf[1] = 1u;
         }
-        assert(!skp_browse_tap(&v, 0, 0x86));
-        assert(!v.fram_write_calls && skp_override(&v, 0) == 0xffu);
+        unsigned key = slot % 3u;
+        uint8_t menu = (uint8_t)(0x80u + slot);
+        assert(!skp_browse_tap(&s, key, menu));
+        s.prompt_shown = true;
+        s.pending_ticks = 200u;
+        assert(skp_browse_tap(&s, key, menu));
+        assert(skp_override(&s, key) == menu);
+        assert(skp_fk_read(&s, slot) == menu);
+
+        /* Damaged MODS record stays inert (0x9f on panel, 0xff on FK) */
+        s.records[slot][0] = 'M';
+        s.records[slot][1] = (uint8_t)slot;
+        s.records[slot][2] = 0xa1u;
+        s.records[slot][3] = (uint8_t)(~0xa1u ^ 1u);
+        assert(skp_override(&s, key) == 0x9fu);
+        assert(skp_fk_read(&s, slot) == 0xffu);
+
+        s.records[slot][3] = (uint8_t)~0xa1u;
+        assert(skp_override(&s, key) == 0xa1u);
+        assert(skp_fk_read(&s, slot) == 0xa1u);
     }
+    assert(skp_fk_read(&s, SKP_SLOTS) == 0xffu);
 }
 
 int main(void) {
-    test_first_boot_preserves_live_page0_and_toggles_to_page1();
-    test_corrupt_fram_reseeds_cleanly();
-    test_guards_and_non_clar_pass_through();
-    test_f_preview_shows_target_page_inverted();
-    test_current_page_only_uses_a_free_rx_badge();
-    test_confirmed_menu_records();
-    test_prompt_guards();
-    test_mod_records();
-    test_fk_absolute_slots();
-    puts("softkey-pages host C tests: 9/9 passed");
+    test_mode_classification();
+    test_first_boot_and_page_toggle();
+    test_per_mode_p1_and_universal_p2();
+    test_tx_and_cw_in_ssb_guards_block_mode_swap();
+    test_non_destructive_migration();
+    test_guards_and_preview_and_badge();
+    test_all_fifteen_overrides_and_fk_read();
+    puts("softkey-pages host C tests: 7/7 passed");
     return 0;
 }

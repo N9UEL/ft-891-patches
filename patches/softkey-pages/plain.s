@@ -1,22 +1,20 @@
-; Page-local numbered keys. Keep stock function IDs in both the live slots
-; and the original page banks. Only these independent overrides name Menus or MODS.
+; Hybrid per-mode P1 + universal P2 overrides (15 slots: 0..11 mode P1, 12..14 P2).
+; Keep stock function IDs in live RAM and skp_ram_buf; only independent records name Menus or MODS.
 	.h8300sx
 	.section .text
 	.align 2
-	.global _skp_load_menus
-	.global record, write_record, rx_common, slot_record, decode_record
+	.global _skp_clear_ui
+	.global record, write_record, write_record_raw, rx_common, slot_record, decode_record
 	.global _skp_labels
 	.global _skp_menu_frame
 	.global _skp_tick
 	.global _skp_key
 	.global _skp_save_a, _skp_save_b, _skp_save_c
-
 	.global _skp_f_preview
+
 ; ---------------------------------------------------------------------------
 ; key-bus f_preview[1] ([F] held >= 250 ms): _skp_f_preview
-;   Input: er2 = operating payload base (0xff2494).
-;   Writes inverted "PG2" (when on Page 0) or "PG1" (when on Page 1) into
-;   op_softkey_3 (@(118, er2), above [CLAR]).
+;   Writes inverted "PG2" (on Page 1) or "PG1" (on Page 2) into op_softkey_3.
 ; ---------------------------------------------------------------------------
 _skp_f_preview:
 	mov.l	er2, @-er7
@@ -33,22 +31,18 @@ _skp_f_preview:
 	mov.w	r0, @(122:16, er2)
 	rts
 
-_skp_load_menus:
+_skp_clear_ui:
 	sub.l	er0, er0
-	mov.l	er0, @skp_prompt:24
-	mov.w	r0, @skp_press:24
+	mov.l	er0, @skp_prompt:24	; prompt(2), ticks(1), shown(1)
+	mov.w	r0, @skp_press:24	; press(1), shift(1)
 	mov.b	r0l, @skp_hint:24
-	mov.w	#0x5b80, r1
-	mov.w	#24, r2
-	mov.l	#skp_records, er3
-	jmp	@fram_read_block:24
+	rts
 
-; r0l = local slot 0..2 -> r0h = absolute slot 0..5, er3 = its record.
+; r0l = local slot 0..2 -> r0h = absolute slot 0..14, er3 = its record.
 record:
-	mov.b	@skp_ram_buf+1:24, r0h
-	beq	.Lfirst:8
-	add.b	#3, r0l
-.Lfirst:
+	mov.b	r0l, r1l
+	jsr	@skp_active_base:24
+	add.b	r1l, r0l
 slot_record:
 	extu.w	r0
 	extu.l	er0
@@ -59,9 +53,9 @@ slot_record:
 	rts
 
 ; Return Menu index, MODS code (0xa0..0xfe), 0x9f for damaged MODS
-; records (stay inert), or 0xff for absent/invalid legacy Menu records.
+; records (stay inert), or 0xff for absent/invalid Menu records.
 lookup:
-	jsr	@record:24
+	bsr	record:16
 decode_record:
 	mov.b	@er3, r0l
 	cmp.b	#0x4d, r0l
@@ -80,18 +74,18 @@ decode_record:
 	bne	.Labsent:8
 	rts
 .Lmods:
-	mov.b	@(1,er3), r0l
+	mov.b	@(1, er3), r0l
 	cmp.b	r0h, r0l
-	bne	.Ldamaged
-	mov.b	@(2,er3), r0l
+	bne	.Ldamaged:8
+	mov.b	@(2, er3), r0l
 	cmp.b	#0xa0, r0l
-	blo	.Ldamaged
+	blo	.Ldamaged:8
 	cmp.b	#0xff, r0l
-	beq	.Ldamaged
-	mov.b	@(3,er3), r0h
+	beq	.Ldamaged:8
+	mov.b	@(3, er3), r0h
 	not.b	r0h
 	cmp.b	r0h, r0l
-	bne	.Ldamaged
+	bne	.Ldamaged:8
 	rts
 .Ldamaged:
 	mov.b	#0x9f, r0l
@@ -100,48 +94,95 @@ decode_record:
 	mov.b	#0xff, r0l
 	rts
 
-; er3 points into skp_records. Write only the selected record.
+; er3 points into skp_records. Flush full block if still migrated-only.
 write_record:
+	mov.b	@skp_migrated:24, r0l
+	beq	write_record_raw:8
+	jmp	@skp_flush_all:24
+write_record_raw:
 	mov.l	er3, er1
 	sub.l	#skp_records, er1
-	add.w	#0x5b80, r1
+	add.w	#0x5bb4, r1
 	mov.w	#4, r2
 	jmp	@fram_write_block:24
 
-; Success-only F-LIST paths, including assigning the underlying ID again.
-; A failed/aborted hold never reaches one of these saves.
+; Success-only F-LIST paths: sync skp_ram_buf[2 + abs_slot] and clear override.
 _skp_save_a:
 	stm.l	er0-er3, @-er7
-	mov.b	#0, r0l
+	sub.b	r0l, r0l
 	bra	.Lsave_ab:8
 _skp_save_b:
 	stm.l	er0-er3, @-er7
 	mov.b	#1, r0l
 .Lsave_ab:
-	jsr	@clear_record:24
+	bsr	save_slot_stock:16
 	ldm.l	@er7+, er0-er3
 	jmp	@fram_save_setting_16e:24
 _skp_save_c:
 	stm.l	er0-er3, @-er7
 	mov.b	#2, r0l
-	jsr	@clear_record:24
+	bsr	save_slot_stock:16
 	ldm.l	@er7+, er0-er3
 	jmp	@fram_save_setting_170:24
-clear_record:
-	mov.w	r0, @-er7
+
+; r0l = local key 0..2. Update active bank byte + clear any K/M override.
+save_slot_stock:
+	stm.l	er4-er5, @-er7
+	mov.b	r0l, r4l		; r4l = local key 0..2
 	jsr	@skp_ensure_loaded:24
-	mov.w	@er7+, r0
-	jsr	@lookup:24
-	cmp.b	#0xff, r0l
-	beq	.Lno_clear:8
+	mov.b	r4l, r0l
+	bsr	record:16		; r0h = abs_slot (0..14), er3 = record ptr
+	mov.b	r0h, r4h		; r4h = abs_slot
+	mov.l	er3, er5		; er5 = record ptr
+
+	; Update skp_ram_buf[2 + abs_slot] from newly written live soft_key_assignments[key].
+	mov.b	r4l, r0l
+	extu.w	r0
+	extu.l	er0
+	mov.b	@(soft_key_assignments:32, er0), r1l
+	cmp.b	#0x2a, r1l
+	bhi	.Lss_chk_ovr:8
+	mov.b	r4h, r0l
+	extu.w	r0
+	extu.l	er0
+	mov.b	r1l, @(skp_ram_buf+2:32, er0)
+
+.Lss_chk_ovr:
+	mov.b	r4h, r0h
+	mov.l	er5, er3
+	bsr	decode_record:16
+	mov.b	r0l, r2h		; 0xff = no override present
+	cmp.b	#0xff, r2h
+	beq	.Lss_persist:8
 	mov.l	#0xffffffff, er0
-	mov.l	er0, @er3
-	jmp	@write_record:24
-.Lno_clear:
+	mov.l	er0, @er5
+
+.Lss_persist:
+	mov.b	@skp_migrated:24, r0l
+	beq	.Lss_inc:8
+	jsr	@skp_flush_all:24
+	bra	.Lss_done:8
+.Lss_inc:
+	; Persist the single updated bank byte at 0x5ba2 + abs_slot.
+	mov.b	r4h, r1l
+	extu.w	r1
+	extu.l	er1
+	mov.l	#skp_ram_buf+2, er3
+	add.l	er1, er3
+	add.w	#0x5ba2, r1
+	mov.w	#1, r2
+	mov.w	r2, @-er7
+	jsr	@fram_write_block:24
+	mov.w	@er7+, r2
+	cmp.b	#0xff, r2h
+	beq	.Lss_done:8
+	mov.l	er5, er3
+	bsr	write_record_raw:16
+.Lss_done:
+	ldm.l	@er7+, er4-er5
 	rts
 
-; Patch only ABC labels in the completed operating frame. The Shift
-; renderer runs earlier, so let its inverted shared favorites win.
+; Patch only ABC labels in the completed operating frame.
 _skp_labels:
 	stm.l	er0-er3, @-er7
 	stm.l	er4-er6, @-er7
@@ -156,15 +197,15 @@ _skp_labels:
 	sub.b	r1l, r1l
 .Llabel:
 	mov.b	r1l, r0l
-	jsr	@lookup:24
+	bsr	lookup:16
 	cmp.b	#0xff, r0l
 	beq	.Lnext:8
 	cmp.b	#0x9f, r0l
-	blo	.Lmenu_label
+	blo	.Lmenu_label:8
 	stm.l	er1-er2, @-er7
 	jsr	@mods_label:24
 	ldm.l	@er7+, er1-er2
-	bra	.Lnext
+	bra	.Lnext:8
 .Lmenu_label:
 	mov.b	#3, r0h
 	mulxu.b	r0h, r0
@@ -188,12 +229,10 @@ _skp_labels:
 .Llabels_done:
 	ldm.l	@er7+, er4-er6
 	ldm.l	@er7+, er0-er3
-	; Resume after the six-byte frame pointer load, before comparison.
 	mov.l	#panel_operating_frame, er1
 	jmp	@panel_operating_continue:24
 
-; Z clear only on RX, outside special and secondary screens. The caller
-; distinguishes numbered browse from operating, edit and F-LIST.
+; Z clear only on RX, outside special and secondary screens.
 rx_ok:
 	mov.b	@panel_popup_screen_flags:24, r0l
 	and.b	#0xf0, r0l
@@ -243,12 +282,11 @@ rx_common:
 	sub.b	r0l, r0l
 	rts
 
-; Modal slot 3: r0h = key-bus phase, r0l = key code. A short Menu tap
-; previews a destination, not a bind. Long holds still belong to Shift.
+; Modal slot 3: r0h = key-bus phase, r0l = key code.
 _skp_key:
 	stm.l	er4-er6, @-er7
 	mov.w	r0, r4
-	jsr	@handle_key:24
+	bsr	handle_key:16
 	ldm.l	@er7+, er4-er6
 	rts
 handle_key:
@@ -280,18 +318,17 @@ handle_key:
 	and.b	#0xf0, r0l
 	bne	.Lcancel_pass:16
 	mov.b	r5l, r0l
-	jsr	@lookup:24
+	bsr	lookup:16
 	cmp.b	#0xff, r0l
 	beq	.Lpass:16
 	mov.b	r0l, r6l
-	; Even on TX never dispatch the hidden stock key (including release).
 	cmp.b	#0, r4h
 	bne	.Lconsume:16
-	jsr	@rx_ok:24
+	bsr	rx_ok:16
 	beq	.Lconsume:16
 	cmp.b	#0x9f, r6l
-	blo	.Lrecall_menu
-	bset	#0, @key_event_flags:24 ; own this press even across a screen change
+	blo	.Lrecall_menu:8
+	bset	#0, @key_event_flags:24
 	jsr	@mods_press:24
 	bra	.Lconsume:16
 .Lrecall_menu:
@@ -310,7 +347,7 @@ handle_key:
 	bra	.Lconfirm:16
 
 .Lbrowse:
-	jsr	@rx_ok:24
+	bsr	rx_ok:16
 	beq	.Lcancel:16
 	mov.b	@menu_selected_index:24, r6l
 	cmp.b	#0x9e, r6l
@@ -318,7 +355,7 @@ handle_key:
 	cmp.b	#0, r4h
 	bne	.Lrelease:8
 	mov.b	r4l, @skp_press:24
-	mov.b	#1, r0l		; don't suppress the long-hold timer
+	mov.b	#1, r0l
 	rts
 .Lrelease:
 	mov.b	@skp_press:24, r0l
@@ -333,17 +370,17 @@ handle_key:
 	mov.l	@key_hold_a_ptr:24, er0
 	cmp.l	#0xffffffff, er0
 	beq	.Lcancel:16
-	bra	.Lcancel_pass:16	; long hold: original Shift handler
+	bra	.Lcancel_pass:16
 .Lshort:
 	mov.b	r5l, r0l
-	jsr	@record:24
+	bsr	record:16
 	mov.b	r6l, r0l
 	mov.w	@skp_prompt:24, r1
 	cmp.w	r1, r0
 	bne	.Lask:8
 	mov.b	@skp_ticks:24, r1l
 	beq	.Lask:8
-	cmp.b	#225, r1l		; no blind rapid double tap
+	cmp.b	#225, r1l
 	bhi	.Lask:8
 	mov.b	@skp_shown:24, r1l
 	cmp.b	#1, r1l
@@ -355,8 +392,8 @@ handle_key:
 	mov.b	r6l, r1l
 	not.b	r1l
 	mov.w	r1, @(2:16, er3)
-	jsr	@write_record:24
-	mov.b	#2, r0l		; show saved, not another confirmation
+	bsr	write_record:16
+	mov.b	#2, r0l
 	mov.b	r0l, @skp_shown:24
 	mov.b	#100, r0l
 	mov.b	r0l, @skp_ticks:24
@@ -368,7 +405,7 @@ handle_key:
 	sub.b	r0l, r0l
 	mov.b	r0l, @skp_shown:24
 	mov.b	#1, r0l
-	mov.b	r0l, @skp_hint:24	; no introductory hint after an explicit tap
+	mov.b	r0l, @skp_hint:24
 	mov.b	#250, r0l
 	mov.b	r0l, @skp_ticks:24
 	bra	.Lconsume:8
@@ -386,7 +423,6 @@ handle_key:
 	mov.b	#1, r0l
 	rts
 
-; Do not leave a confirmation armed across a row change, edit, TX or exit.
 prompt_valid:
 	mov.b	@skp_ticks:24, r0l
 	beq	.Linvalid:8
@@ -398,14 +434,13 @@ prompt_valid:
 	mov.b	@skp_prompt+1:24, r1l
 	cmp.b	r0l, r1l
 	bne	.Linvalid:8
-	jmp	@rx_ok:24
+	bra	rx_ok:16
 .Linvalid:
 	sub.b	r0l, r0l
 	rts
+
 _skp_tick:
 	stm.l	er0-er1, @-er7
-	; One brief hint per Menu visit. Leave the group visible at first,
-	; then show the page and gesture for a second. Never touch edit mode.
 	mov.b	@radio_mode_flags:24, r0l
 	btst	#3, r0l
 	bne	.Lmenu:8
@@ -421,7 +456,7 @@ _skp_tick:
 	dec.b	r0l
 .Lhint_store:
 	mov.b	r0l, @skp_hint:24
-	jsr	@prompt_valid:24
+	bsr	prompt_valid:16
 	beq	.Lexpired:8
 	mov.b	@skp_ticks:24, r0l
 	dec.b	r0l
@@ -431,11 +466,11 @@ _skp_tick:
 	jmp	@panel_popup_aux_timer_noop:24
 
 ; Replace only the selected row's 10-byte group field in the Menu header.
-; Stock keeps drawing the item number, full title, highlight and live value.
+; Shows exact bank name: SSB, CW, DAT, FM, or P2.
 _skp_menu_frame:
 	jsr	@panel_build_menu_screen:24
 	stm.l	er0-er3, @-er7
-	jsr	@prompt_valid:24
+	bsr	prompt_valid:16
 	bne	.Lrow:8
 	mov.b	@skp_hint:24, r0l
 	cmp.b	#1, r0l
@@ -446,21 +481,36 @@ _skp_menu_frame:
 	and.b	#0x8d, r0l
 	cmp.b	#8, r0l
 	bne	.Lframe_end:16
-	jsr	@rx_ok:24
+	bsr	rx_ok:16
 	beq	.Lframe_end:16
-	mov.b	@skp_ram_buf+1:24, r1l
-	add.b	#0x31, r1l
-	mov.b	#0x50, r1h
-	jsr	@group_address:24
+	jsr	@skp_ensure_loaded:24
+	bsr	group_address:16
 	beq	.Lframe_end:16
-	mov.w	r1, @er0		; "P1 TAP ABC" or "P2 TAP ABC"
-	mov.l	#0x20544150, er1
-	mov.l	er1, @(2:16, er0)
-	mov.l	#0x20414243, er1
-	mov.l	er1, @(6:16, er0)
+	mov.l	er0, er2
+	; Active bank index 0..4: active_page ? 4 : skp_class.
+	mov.b	@skp_ram_buf+1:24, r0l
+	beq	.Lh_cls:8
+	mov.b	#4, r0l
+	bra	.Lh_cp:8
+.Lh_cls:
+	mov.b	@skp_class:24, r0l
+	cmp.b	#4, r0l
+	blo	.Lh_cp:8
+	sub.b	r0l, r0l
+.Lh_cp:
+	mov.b	#10, r0h
+	mulxu.b	r0h, r0
+	extu.l	er0
+	add.l	#.Lhints, er0
+	mov.b	#10, r1l
+.Lh_loop:
+	mov.b	@er0+, r1h
+	mov.b	r1h, @er2+
+	dec.b	r1l
+	bne	.Lh_loop:8
 	bra	.Lframe_end:16
 .Lrow:
-	jsr	@group_address:24
+	bsr	group_address:16
 	beq	.Lframe_end:16
 	bra	.Lprompt:8
 
@@ -476,41 +526,63 @@ group_address:
 .Linvalid_row:
 	sub.l	er0, er0
 	rts
+
 .Lprompt:
-	mov.b	@skp_prompt:24, r1l
-	mov.b	#0x31, r1h
-	cmp.b	#3, r1l
-	blo	.Lpage1:8
-	add.b	#-3, r1l
-	inc.b	r1h
-.Lpage1:
-	add.b	#0x41, r1l
-	mov.b	#0x50, r2l
-	mov.b	r2l, @er0+
-	mov.b	r1h, @er0+
-	mov.b	#0x20, r2l
-	mov.b	r2l, @er0+
-	mov.b	r1l, @er0+
-	mov.b	@skp_shown:24, r2l
-	cmp.b	#2, r2l
+	; Format "<BANK> <L>?<L>=OK" or "<BANK> <L> DONE" (exact 10 bytes).
+	mov.l	er0, er2
+	mov.b	@skp_prompt:24, r0l
+	extu.w	r0
+	mov.b	#3, r1l
+	divxu.b	r1l, r0			; r0l = bank (0..4), r0h = letter idx (0..2)
+	mov.b	r0h, r1l
+	add.b	#0x41, r1l		; 'A'..'C'
+	mov.b	#3, r0h
+	mulxu.b	r0h, r0
+	extu.l	er0
+	add.l	#.Lbanks, er0
+	mov.b	@er0+, r3l
+	mov.b	r3l, @er2+
+	mov.b	@er0+, r3l
+	mov.b	r3l, @er2+
+	mov.b	@er0, r3l
+	mov.b	r3l, @er2+
+	mov.b	#0x20, r3l
+	mov.b	r3l, @er2+
+	mov.b	r1l, @er2+		; letter
+	mov.b	@skp_shown:24, r3l
+	cmp.b	#2, r3l
 	beq	.Lsaved:8
-	mov.w	#0x3f20, r2		; "? A=OK"
-	mov.b	r2h, @er0+
-	mov.b	r2l, @er0+
-	mov.b	r1l, @er0+
-	mov.b	#0x3d, r2l
-	mov.b	r2l, @er0+
-	mov.w	#0x4f4b, r2
-	mov.b	r2h, @er0+
-	mov.b	r2l, @er0+
+	mov.b	#0x3f, r3l		; '?'
+	mov.b	r3l, @er2+
+	mov.b	r1l, @er2+		; letter
+	mov.b	#0x3d, r3l		; '='
+	mov.b	r3l, @er2+
+	mov.b	#0x4f, r3l		; 'O'
+	mov.b	r3l, @er2+
+	mov.b	#0x4b, r3l		; 'K'
+	mov.b	r3l, @er2+
 	mov.b	#1, r0l
 	mov.b	r0l, @skp_shown:24
 	bra	.Lframe_end:8
 .Lsaved:
-	mov.l	#0x20534156, er1		; " SAVED"
-	mov.l	er1, @er0
-	mov.w	#0x4544, r1
-	mov.w	r1, @(4:16, er0)
+	mov.b	#0x20, r3l		; " DONE"
+	mov.b	r3l, @er2+
+	mov.l	#0x444f4e45, er1
+	mov.l	er1, @er2
 .Lframe_end:
 	ldm.l	@er7+, er0-er3
 	rts
+
+	.section .rodata
+.Lhints:
+	.ascii	"SSB: A B C"
+	.ascii	"CW:  A B C"
+	.ascii	"DAT: A B C"
+	.ascii	"FM:  A B C"
+	.ascii	"P2:  A B C"
+.Lbanks:
+	.ascii	"SSB"
+	.ascii	"CW "
+	.ascii	"DAT"
+	.ascii	"FM "
+	.ascii	"P2 "

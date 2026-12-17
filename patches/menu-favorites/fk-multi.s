@@ -10,6 +10,23 @@
 fk_extra_row:
 	mov.l er3, er0
 	bne .Lplain
+	jsr @fk_hybrid_available:24
+	bne .Lnot_hybrid
+	dec.b r2l
+	bne .Lhyb_p2
+	mov.l #.Lhyb_mk, er0
+	rts
+.Lhyb_p2:
+	dec.b r2l
+	bne .Lhyb_multi
+	mov.l #.Lhyb_pg, er0
+	rts
+.Lhyb_multi:
+	bsr .Lavailable:16
+	bne .Lend
+	mov.l #.Lafter_hybrid, er0
+	bra .Lmulti
+.Lnot_hybrid:
 	jsr @fk_layout_row:24
 	mov.l er0, er0
 	beq .Lno_plain
@@ -94,5 +111,8 @@ fk_multi_binding:
 	rts
 
 	.section .rodata
-.Lafter_fav:   .asciz ",MULTI,002,02;"
-.Lafter_plain: .asciz ",MULTI,002,03;"
+.Lafter_fav:    .asciz ",MULTI,002,02;"
+.Lafter_plain:  .asciz ",MULTI,002,03;"
+.Lafter_hybrid: .asciz ",MULTI,002,04;"
+.Lhyb_mk:       .asciz ",MODEKEYS,FFF,02;"
+.Lhyb_pg:       .asciz ",PAGES,038,03;"

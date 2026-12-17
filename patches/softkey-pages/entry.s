@@ -1,21 +1,16 @@
-; FT-891 MAIN 01-10: Two-Page Soft-Key Toggle on [F]+[CLAR] (patches/softkey-pages).
+; FT-891 MAIN 01-10: Hybrid Per-Mode P1 + Universal P2 Soft Keys (patches/softkey-pages 2.0).
 ;
-; Requires key-bus f_chord[4] and f_preview[1]. MAIN hook 0x022f42 adds
-; the current page badge. Leaves plain [CLAR] untouched for RIT/XIT.
-; Declares conflicts = ["modekeys"] because upstream ft891_modekeys also swaps
-; live soft_key_assignments (0xff8cee..0xff8cf0).
+; Requires key-bus f_chord[4] and f_preview[1]. Hooks 0x0015EE (task_mode_change)
+; for immediate per-mode Page 1 switching and 0x022F42 for the P1/P2 RX badge.
+; Leaves plain [CLAR] untouched for RIT/XIT. Declares conflicts = ["modekeys"].
 ;
 ; Operator behavior:
-;   Press [F] + [CLAR] on the normal operating screen to flip between two
-;   independent [A]/[B]/[C] soft-key pages (6 quick-access soft keys total).
-;   Edit either page using stock F-LIST (long-hold [A]/[B]/[C]); edits are
-;   automatically snapshotted into FRAM 0x5807..0x580e on page toggle and
-;   synced to stock FRAM (0x16e, 0x170) so the active page survives power cycles.
-;
-; Handler ABI (called by key-bus f_chord[4]):
-;   Input:  r0l = second key code (4 = [CLAR]).
-;   Scratch: er0..er3 are saved/restored by key-bus; preserve er4..er6.
-;   Return: r0l = 1 if handled, r0l = 0 to fall through to stock.
+;   - Page 1 switches automatically by operating mode class:
+;       0 = SSB (LSB/USB), 1 = CW (CW-U/CW-L), 2 = DATA/RTTY, 3 = FM/AM.
+;   - Press [F] + [CLAR] on RX to toggle between mode Page 1 and universal Page 2.
+;   - All 15 slots (12 per-mode P1 + 3 universal P2) support stock F-LIST,
+;     numbered Menu ('K'), and MODS ('M') shortcuts, persisted in FRAM 0x5BA0..0x5BEF
+;     with non-destructive read-only migration from 1.x ('P') or modekeys ('M').
 
 	.h8300sx
 	.section .text
@@ -23,23 +18,57 @@
 
 	.global _skp_f_chord
 	.global _skp_current_page
+	.global _skp_mode_poll
 	.global skp_ensure_loaded, buf_is_valid, snapshot_live
+	.global skp_mode_class, skp_active_base, skp_flush_all
 
 ; ---------------------------------------------------------------------------
-; Internal helper: buf_is_valid
-;   Input: er1 points to an eight-byte page bank.
-;   Output: r0l = 1 if the bank has magic 'P', page <= 1, and all
-;           6 function IDs <= 42; else 0.
+; skp_mode_class: return operating mode class (0..3) in r0l. Preserves er1..er6.
+; ---------------------------------------------------------------------------
+skp_mode_class:
+	mov.b	@operating_mode:24, r0l
+	and.b	#0x0f, r0l
+	cmp.b	#10, r0l
+	blo	.Lmc_tbl:8
+	sub.b	r0l, r0l
+	rts
+.Lmc_tbl:
+	extu.w	r0
+	extu.l	er0
+	mov.b	@(.Lmode_table:32, er0), r0l
+	rts
+
+; ---------------------------------------------------------------------------
+; skp_active_base: return current active bank slot base (0,3,6,9 or 12) in r0l.
+; ---------------------------------------------------------------------------
+skp_active_base:
+	mov.b	@skp_ram_buf+1:24, r0l
+	bne	.Lab_p2:8
+	mov.b	@skp_class:24, r0l
+	cmp.b	#4, r0l
+	blo	.Lab_mul:8
+	sub.b	r0l, r0l
+.Lab_mul:
+	mov.b	r0l, r0h
+	add.b	r0l, r0l
+	add.b	r0h, r0l
+	rts
+.Lab_p2:
+	mov.b	#12, r0l
+	rts
+
+; ---------------------------------------------------------------------------
+; buf_is_valid: er1 -> 20-byte header+banks. Returns r0l = 1 if valid else 0.
 ; ---------------------------------------------------------------------------
 buf_is_valid:
 	mov.b	@er1+, r0l
-	cmp.b	#0x50, r0l		; 'P'
+	cmp.b	#0x48, r0l		; 'H'
 	bne	.Lbiv_bad:8
 	mov.b	@er1+, r0l
 	cmp.b	#1, r0l
 	bhi	.Lbiv_bad:8
 
-	mov.b	#6, r0h
+	mov.b	#15, r0h
 .Lbiv_loop:
 	mov.b	@er1+, r0l
 	cmp.b	#0x2a, r0l		; <= 42
@@ -54,44 +83,287 @@ buf_is_valid:
 	rts
 
 ; ---------------------------------------------------------------------------
-; Internal helper: ensure_loaded
-;   Loads FRAM 0x5807..0x580e into skp_ram_buf (or seeds Page 0 from live
-;   soft_key_assignments and Page 1 with WDH/DNR/MON defaults).
+; skp_flush_all: persist full 80-byte hybrid FRAM block and clear migrated flag.
+; ---------------------------------------------------------------------------
+skp_flush_all:
+	mov.w	#0x5ba0, r1
+	mov.w	#80, r2
+	mov.l	#skp_ram_buf, er3
+	jsr	@fram_write_block:24
+	sub.b	r0l, r0l
+	mov.b	r0l, @skp_migrated:24
+	rts
+
+; ---------------------------------------------------------------------------
+; skp_ensure_loaded: load 0x5ba0..0x5bef or seed/migrate non-destructively in RAM.
+; Preserves er4..er6.
 ; ---------------------------------------------------------------------------
 skp_ensure_loaded:
 ensure_loaded:
 	mov.w	@skp_ram_magic:24, r0
-	cmp.w	#0x5047, r0		; 'PG'
-	beq	.Lel_done:8
+	cmp.w	#0x4832, r0		; 'H2'
+	beq	.Lel_fast:8
 
-	mov.w	#0x5807, r1
-	mov.w	#8, r2
+	stm.l	er4-er6, @-er7
+	mov.w	#0x5ba0, r1
+	mov.w	#80, r2
 	mov.l	#skp_ram_buf, er3
 	jsr	@fram_read_block:24
 
 	mov.l	#skp_ram_buf, er1
-	jsr	@buf_is_valid:24
+	bsr	buf_is_valid:16
 	cmp.b	#0, r0l
-	bne	.Lel_mark:8
+	beq	.Lel_seed:16
 
-	; Seed with TNR/VOX/SPL fallbacks, then copy valid live keys over
-	; them. The second bank still defaults to WDH/DNR/MON (10/15/3).
-	mov.l	#0x50000001, er0	; 'P', page 0, TNR, VOX
-	mov.l	er0, @skp_ram_buf:24
-	mov.l	#0x040a0f03, er0	; SPL, WDH, DNR, MON
-	mov.l	er0, @skp_ram_buf+4:24
-	mov.l	#skp_ram_buf+2, er2
-	jsr	@snapshot_live:24
+	sub.b	r0l, r0l
+	mov.b	r0l, @skp_migrated:24
+	mov.b	#1, r4l			; sync_live = 1
+	bra	.Lel_sync:16
 
-.Lel_mark:
-	jsr	@_skp_load_menus:24
-	mov.w	#0x5047, r0
-	mov.w	r0, @skp_ram_magic:24
-
-.Lel_done:
+.Lel_fast:
 	rts
 
-; er2 points to the destination bank; invalid live IDs keep their fallback.
+.Lel_seed:
+	mov.b	#1, r0l
+	mov.b	r0l, @skp_migrated:24
+	; Clear all 80 bytes (20 B banks + 60 B override records) to 0xff.
+	mov.l	#skp_ram_buf, er1
+	mov.l	#0xffffffff, er0
+	mov.b	#20, r2l
+.Lel_wipe:
+	mov.l	er0, @er1+
+	dec.b	r2l
+	bne	.Lel_wipe:8
+
+	mov.b	#0x48, r0l		; 'H'
+	mov.b	r0l, @skp_ram_buf:24
+	sub.b	r0l, r0l
+	mov.b	r0l, @skp_ram_buf+1:24	; active_page = 0
+	; Default Page 2: WDH (10), DNR (15), MON (3).
+	mov.b	#10, r0l
+	mov.b	r0l, @skp_ram_buf+14:24
+	mov.b	#15, r0l
+	mov.b	r0l, @skp_ram_buf+15:24
+	mov.b	#3, r0l
+	mov.b	r0l, @skp_ram_buf+16:24
+
+	; Allocate 24-byte stack scratch buffer for legacy FRAM migration checks.
+	sub.l	#24, er7
+	mov.l	er7, er5
+
+	; 1) Try legacy softkey-pages 1.x at 0x5807 (8 B).
+	mov.w	#0x5807, r1
+	mov.w	#8, r2
+	mov.l	er5, er3
+	jsr	@fram_read_block:24
+	mov.b	@er5, r0l
+	cmp.b	#0x50, r0l		; 'P'
+	bne	.Lel_try_mk:16
+	mov.b	@(1:16, er5), r0l
+	cmp.b	#1, r0l
+	bhi	.Lel_try_mk:16
+	mov.l	er5, er1
+	adds	#2, er1
+	mov.b	#6, r0h
+.Lel_v1_chk:
+	mov.b	@er1+, r0l
+	cmp.b	#0x2a, r0l
+	bhi	.Lel_try_mk:16
+	dec.b	r0h
+	bne	.Lel_v1_chk:8
+
+	; Valid 1.x bank: merge valid live F-LIST edits into the legacy active page
+	; (1.x saved F-LIST edits to stock FRAM without updating 0x5807 until flip).
+	mov.l	er5, er2
+	adds	#2, er2
+	mov.b	@(1:16, er5), r0l
+	beq	.Lel_v1_live:8
+	add.l	#3, er2
+.Lel_v1_live:
+	bsr	snapshot_live:16
+
+	; Copy active_page, replicate P1 across 4 classes, copy P2.
+	mov.b	@(1:16, er5), r0l
+	mov.b	r0l, @skp_ram_buf+1:24
+	mov.b	@(5:16, er5), r0l
+	mov.b	r0l, @skp_ram_buf+14:24
+	mov.b	@(6:16, er5), r0l
+	mov.b	r0l, @skp_ram_buf+15:24
+	mov.b	@(7:16, er5), r0l
+	mov.b	r0l, @skp_ram_buf+16:24
+	mov.l	er5, er1
+	adds	#2, er1
+	bsr	replicate_p1:16
+	mov.b	#1, r4l			; sync_live = 1
+
+.Lel_v1_recs:
+	; Also migrate valid 1.x override records from 0x5b80 (24 B).
+	mov.w	#0x5b80, r1
+	mov.w	#24, r2
+	mov.l	er5, er3
+	jsr	@fram_read_block:24
+
+	; Migrate P2 overrides (old slots 3..5 -> new slots 12..14).
+	sub.b	r6l, r6l		; k = 0..2
+.Lel_m_p2:
+	mov.b	r6l, r0h
+	add.b	#3, r0h			; expected old slot = 3 + k
+	mov.b	r0h, r1l
+	extu.w	r1
+	extu.l	er1
+	shll.l	#2, er1
+	add.l	er5, er1
+	mov.l	er1, er3
+	jsr	@decode_record:24
+	cmp.b	#0xff, r0l
+	beq	.Lel_m_p2_n:8
+	cmp.b	#0x9f, r0l
+	beq	.Lel_m_p2_n:8
+	mov.b	@er3, r1h		; 'K' or 'M'
+	mov.b	r6l, r1l
+	add.b	#12, r1l		; new slot = 12 + k
+	mov.b	r0l, r2h		; code
+	mov.b	r0l, r2l
+	not.b	r2l			; ~code
+	mov.b	r1l, r0l
+	extu.w	r0
+	extu.l	er0
+	shll.l	#2, er0
+	add.l	#skp_records, er0
+	mov.w	r1, @er0
+	mov.w	r2, @(2:16, er0)
+.Lel_m_p2_n:
+	inc.b	r6l
+	cmp.b	#3, r6l
+	blo	.Lel_m_p2:8
+
+	; Migrate P1 overrides (old slots 0..2 -> classes 0..3).
+	sub.b	r6l, r6l		; k = 0..2
+.Lel_m_p1:
+	mov.b	r6l, r0h		; expected old slot = k
+	mov.b	r6l, r1l
+	extu.w	r1
+	extu.l	er1
+	shll.l	#2, er1
+	add.l	er5, er1
+	mov.l	er1, er3
+	jsr	@decode_record:24
+	cmp.b	#0xff, r0l
+	beq	.Lel_m_p1_n:8
+	cmp.b	#0x9f, r0l
+	beq	.Lel_m_p1_n:8
+	mov.b	@er3, r1h		; 'K' or 'M'
+	mov.b	r0l, r2h		; code
+	mov.b	r0l, r2l
+	not.b	r2l
+	mov.b	r6l, r1l		; slot = k, k+3, k+6, k+9
+	mov.b	#4, r6h
+.Lel_m_p1_c:
+	mov.b	r1l, r0l
+	extu.w	r0
+	extu.l	er0
+	shll.l	#2, er0
+	add.l	#skp_records, er0
+	mov.w	r1, @er0
+	mov.w	r2, @(2:16, er0)
+	add.b	#3, r1l
+	dec.b	r6h
+	bne	.Lel_m_p1_c:8
+.Lel_m_p1_n:
+	inc.b	r6l
+	cmp.b	#3, r6l
+	blo	.Lel_m_p1:8
+
+	bra	.Lel_free:16
+
+.Lel_try_mk:
+	; 2) Try legacy upstream modekeys 1.0 at 0x5600 (14 B).
+	mov.w	#0x5600, r1
+	mov.w	#14, r2
+	mov.l	er5, er3
+	jsr	@fram_read_block:24
+	mov.b	@er5, r0l
+	cmp.b	#0x4d, r0l		; 'M'
+	bne	.Lel_fresh:16
+	mov.l	er5, er1
+	adds	#2, er1
+	mov.b	#12, r0h
+.Lel_mk_chk:
+	mov.b	@er1+, r0l
+	cmp.b	#0x2a, r0l
+	bhi	.Lel_fresh:16
+	dec.b	r0h
+	bne	.Lel_mk_chk:8
+
+	mov.l	er5, er1
+	adds	#2, er1
+	mov.l	#skp_ram_buf+2, er2
+	mov.b	#12, r0h
+.Lel_mk_cp:
+	mov.b	@er1+, r0l
+	mov.b	r0l, @er2+
+	dec.b	r0h
+	bne	.Lel_mk_cp:8
+	mov.b	#1, r4l			; sync_live = 1
+	bra	.Lel_free:8
+
+.Lel_fresh:
+	; 3) Fresh seed from live RAM with TNR/VOX/SPL fallback.
+	sub.b	r0l, r0l		; TNR (0)
+	mov.b	r0l, @skp_ram_buf+2:24
+	mov.b	#1, r0l			; VOX (1)
+	mov.b	r0l, @skp_ram_buf+3:24
+	mov.b	#4, r0l			; SPL (4)
+	mov.b	r0l, @skp_ram_buf+4:24
+	mov.l	#skp_ram_buf+2, er2
+	bsr	snapshot_live:16
+	mov.l	#skp_ram_buf+2, er1
+	bsr	replicate_p1:16
+	sub.b	r4l, r4l		; sync_live = 0 (preserve live RAM)
+	bra	.Lel_v1_recs:16
+
+.Lel_free:
+	add.l	#24, er7
+
+.Lel_sync:
+	jsr	@_skp_clear_ui:24
+	bsr	skp_mode_class:16
+	mov.b	r0l, @skp_class:24
+	mov.b	r4l, r4l
+	beq	.Lel_mark:8
+	bsr	skp_active_base:16
+	extu.w	r0
+	extu.l	er0
+	add.l	#skp_ram_buf+2, er0
+	mov.l	#soft_key_assignments, er2
+	mov.b	@er0+, r1l
+	mov.b	r1l, @er2+
+	mov.b	@er0+, r1l
+	mov.b	r1l, @er2+
+	mov.b	@er0, r1l
+	mov.b	r1l, @er2
+.Lel_mark:
+	mov.w	#0x4832, r0		; 'H2'
+	mov.w	r0, @skp_ram_magic:24
+	ldm.l	@er7+, er4-er6
+	rts
+
+; Copy 3-byte triple at er1 into all four P1 mode classes (skp_ram_buf+2..13).
+replicate_p1:
+	mov.b	@er1, r0h
+	mov.b	@(1:16, er1), r0l
+	mov.b	@(2:16, er1), r1h
+	mov.l	#skp_ram_buf+2, er2
+	mov.b	#4, r1l
+.Lrep_loop:
+	mov.b	r0h, @er2+
+	mov.b	r0l, @er2+
+	mov.b	r1h, @er2+
+	dec.b	r1l
+	bne	.Lrep_loop:8
+	rts
+
+; er2 points to destination 3-byte triple; invalid live IDs keep fallback.
 snapshot_live:
 	mov.l	#soft_key_assignments, er1
 	mov.b	#3, r0h
@@ -107,6 +379,129 @@ snapshot_live:
 	rts
 
 ; ---------------------------------------------------------------------------
+; MAIN loop 0x0015EE hook: _skp_mode_poll (wraps stock task_mode_change 0x02935A).
+; ---------------------------------------------------------------------------
+_skp_mode_poll:
+	jsr	@task_mode_change:24
+	stm.l	er0-er3, @-er7
+	; Never swap classes during TX, CW-in-SSB temp TX, alignment or test mode.
+	mov.b	@wait_display_flags:24, r0l
+	btst	#7, r0l
+	bne	.Lmp_done:16
+	mov.b	@tx_rx_seq_state:24, r0l
+	bne	.Lmp_done:16
+	mov.b	@vfo_temp_and_tx_flags:24, r0l
+	btst	#5, r0l
+	bne	.Lmp_done:16
+	mov.b	@radio_mode_flags:24, r0l
+	btst	#7, r0l
+	bne	.Lmp_done:16
+	mov.b	@panel_special_mode_flags:24, r0l
+	btst	#7, r0l
+	bne	.Lmp_done:16
+	mov.b	@panel_test_mode_flags:24, r0l
+	btst	#3, r0l
+	bne	.Lmp_done:16
+
+	mov.w	@skp_ram_magic:24, r0
+	cmp.w	#0x4832, r0
+	beq	.Lmp_loaded:8
+	bsr	ensure_loaded:16
+	bra	.Lmp_done:16
+
+.Lmp_loaded:
+	bsr	skp_mode_class:16	; r0l = new_class
+	mov.b	@skp_class:24, r0h	; r0h = old_class
+	cmp.b	r0l, r0h
+	beq	.Lmp_done:16
+
+	mov.w	r0, r1			; r1l = new_class, r1h = old_class
+	mov.b	r1l, @skp_class:24
+	mov.b	@skp_ram_buf+1:24, r0l
+	bne	.Lmp_done:16		; Page 2 is universal: leave live keys alone
+
+	stm.l	er4-er6, @-er7
+	mov.w	r1, r4			; r4l = new_class, r4h = old_class
+	; Snapshot live keys into bank[old_class], tracking if any byte changed.
+	mov.b	r4h, r0l
+	mov.b	r0l, r0h
+	add.b	r0l, r0l
+	add.b	r0h, r0l		; r0l = old_class * 3
+	mov.b	r0l, r5h		; stash old offset
+	extu.w	r0
+	extu.l	er0
+	add.l	#skp_ram_buf+2, er0
+	mov.l	er0, er3		; er3 = bank[old_class]
+	mov.l	#soft_key_assignments, er1
+	sub.b	r5l, r5l		; bank_changed = 0
+	mov.b	#3, r2l
+.Lmp_snap:
+	mov.b	@er1+, r0l
+	cmp.b	#0x2a, r0l
+	bhi	.Lmp_sn_n:8
+	mov.b	@er3, r0h
+	cmp.b	r0l, r0h
+	beq	.Lmp_sn_n:8
+	mov.b	r0l, @er3
+	mov.b	#1, r5l
+.Lmp_sn_n:
+	adds	#1, er3
+	dec.b	r2l
+	bne	.Lmp_snap:8
+
+	mov.b	r5l, r5l
+	beq	.Lmp_load:8
+	mov.b	@skp_migrated:24, r0l
+	beq	.Lmp_w3:8
+	bsr	skp_flush_all:16
+	bra	.Lmp_load:8
+.Lmp_w3:
+	mov.b	r5h, r1l
+	extu.w	r1
+	extu.l	er1
+	mov.l	#skp_ram_buf+2, er3
+	add.l	er1, er3
+	add.w	#0x5ba2, r1
+	mov.w	#3, r2
+	jsr	@fram_write_block:24
+
+.Lmp_load:
+	; Load bank[new_class] into live RAM; sync stock FRAM only if live changed.
+	mov.b	r4l, r0l
+	mov.b	r0l, r0h
+	add.b	r0l, r0l
+	add.b	r0h, r0l		; new_class * 3
+	extu.w	r0
+	extu.l	er0
+	add.l	#skp_ram_buf+2, er0
+	mov.l	#soft_key_assignments, er2
+	sub.b	r5l, r5l		; live_changed = 0
+	mov.b	#3, r3l
+.Lmp_cp:
+	mov.b	@er0+, r1l
+	mov.b	@er2, r1h
+	cmp.b	r1l, r1h
+	beq	.Lmp_cp_n:8
+	mov.b	r1l, @er2
+	mov.b	#1, r5l
+.Lmp_cp_n:
+	adds	#1, er2
+	dec.b	r3l
+	bne	.Lmp_cp:8
+
+	mov.b	r5l, r5l
+	beq	.Lmp_clr:8
+	jsr	@fram_save_setting_16e:24
+	jsr	@fram_save_setting_170:24
+.Lmp_clr:
+	sub.b	r0l, r0l
+	mov.b	r0l, @skp_ticks:24
+	ldm.l	@er7+, er4-er6
+.Lmp_done:
+	ldm.l	@er7+, er0-er3
+	rts
+
+; ---------------------------------------------------------------------------
 ; key-bus f_chord[4] ([F] + [CLAR]): _skp_f_chord
 ; ---------------------------------------------------------------------------
 _skp_f_chord:
@@ -114,7 +509,7 @@ _skp_f_chord:
 	bne	.Lpass:16
 
 	mov.b	@wait_display_flags:24, r0l
-	btst	#7, r0l			; TX may have started since [F] went down
+	btst	#7, r0l
 	bne	.Lpass:16
 
 	mov.b	@panel_special_mode_flags:24, r0l
@@ -137,53 +532,52 @@ _skp_f_chord:
 	and.b	#0xf0, r0l
 	bne	.Lpass:16
 
-	jsr	@ensure_loaded:24
+	bsr	ensure_loaded:16
 
-	; Snapshot live soft_key_assignments[0..2] into current page bank
-	mov.b	@skp_ram_buf+1:24, r0l
-	cmp.b	#0, r0l
-	beq	.Lcur_p0:8
-	mov.l	#skp_ram_buf+5, er2
-	bra	.Lsnap:8
-.Lcur_p0:
-	mov.l	#skp_ram_buf+2, er2
+	; Snapshot live soft_key_assignments[0..2] into current active bank.
+	bsr	skp_active_base:16
+	extu.w	r0
+	extu.l	er0
+	add.l	#skp_ram_buf+2, er0
+	mov.l	er0, er2
+	bsr	snapshot_live:16
 
-.Lsnap:
-	jsr	@snapshot_live:24
-
-	; Flip active_page (0 <-> 1) and load new page into live RAM
+	; Flip active_page (0 <-> 1), refresh mode class, and load new active bank.
 	mov.b	@skp_ram_buf+1:24, r0l
 	xor.b	#1, r0l
 	mov.b	r0l, @skp_ram_buf+1:24
-	mov.b	#0x50, r0h
+	mov.b	#0x48, r0h
 	mov.b	r0h, @skp_ram_buf:24
+	bsr	skp_mode_class:16
+	mov.b	r0l, @skp_class:24
 
-	cmp.b	#0, r0l
-	beq	.Lnext_p0:8
-	mov.l	#skp_ram_buf+5, er1
-	bra	.Lload:8
-.Lnext_p0:
-	mov.l	#skp_ram_buf+2, er1
-
-.Lload:
+	bsr	skp_active_base:16
+	extu.w	r0
+	extu.l	er0
+	add.l	#skp_ram_buf+2, er0
 	mov.l	#soft_key_assignments, er2
-	mov.b	@er1+, r0l
-	mov.b	r0l, @er2+
-	mov.b	@er1+, r0l
-	mov.b	r0l, @er2+
-	mov.b	@er1+, r0l
-	mov.b	r0l, @er2+
+	mov.b	@er0+, r1l
+	mov.b	r1l, @er2+
+	mov.b	@er0+, r1l
+	mov.b	r1l, @er2+
+	mov.b	@er0, r1l
+	mov.b	r1l, @er2
 
-	; Persist both our 8-byte FRAM bank and stock FRAM soft-key slots
-	mov.w	#0x5807, r1
-	mov.w	#8, r2
+	; Persist hybrid FRAM (full 80 B on first write, else 17 B header+banks).
+	mov.b	@skp_migrated:24, r0l
+	beq	.Lfc_hdr:8
+	bsr	skp_flush_all:16
+	bra	.Lfc_stock:8
+.Lfc_hdr:
+	mov.w	#0x5ba0, r1
+	mov.w	#17, r2
 	mov.l	#skp_ram_buf, er3
 	jsr	@fram_write_block:24
+.Lfc_stock:
 	jsr	@fram_save_setting_16e:24
 	jsr	@fram_save_setting_170:24
 
 	jsr	@panel_popup_aux_close:24
-	; Clear any stale focus/toast timer and suppress [F] release
 	sub.w	r0, r0
 	mov.w	r0, @softkey_focus_timer:24
 	mov.b	@cw_edit_and_list_flags:24, r0l
@@ -202,14 +596,14 @@ _skp_f_chord:
 	sub.b	r0l, r0l
 	rts
 
-; Wrap the first label formatter. Stock has finished all status badges
-; and advanced er2 to payload + 106. Only the normal frame has opcode 0x20.
+; ---------------------------------------------------------------------------
+; Wrap the first label formatter (0x022F42): draw P1/P2 in a free left RX slot.
+; ---------------------------------------------------------------------------
 _skp_current_page:
 	jsr	@panel_format_function_label:24
 	stm.l	er0-er3, @-er7
 	sub.b	r0l, r0l
 	mov.b	r0l, @skp_shift:24
-	; Scope can reuse the last operating buffer without clearing badges.
 	mov.b	@tuner_active_flags:24, r0l
 	btst	#1, r0l
 	bne	.Lbadge_done:8
@@ -231,15 +625,17 @@ _skp_current_page:
 	bne	.Lbadge_next:8
 	bra	.Lbadge_done:8
 .Lbadge_free:
-	stm.l	er2-er3, @-er7
-	stm.l	er4-er6, @-er7
-	jsr	@ensure_loaded:24
-	ldm.l	@er7+, er4-er6
-	ldm.l	@er7+, er2-er3
-	mov.l	#0xa0503120, er0	; centered P1 or P2, not the Shift destination
+	mov.l	er2, @-er7
+	bsr	ensure_loaded:16
+	mov.l	@er7+, er2
+	mov.l	#0xa0503120, er0	; centered P1 or P2
 	mov.b	@skp_ram_buf+1:24, r1l
 	add.b	r1l, r0h
 	mov.l	er0, @er2
 .Lbadge_done:
 	ldm.l	@er7+, er0-er3
 	rts
+
+	.section .rodata
+.Lmode_table:
+	.byte 0, 0, 1, 1, 3, 3, 2, 2, 2, 2

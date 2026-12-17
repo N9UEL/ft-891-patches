@@ -43,8 +43,18 @@ def with_tools(session, patches, slots, action=None):
     return session.snapshot_images(bytes(image), panel)[0]
 
 
-RECORDS = 0x5B80
+HYBRID_BASE = 0x5BA0
+RECORDS = 0x5BB4
 PROBE_ACTION = Action("tool", "TEST", "QTUNE", True, 0xFE, "_qtune")
+BANK_INFO = {
+    1: ("SSB", 0),
+    2: ("P2 ", 12),
+    "SSB": ("SSB", 0),
+    "CW": ("CW ", 3),
+    "DATA": ("DAT", 6),
+    "FM": ("FM ", 9),
+    "P2": ("P2 ", 12),
+}
 
 
 class Assignments:
@@ -64,15 +74,15 @@ class Assignments:
         self.watch_rx(80)
         self.assertEqual(self.sim.cat_read(), reply.encode(), request)
 
-    def assert_actions(self, slot, rows):
+    def assert_actions(self, dest, rows):
         for i, (value, flag) in enumerate(rows):
-            prefix = f"FK01A,PAGES,{slot},{i:03}"
+            prefix = f"FK01A,{dest},{i:03}"
             self.exchange(prefix + ";", f"{prefix},{value},{flag},{i + 1:03};")
-            probe = f"FK01Q,PAGES,{slot},{value}"
+            probe = f"FK01Q,{dest},{value}"
             self.exchange(probe + ";", f"{probe},{flag};")
-        end = f"FK01A,PAGES,{slot},{len(rows):03}"
+        end = f"FK01A,{dest},{len(rows):03}"
         self.exchange(end + ";", end + ",END;")
-        self.exchange(f"FK01A,PAGES,{slot},{len(rows) + 1:03};", "FK01E,CURSOR;")
+        self.exchange(f"FK01A,{dest},{len(rows) + 1:03};", "FK01E,CURSOR;")
 
     def inert(self, key, ms=100):
         self.sim.key_down(key)
@@ -80,15 +90,25 @@ class Assignments:
         self.sim.key_up(key)
         self.watch_rx(260)
 
-    def bind_mod(self, page, letter, code):
-        slot = (page - 1) * 3 + "ABC".index(letter)
+    def bind_mod(self, bank, letter, code):
+        tag, base = BANK_INFO[bank]
+        slot = base + "ABC".index(letter)
         before = bytearray(self.sim.fram_bytes())
+        live = self.ram(0xFF8CEE, 3)
         writes = self.sim.status().fram_write_count
         self.inert(letter, 1400)
-        expected = f"MODS P{page} {letter} " + ("SAVED" if code else "DENIED")
-        self.assertEqual(self.panel_ram(GRID + 3, 16).strip(), expected.encode())
+        expected = f"MODS {tag} {letter} " + ("SAVED" if code else "DENY ")
+        self.assertEqual(self.panel_ram(GRID + 3, 16), expected.encode())
         offset = RECORDS + 4 * slot
         if code:
+            if before[HYBRID_BASE] != ord("H"):
+                page = 1 if base == 12 else 0
+                before[HYBRID_BASE : HYBRID_BASE + 20] = (
+                    bytes([ord("H"), page])
+                    + live * 4
+                    + bytes((10, 15, 3))
+                    + b"\xff\xff\xff"
+                )
             before[offset : offset + 4] = bytes([ord("M"), slot, code, code ^ 255])
         else:
             self.assertEqual(self.sim.status().fram_write_count, writes)
@@ -160,7 +180,7 @@ class InertShortcut(Assignments, RadioTestCase):
             self.assertEqual(self.sim.status().fram_write_count, writes)
             self.assert_ram(PROBE, bytes(2))
             self.assertFalse(self.ram(0xFF202B)[0] & 2)  # no stock scope
-            self.assert_fram(RECORDS, saved[RECORDS : RECORDS + 24])
+            self.assert_fram(RECORDS, saved[RECORDS : RECORDS + 60])
         self.sim.restore(
             with_tools(
                 self._session,
@@ -513,7 +533,7 @@ class StackedAssignments(Assignments, RadioTestCase):
         self.bind_mod(2, "A", 0xA0)
         self.inert("F", 1200)
         self.assert_softkeys("MODS", "DNR", "SWEEP", board="panel")
-        saved = self.fram(RECORDS, 24)
+        saved = self.fram(RECORDS, 60)
         self.power_cycle()
         self.assert_fram(RECORDS, saved)
         self.assert_softkeys("MODS", "DNR", "SWEEP", board="panel")
@@ -526,8 +546,8 @@ class StackedAssignments(Assignments, RadioTestCase):
         self.tap("C")
         self.tap("C")
         self.tap("F")
-        self.assert_fram(RECORDS + 20, bytes([ord("K"), 5, index, index ^ 255]))
-        self.assert_fram(RECORDS, saved[:20])
+        self.assert_fram(RECORDS + 56, bytes([ord("K"), 14, index, index ^ 255]))
+        self.assert_fram(RECORDS, saved[:56])
         self.chord("F", "CLAR")
         self.assert_softkeys("QTUNE", "SCP", "MODS", board="panel")
         self.inert("C")
@@ -537,7 +557,7 @@ class StackedAssignments(Assignments, RadioTestCase):
         self.inert("A", 1300)  # restore SFT, the same underlying ID
         self.assert_softkey(0, "SFT", board="panel")
         self.assert_fram(RECORDS, b"\xff" * 4)
-        self.assert_fram(RECORDS + 4, saved[4:20])
+        self.assert_fram(RECORDS + 4, saved[4:56])
         self.assert_fram(0x5800, favorites)
         self.power_cycle()
         self.assert_softkeys("SFT", "SCP", "MODS", board="panel")
@@ -557,36 +577,35 @@ class StackedAssignments(Assignments, RadioTestCase):
 
         before = bytearray(self.sim.fram_bytes())
         writes = self.sim.status().fram_write_count
-        for slot, value in (
-            ("P1A", "TOOL:QTUNE"),
-            ("P1C", "PAGE:MODS"),
-            ("P2C", "TOOL:SWEEP"),
+        for dest, value in (
+            ("MODEKEYS,SSBA", "TOOL:QTUNE"),
+            ("MODEKEYS,SSBC", "PAGE:MODS"),
+            ("PAGES,P2C", "TOOL:SWEEP"),
         ):
-            self.exchange(f"FK01R,PAGES,{slot};", f"FK01V,PAGES,{slot},{value};")
-            self.exchange(
-                f"FK01Q,PAGES,{slot},{value};", f"FK01Q,PAGES,{slot},{value},Y;"
-            )
-            self.exchange(
-                f"FK01W,PAGES,{slot},{value};", f"FK01V,PAGES,{slot},{value};"
-            )
-        self.exchange("FK01A,PAGES,P1A,000;", "FK01A,PAGES,P1A,000,PAGE:MODS,Y,001;")
+            self.exchange(f"FK01R,{dest};", f"FK01V,{dest},{value};")
+            self.exchange(f"FK01Q,{dest},{value};", f"FK01Q,{dest},{value},Y;")
+            self.exchange(f"FK01W,{dest},{value};", f"FK01V,{dest},{value};")
+        self.exchange(
+            "FK01A,MODEKEYS,SSBA,000;", "FK01A,MODEKEYS,SSBA,000,PAGE:MODS,Y,001;"
+        )
         self.exchange("FK01W,PAGES,P2B,TOOL:PROFL;", "FK01E,VALUE;")
         self.exchange("FK01W,PAGES,P2B,FUNC:15;", "FK01V,PAGES,P2B,FUNC:15;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.assertEqual(self.sim.fram_bytes(), before)
         self.exchange("FK01W,PAGES,P2B,FUNC:18;", "FK01V,PAGES,P2B,FUNC:18;")
         before[0x16F] = 18
+        before[HYBRID_BASE + 2 + 13] = 18
         self.assertEqual(self.sim.fram_bytes(), before)
-        self.exchange("FK01W,PAGES,P1A,FUNC:09;", "FK01V,PAGES,P1A,FUNC:09;")
+        self.exchange("FK01W,MODEKEYS,SSBA,FUNC:09;", "FK01V,MODEKEYS,SSBA,FUNC:09;")
         before[RECORDS : RECORDS + 4] = b"\xff" * 4
         self.exchange("FK01W,PAGES,P2C,MENU:1603;", "FK01V,PAGES,P2C,MENU:1603;")
-        before[RECORDS + 20 : RECORDS + 24] = b"K\x05\x86\x79"
+        before[RECORDS + 56 : RECORDS + 60] = b"K\x0e\x86\x79"
         self.assertEqual(self.sim.fram_bytes(), before)
         self.watch_rx(500)
         self.assert_softkeys("WDH", "MOX", "HFP", board="panel")
         self.power_cycle()
         self.watch_rx(500)
-        self.exchange("FK01R,PAGES,P1C;", "FK01V,PAGES,P1C,PAGE:MODS;")
+        self.exchange("FK01R,MODEKEYS,SSBC;", "FK01V,MODEKEYS,SSBC,PAGE:MODS;")
         self.assert_softkeys("WDH", "MOX", "HFP", board="panel")
         self.assert_wdt_healthy()
 
@@ -598,9 +617,10 @@ class StackedAssignments(Assignments, RadioTestCase):
             ("TOOL:PROFL", "N"),
             ("TOOL:PLOT", "N"),
         ]
-        self.exchange("FK01C,01;", "FK01C,01,PAGES,03F,02;")
-        self.exchange("FK01C,02;", "FK01C,02,MULTI,002,03;")
-        self.exchange("FK01C,03;", "FK01C,03,END;")
+        self.exchange("FK01C,01;", "FK01C,01,MODEKEYS,FFF,02;")
+        self.exchange("FK01C,02;", "FK01C,02,PAGES,038,03;")
+        self.exchange("FK01C,03;", "FK01C,03,MULTI,002,04;")
+        self.exchange("FK01C,04;", "FK01C,04,END;")
         self.exchange("FK01W,MULTI,SHIFT,FUNC:03;", "FK01V,MULTI,SHIFT,FUNC:03;")
         before = bytearray(self.sim.fram_bytes())
         live = self.ram(0xFF8CEE, 3)
@@ -623,33 +643,42 @@ class StackedAssignments(Assignments, RadioTestCase):
         ):
             self.exchange(f"FK01Q,PAGES,P2A,{value};", f"FK01Q,PAGES,P2A,{value},N;")
             self.exchange(f"FK01W,PAGES,P2A,{value};", "FK01E,VALUE;")
-        self.exchange("FK01Q,PAGES,P1A,TOOL:ABCDEFGHIJKLMNOPQRS;", "FK01E,FORMAT;")
+        self.exchange("FK01Q,PAGES,P1A,TOOL:QTUNE;", "FK01E,SLOT;")
+        self.exchange("FK01Q,MODEKEYS,SSBA,TOOL:ABCDEFGHIJKLMNOPQRS;", "FK01E,FORMAT;")
         self.exchange("FK01A,PAGES,P2C,100;", "FK01E,CURSOR;")
         self.exchange("FK01A,PAGES,P2C,-01;", "FK01E,FORMAT;")
-        for page in (2, 1):
+        for dest_prefix, base in (("PAGES,P2", 12), ("MODEKEYS,SSB", 0)):
             for bank, slot, _, _, request, reply in VECTORS["bindings"]:
                 if bank != "pages":
                     continue
-                slot = slot.replace("2", str(page))
-                self.assert_actions(slot, rows)
-                index = "ABC".index(slot[2])
-                target = index + 3 * (page - 1)
+                letter = slot[2]
+                dest = f"{dest_prefix}{letter}"
+                self.assert_actions(dest, rows)
+                index = "ABC".index(letter)
+                target = base + index
                 code = 0xA0 + index
-                write = request.replace("P2", f"P{page}")
-                effective = reply.replace("P2", f"P{page}")
+                action = request.rsplit(",", 1)[1].rstrip(";")
+                write = f"FK01W,{dest},{action};"
+                effective = f"FK01V,{dest},{action};"
                 self.exchange(write, effective)
                 self.exchange(write, effective)
-                self.exchange(f"FK01R,PAGES,{slot};", effective)
+                self.exchange(f"FK01R,{dest};", effective)
+                if before[HYBRID_BASE] != ord("H"):
+                    before[HYBRID_BASE : HYBRID_BASE + 20] = (
+                        b"H\x00" + live * 4 + bytes((10, 15, 3)) + b"\xff\xff\xff"
+                    )
+                    writes += 80
+                else:
+                    writes += 4
                 offset = RECORDS + 4 * target
                 before[offset : offset + 4] = bytes(
                     [ord("M"), target, code, code ^ 255]
                 )
-                writes += 4
                 self.assertEqual(self.sim.status().fram_write_count, writes)
                 self.assertEqual(self.sim.fram_bytes(), before)
                 self.assert_ram(0xFF8CEE, live)
                 self.assert_ram(STATE, state)
-            if page == 2:
+            if base == 12:
                 self.assert_softkeys("SFT", "SCP", "NB", board="panel")
         self.watch_rx(300)
         self.assert_softkeys("MODS", "QTUNE", "SWEEP", board="panel")
@@ -659,7 +688,7 @@ class StackedAssignments(Assignments, RadioTestCase):
         self.bind_mod(2, "C", 0xA1)
         self.inert("F", 1200)
         self.exchange("FK01R,PAGES,P2C;", "FK01V,PAGES,P2C,TOOL:QTUNE;")
-        self.exchange("FK01R,PAGES,P1C;", "FK01V,PAGES,P1C,TOOL:SWEEP;")
+        self.exchange("FK01R,MODEKEYS,SSBC;", "FK01V,MODEKEYS,SSBC,TOOL:SWEEP;")
         self.power_cycle()
         self.watch_rx(300)
         self.assert_softkeys("MODS", "QTUNE", "QTUNE", board="panel")
@@ -674,18 +703,24 @@ class DynamicCATTests(Assignments, RadioTestCase):
 
     def assert_no_quick(self, rows):
         writes = self.sim.status().fram_write_count
-        self.assert_actions("P1B", rows)
-        self.exchange("FK01Q,PAGES,P1B,TOOL:QTUNE;", "FK01Q,PAGES,P1B,TOOL:QTUNE,N;")
-        self.exchange("FK01W,PAGES,P1B,TOOL:QTUNE;", "FK01E,VALUE;")
+        self.assert_actions("MODEKEYS,SSBB", rows)
+        self.exchange(
+            "FK01Q,MODEKEYS,SSBB,TOOL:QTUNE;", "FK01Q,MODEKEYS,SSBB,TOOL:QTUNE,N;"
+        )
+        self.exchange("FK01W,MODEKEYS,SSBB,TOOL:QTUNE;", "FK01E,VALUE;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
 
     def test_fk_dynamic_empty_or_legacy_only_grid(self):
         self.assert_no_quick([])
-        self.exchange("FK01Q,PAGES,P1B,PAGE:MODS;", "FK01Q,PAGES,P1B,PAGE:MODS,N;")
-        self.exchange("FK01W,PAGES,P1B,PAGE:MODS;", "FK01E,VALUE;")
+        self.exchange(
+            "FK01Q,MODEKEYS,SSBB,PAGE:MODS;", "FK01Q,MODEKEYS,SSBB,PAGE:MODS,N;"
+        )
+        self.exchange("FK01W,MODEKEYS,SSBB,PAGE:MODS;", "FK01E,VALUE;")
         self.sim.restore(with_tools(self._session, self.patches, [(5, "_qtune")]))
         self.assert_no_quick([("PAGE:MODS", "Y")])
-        self.exchange("FK01W,PAGES,P1B,PAGE:MODS;", "FK01V,PAGES,P1B,PAGE:MODS;")
+        self.exchange(
+            "FK01W,MODEKEYS,SSBB,PAGE:MODS;", "FK01V,MODEKEYS,SSBB,PAGE:MODS;"
+        )
         self.assert_ram(PROBE, bytes(2))
         self.assert_ram(STATE, bytes([0, 0, 1]))
 
@@ -695,9 +730,11 @@ class DynamicCATTests(Assignments, RadioTestCase):
         action = replace(quick, callback="_qtune", label="NEW")
         slots = [(0, "_sweep"), (5, "_qtune")]
         self.sim.restore(with_tools(self._session, self.patches, slots, action))
-        self.assert_actions("P1B", [("PAGE:MODS", "Y"), ("TOOL:QTUNE", "Y")])
-        self.exchange("FK01W,PAGES,P1B,TOOL:NEW;", "FK01E,VALUE;")
-        self.exchange("FK01W,PAGES,P1B,TOOL:QTUNE;", "FK01V,PAGES,P1B,TOOL:QTUNE;")
+        self.assert_actions("MODEKEYS,SSBB", [("PAGE:MODS", "Y"), ("TOOL:QTUNE", "Y")])
+        self.exchange("FK01W,MODEKEYS,SSBB,TOOL:NEW;", "FK01E,VALUE;")
+        self.exchange(
+            "FK01W,MODEKEYS,SSBB,TOOL:QTUNE;", "FK01V,MODEKEYS,SSBB,TOOL:QTUNE;"
+        )
         self.watch_rx(300)
         self.assert_softkey(1, "NEW", board="panel")
         self.assert_ram(PROBE, bytes(2))
@@ -710,7 +747,7 @@ class DynamicCATTests(Assignments, RadioTestCase):
         self.sim.load_fram(before)
         self.power_cycle()
         self.assert_no_quick([("PAGE:MODS", "Y"), ("TOOL:QTUNE", "N")])
-        self.exchange("FK01R,PAGES,P1B;", "FK01V,PAGES,P1B,TOOL:QTUNE;")
+        self.exchange("FK01R,MODEKEYS,SSBB;", "FK01V,MODEKEYS,SSBB,TOOL:QTUNE;")
         self.assert_softkey(1, "N/A", board="panel")
         self.assert_fram(RECORDS + 4, b"M\x01\xa1\x5e")
         self.assert_ram(PROBE, bytes(2))
@@ -737,7 +774,7 @@ class DynamicCATTests(Assignments, RadioTestCase):
                 self.assert_no_quick(rows)
                 if ("PAGE:MODS", "Y") not in rows:
                     self.exchange("FK01W,PAGES,P2C,PAGE:MODS;", "FK01E,VALUE;")
-                self.exchange("FK01R,PAGES,P1B;", "FK01V,PAGES,P1B,FUNC:13;")
+                self.exchange("FK01R,MODEKEYS,SSBB;", "FK01V,MODEKEYS,SSBB,FUNC:13;")
                 self.assert_wdt_healthy()
 
     def test_fk_dynamic_busy_precedence_and_stale_record(self):
@@ -745,23 +782,27 @@ class DynamicCATTests(Assignments, RadioTestCase):
         self.tap("F")
         writes = self.sim.status().fram_write_count
         for request in (
-            "A,PAGES,P1B,000",
-            "A,PAGES,P1B,999",
-            "Q,PAGES,P1B,PAGE:MODS",
-            "W,PAGES,P1B,PAGE:MODS",
+            "A,MODEKEYS,SSBB,000",
+            "A,MODEKEYS,SSBB,999",
+            "Q,MODEKEYS,SSBB,PAGE:MODS",
+            "W,MODEKEYS,SSBB,PAGE:MODS",
             "W,PAGES,P1X,TOOL:PROFL",
         ):
             self.exchange(f"FK01{request};", "FK01E,BUSY;")
-        self.exchange("FK01A,PAGES,P1B,-01;", "FK01E,FORMAT;")
-        self.exchange("FK02A,PAGES,P1B,-01;", "FK01E,VERSION;")
+        self.exchange("FK01A,MODEKEYS,SSBB,-01;", "FK01E,FORMAT;")
+        self.exchange("FK02A,MODEKEYS,SSBB,-01;", "FK01E,VERSION;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.inert("F", 1200)
         self.assert_no_quick([("PAGE:MODS", "Y"), ("TOOL:PROFL", "N")])
-        self.exchange("FK01R,PAGES,P1B;", "FK01V,PAGES,P1B,FUNC:13;")
+        self.exchange("FK01R,MODEKEYS,SSBB;", "FK01V,MODEKEYS,SSBB,FUNC:13;")
+        # Persist header first, then corrupt FRAM behind RAM's back.
+        self.exchange(
+            "FK01W,MODEKEYS,SSBA,PAGE:MODS;", "FK01V,MODEKEYS,SSBA,PAGE:MODS;"
+        )
         image = bytearray(self.sim.fram_bytes())
         image[RECORDS + 4 : RECORDS + 8] = b"M\x01\xa3\x5c"
         self.sim.load_fram(bytes(image))
         writes = self.sim.status().fram_write_count
-        self.exchange("FK01W,PAGES,P1B,PAGE:MODS;", "FK01E,SAVE;")
+        self.exchange("FK01W,MODEKEYS,SSBB,PAGE:MODS;", "FK01E,SAVE;")
         self.assertEqual(self.sim.status().fram_write_count, writes)
         self.assertEqual(self.sim.fram_bytes(), image)

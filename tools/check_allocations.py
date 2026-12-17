@@ -22,14 +22,19 @@ def load_upstream(path=UPSTREAM_PATH):
         return tomllib.load(f)
 
 
-def _owner_slug(owner):
-    for prefix in ("patch:", "slots:"):
+def _owner_slug(owner, *, include_upstream=False):
+    prefixes = (
+        ("patch:", "slots:", "upstream:") if include_upstream else ("patch:", "slots:")
+    )
+    for prefix in prefixes:
         if owner.startswith(prefix):
             return owner[len(prefix) :]
     return None
 
 
-def check_no_overlaps(entries, kind, *, allowed_conflicts=frozenset()):
+def check_no_overlaps(
+    entries, kind, *, allowed_conflicts=frozenset(), include_upstream=False
+):
     ordered = sorted(entries, key=lambda item: (item[0], item[1]))
     active = []
     for start, end, owner in ordered:
@@ -38,9 +43,9 @@ def check_no_overlaps(entries, kind, *, allowed_conflicts=frozenset()):
                 f"{kind}: invalid empty span [{start:#x}, {end:#x}) in {owner}"
             )
         active = [(a_end, a_owner) for a_end, a_owner in active if a_end > start]
-        slug = _owner_slug(owner)
+        slug = _owner_slug(owner, include_upstream=include_upstream)
         for a_end, a_owner in active:
-            a_slug = _owner_slug(a_owner)
+            a_slug = _owner_slug(a_owner, include_upstream=include_upstream)
             if (
                 slug is not None
                 and a_slug is not None
@@ -344,8 +349,12 @@ def validate_allocations(patch_specs, upstream=None):
         for claim in spec.allocations.fram:
             buckets["fram"].append((claim.start, claim.end, label))
 
-    for kind, items in (*buckets.items(), *flash_hooks.items()):
+    for kind, items in buckets.items():
         check_no_overlaps(items, kind, allowed_conflicts=allowed_conflicts)
+    for kind, items in flash_hooks.items():
+        check_no_overlaps(
+            items, kind, allowed_conflicts=allowed_conflicts, include_upstream=True
+        )
 
     for kind in ("main_ram", "fram"):
         lo, hi = arenas[f"experimental_{kind}"]
@@ -363,6 +372,7 @@ def validate_allocations(patch_specs, upstream=None):
                 [*buckets[key], *flash_hooks[hook_key]],
                 hook_key,
                 allowed_conflicts=allowed_conflicts,
+                include_upstream=True,
             )
         non_slot_caves = [
             item for item in buckets[key] if not item[2].startswith("slots:")
@@ -397,6 +407,7 @@ def validate_allocations(patch_specs, upstream=None):
                 [*non_slot_caves, *flash_hooks[hook_key], *ptr_entries],
                 f"{board}_ptrs",
                 allowed_conflicts=allowed_conflicts,
+                include_upstream=True,
             )
 
     return {kind: len(items) for kind, items in buckets.items()}

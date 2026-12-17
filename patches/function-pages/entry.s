@@ -267,7 +267,10 @@ _fp_key:
 	bne .Lordinary
 	mov.l @skp_marker:24, er2
 	cmp.l #0x534b4131, er2      ; SKA1
+	beq .Lbind_ok
+	cmp.l #0x534b4132, er2      ; SKA2
 	bne .Lordinary
+.Lbind_ok:
 	cmp.b #2, r0l
 	blo .Lother_key
 	cmp.b #5, r0l
@@ -526,17 +529,28 @@ _fp_frame:
 	mov.l #heading, er1
 	mov.l @skp_marker:24, er2
 	cmp.l #0x534b4131, er2
+	beq .Lhas_skp
+	cmp.l #0x534b4132, er2
 	bne .Lheading
+.Lhas_skp:
 	mov.l #hint, er1
 	mov.b @fp_feedback:24, r0l
 	beq .Lheading
 	mov.l #prompt, er1
 	cmp.b #1, r0l
 	beq .Lheading
+	cmp.l #0x534b4132, er2
+	beq .Lska2_hdr
 	mov.l #saved, er1
 	cmp.b #2, r0l
 	beq .Lheading
 	mov.l #denied, er1
+	bra .Lheading
+.Lska2_hdr:
+	mov.l #saved2, er1
+	cmp.b #2, r0l
+	beq .Lheading
+	mov.l #denied2, er1
 .Lheading:
 	add.l #3, er5
 	mov.b #16, r0l
@@ -549,6 +563,9 @@ _fp_frame:
 	mov.b @fp_feedback:24, r0l
 	cmp.b #2, r0l
 	blo .Lcells
+	mov.l @skp_marker:24, er2
+	cmp.l #0x534b4132, er2
+	beq .Lska2_dest
 	mov.b @fp_slot:24, r0l
 	mov.b #0x31, r0h
 	cmp.b #3, r0l
@@ -559,6 +576,29 @@ _fp_frame:
 	add.b #0x41, r0l
 	mov.b r0h, @grid+9:24
 	mov.b r0l, @grid+11:24
+	bra .Lcells
+.Lska2_dest:
+	mov.b @fp_slot:24, r0l
+	cmp.b #15, r0l
+	blo .Lska2_div
+	sub.b r0l, r0l
+.Lska2_div:
+	extu.w r0
+	mov.b #3, r1l
+	divxu.b r1l, r0             ; r0l = bank (0..4), r0h = letter (0..2)
+	mov.b r0h, r1l
+	add.b #0x41, r1l
+	mov.b r1l, @grid+12:24
+	mov.b #3, r0h
+	mulxu.b r0h, r0
+	extu.l er0
+	add.l #banks2, er0
+	mov.b @er0+, r1l
+	mov.b r1l, @grid+8:24
+	mov.b @er0+, r1l
+	mov.b r1l, @grid+9:24
+	mov.b @er0, r1l
+	mov.b r1l, @grid+10:24
 .Lcells:
 	mov.l er5, er1
 	mov.b #90, r0l
@@ -595,3 +635,6 @@ hint:   .ascii "MODS  CLAR:BIND "
 prompt: .ascii "BIND MODS: A B C"
 saved:  .ascii "MODS P1 A SAVED "
 denied: .ascii "MODS P1 A DENIED"
+saved2: .ascii "MODS SSB A SAVED"
+denied2:.ascii "MODS SSB A DENY "
+banks2: .ascii "SSBCW DATFM P2 "

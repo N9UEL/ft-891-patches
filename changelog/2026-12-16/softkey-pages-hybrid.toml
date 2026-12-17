@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Soft-key pages 2.0 combines per-mode Page 1 soft keys (SSB, CW, DATA/RTTY, and FM/AM switching automatically with operating mode) with a universal Page 2 toggled by F + CLAR, giving 15 plain soft-key slots that each support F-LIST functions, numbered Menu items, and eligible MODS shortcuts. First boot migrates existing Soft-key pages 1.x or upstream modekeys 1.0 FRAM non-destructively. Function Pages 0.6 displays per-mode and P2 bind banners (SKA2), and Menu Favorites 1.9 exposes the hybrid layout over CAT FK v1 as MODEKEYS,FFF plus PAGES,038. Conflicts with upstream ft891_modekeys. Simulator tested only."
+mods = ["softkey-pages", "function-pages", "menu-favorites"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/133"]

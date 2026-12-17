@@ -1,5 +1,5 @@
-; FKA1 extends FKP1 only on PAGES. FK checks both owner pointers, parses
-; the counted request and gates idle RX first. No tool callback here.
+; FKA1 extends FKH1 on MODEKEYS (0..11) and PAGES P2 (12..14).
+; FK checks owner pointers, parses the counted request and gates idle RX first.
 	.h8300sx
 	.text
 	.align 2
@@ -23,9 +23,18 @@ lookup_action:
 	beq .Ldone
 	cmp.b #'A', r4l
 	beq .Lcheck
-	; Include the comma and kind. Require the semicolon in the suffix
-	; at exactly the counted end (stock stripped it from the request).
-	mov.l #cat_cmd_buffer+15, er1
+	; Locate the comma preceding ,PAGE:... or ,TOOL:... dynamically
+	; (handles PAGES,P2A [15], MODEKEYS,CWA [18], SSBA [19], DATAA [20]).
+	mov.l #cat_cmd_buffer+6, er1
+.Lc1:
+	mov.b @er1+, r0l
+	cmp.b #',', r0l
+	bne .Lc1
+.Lc2:
+	mov.b @er1+, r0l
+	cmp.b #',', r0l
+	bne .Lc2
+	subs #1, er1
 	mov.l er6, er3
 .Lmatch:
 	mov.b @er3+, r0h
@@ -66,7 +75,7 @@ lookup_action:
 	bra .Lnext
 
 ; At most seven entries (six tools and a page), so only the units digit
-; advances. Even an 18-character ID ends within byte 50 of the CAT slot.
+; advances. Even an 18-character ID ends within byte 55 of the CAT slot.
 .Lrow:
 	mov.l er5, er1
 .Lcopy:
@@ -91,13 +100,10 @@ lookup_action:
 	rts                            ; Z clear: send completed row
 
 ; ER6 points to ",KIND:ID;". Return Y/N or zero (no trustworthy row).
-; Match Function Pages' next_tool and INIT count, including legacy tools.
-; Check collisions before filtering policy/label: even a malformed first
-; match can shadow a valid provider in FPA1.
 .Linstalled:
 	mov.b @(-1:16,er6), r4l
 	sub.b r4h, r4h
-	sub.l er2, er2                 ; unique matching descriptor, if any
+	sub.l er2, er2
 	mov.l #fp_tools, er3
 .Lslot:
 	mov.l @er3+, er1
@@ -141,8 +147,6 @@ lookup_action:
 	mov.l er2, er2
 	beq .Lmissing:16
 .Ldescriptor:
-	; Require the builder's 1..5 uppercase letters/digits and padding.
-	; The label is never compared to the ID or used to form a reply.
 	mov.b @(1,er2), r4h
 	cmp.b #1, r4h
 	bhi .Lmissing
@@ -176,7 +180,6 @@ lookup_action:
 	mov.b #'N', r0l
 	cmp.b #1, r4h
 	bne .Lreturn
-	; FPA1 lookup only. It must resolve this exact row, not another label.
 	mov.l er2, @-er7
 	mov.b r4l, r0l
 	sub.b r0h, r0h

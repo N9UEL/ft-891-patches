@@ -196,9 +196,14 @@ class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
 
     def test_all_six_named_power_keys_and_shift_are_independent(self):
         image = bytearray(self.sim.fram_bytes())
-        for slot in range(6):
-            start = 0x5B80 + slot * 4
-            index = 0x84 + slot
+        # Seed hybrid 2.0 header + default banks + SSB P1 (0..2) and P2 (12..14) records.
+        keys = self.ram(MAIN_SOFT_KEY_ASSIGNMENTS, 3)
+        image[0x5BA0:0x5BB4] = (
+            b"H\x00" + keys * 4 + bytes((10, 15, 3)) + b"\xff\xff\xff"
+        )
+        for i, slot in enumerate((0, 1, 2, 12, 13, 14)):
+            start = 0x5BB4 + slot * 4
+            index = 0x84 + i
             image[start : start + 4] = bytes([ord("K"), slot, index, index ^ 255])
         image[0x5800:0x5804] = b"F\x89\x85\x88"  # 50M PWR, HF AM, 50M AM
         image[0x156] = 0x35  # unrelated saved Menu cursor
@@ -254,10 +259,13 @@ class EmbeddedPowerTests(EmbeddedMainStack, LiveFavorites, RadioTestCase):
 
     def test_plain_choices_on_both_pages_and_global_sideband(self):
         image = bytearray(self.sim.fram_bytes())
-        for slot, index in enumerate((0x0C, 0x62, None, 0x62, 0x0C)):
-            if index is not None:
-                start = 0x5B80 + slot * 4
-                image[start : start + 4] = bytes([ord("K"), slot, index, index ^ 255])
+        keys = self.ram(MAIN_SOFT_KEY_ASSIGNMENTS, 3)
+        image[0x5BA0:0x5BB4] = (
+            b"H\x00" + keys * 4 + bytes((10, 15, 3)) + b"\xff\xff\xff"
+        )
+        for slot, index in ((0, 0x0C), (1, 0x62), (12, 0x62), (13, 0x0C)):
+            start = 0x5BB4 + slot * 4
+            image[start : start + 4] = bytes([ord("K"), slot, index, index ^ 255])
         self.sim.load_fram(bytes(image))
         self.power_cycle()
         self.assert_softkeys("KEY", "BFO", "NB", board="panel")
@@ -875,14 +883,24 @@ class OwnedLayout:
         live = self.ram(MAIN_SOFT_KEY_ASSIGNMENTS, 4)
         writes = self.sim.status().fram_write_count
         resources = VECTORS["exchange"]["resources"]
-        if pages:
+        if pages and modes:
+            resources = [
+                resources[0],
+                "FK01C,01,MODEKEYS,FFF,02;",
+                "FK01C,02,PAGES,038,03;",
+                "FK01C,03,END;",
+            ]
+            self.assert_cat("FK01R,PAGES,P1A;", "FK01E,SLOT;")
+        elif pages:
             resources = [resources[0], "FK01C,01,PAGES,03F,02;", "FK01C,02,END;"]
+            self.assert_cat("FK01R,MODEKEYS,CWA;", "FK01E,RESOURCE;")
+        elif modes:
+            resources = [resources[0], "FK01C,01,MODEKEYS,FFF,02;", "FK01C,02,END;"]
+            self.assert_cat("FK01R,PAGES,P1A;", "FK01E,RESOURCE;")
+            self.assert_cat("FK01W,PAGES,P2B,MENU:1603;", "FK01E,RESOURCE;")
         else:
             self.assert_cat("FK01R,PAGES,P1A;", "FK01E,RESOURCE;")
             self.assert_cat("FK01W,PAGES,P2B,MENU:1603;", "FK01E,RESOURCE;")
-        if modes:
-            resources = [resources[0], "FK01C,01,MODEKEYS,FFF,02;", "FK01C,02,END;"]
-        else:
             self.assert_cat("FK01R,MODEKEYS,CWA;", "FK01E,RESOURCE;")
         for i, reply in enumerate(resources):
             self.assert_cat(f"FK01C,{i:02};", reply)
@@ -909,10 +927,10 @@ class PagedCATTests(OwnedLayout, RadioTestCase):
     patches = (*FavoritesCATTests.patches, "softkey-pages")
 
     def test_fk_keys_absent_on_both_pages(self):
-        self.assert_no_global_keys(pages=True)
+        self.assert_no_global_keys(pages=True, modes=True)
         self.chord("F", "CLAR")
         self.assert_softkeys("WDH", "DNR", "MON", board="panel")
-        self.assert_no_global_keys(pages=True)
+        self.assert_no_global_keys(pages=True, modes=True)
 
 
 class LegacyPagesStack:
@@ -920,11 +938,11 @@ class LegacyPagesStack:
 
     @classmethod
     def stack_snapshot(cls, session):
-        # Simulate a panel-only owner, including SKA1 but no FKP1 API.
+        # Simulate a panel-only owner, including SKA2 but no FKH1 API.
         main, panel = session.build_stack(cls.patches)
         image = bytearray(main)
-        assert main[0x461FC:0x46200] == b"FKP1"
-        image[0x461F8:0x46200] = b"\xff" * 8
+        assert main[0x461FC:0x46200] == b"FKH1"
+        image[0x461F4:0x46200] = b"\xff" * 12
         return session.snapshot_images(bytes(image), panel)[0]
 
 
@@ -941,8 +959,10 @@ class MultiLayout:
         writes = self.sim.status().fram_write_count
         state = self.ram(0xFF9006, 6)
         resources = ["FAV,007"]
-        if self.layout:
-            resources.append(self.layout)
+        layouts = (
+            (self.layout,) if isinstance(self.layout, str) else tuple(self.layout or ())
+        )
+        resources.extend(layouts)
         resources.append("MULTI,002")
         for i, resource in enumerate(resources):
             self.assert_cat(f"FK01C,{i:02};", f"FK01C,{i:02},{resource},{i + 1:02};")
@@ -981,14 +1001,20 @@ class MultiLayout:
         with self.hold("F"):
             self.assert_sub_line("MLT:MON", board="panel")
         self.assert_cat(*VECTORS["exchange"]["change"])
-        if self.layout:
-            target = {
-                "KEYS,007": "KEYS,B",
-                "PAGES,03F": "PAGES,P2B",
-                "MODEKEYS,FFF": "MODEKEYS,CWB",
-            }[self.layout]
-            self.assert_cat(f"FK01W,{target},FUNC:10;", f"FK01V,{target},FUNC:10;")
+        if layouts:
+            targets = [
+                {
+                    "KEYS,007": "KEYS,B",
+                    "PAGES,03F": "PAGES,P2B",
+                    "PAGES,038": "PAGES,P2B",
+                    "MODEKEYS,FFF": "MODEKEYS,CWB",
+                }[item]
+                for item in layouts
+            ]
+            for target in targets:
+                self.assert_cat(f"FK01W,{target},FUNC:10;", f"FK01V,{target},FUNC:10;")
         else:
+            targets = []
             self.assert_cat("FK01R,KEYS,B;", "FK01E,RESOURCE;")
             self.assert_cat("FK01R,PAGES,P2B;", "FK01E,RESOURCE;")
         self.power_cycle()
@@ -999,7 +1025,7 @@ class MultiLayout:
                 self.assert_cat(request, reply)
         self.assert_fram(0x5804, b"M\xca\x84")
         self.assert_cat(*VECTORS["exchange"]["verify"])
-        if self.layout:
+        for target in targets:
             self.assert_cat(f"FK01R,{target};", f"FK01V,{target},FUNC:10;")
         self.assert_cat("EX1601;", "EX1601050;")
         self.assert_wdt_healthy()
@@ -1417,7 +1443,7 @@ class FavoritesCATBusTests(RadioTestCase):
 
 
 class FavoritesCATStackTests(MultiLayout, EmbeddedMainStack, RadioTestCase):
-    layout = "PAGES,03F"
+    layout = ("MODEKEYS,FFF", "PAGES,038")
     patches = (*EmbeddedMainStack.patches, "tx-bus")
 
     @classmethod

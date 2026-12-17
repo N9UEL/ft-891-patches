@@ -251,6 +251,25 @@ _main:
 	check fp_active, 0
 	check stock_page, 0
 	check clicks, 1
+	; Verify SKA2 hybrid banner formats bank + letter cleanly (slot 12 -> "MODS P2  A SAVED").
+	mov.l #0x534b4132, er0
+	mov.l er0, @skp_marker:24
+	mov.b #1, r0l
+	mov.b r0l, @fp_active:24
+	mov.b #2, r0l
+	mov.b r0l, @fp_feedback:24
+	mov.b #12, r0l
+	mov.b r0l, @fp_slot:24
+	jsr @_fp_frame
+	check grid+8, 0x50          ; 'P'
+	check grid+9, 0x32          ; '2'
+	check grid+10, 0x20         ; ' '
+	check grid+12, 0x41         ; 'A'
+	check grid+14, 0x53         ; 'S'
+	sub.b r0l, r0l
+	mov.b r0l, @fp_active:24
+	mov.b r0l, @fp_feedback:24
+
 	cmp.l er6, er7
 	bne .Lfail:16
 	sub.l er0, er0

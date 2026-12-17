@@ -9,7 +9,7 @@ Adds **three on-radio programmable shortcut slots** on **`[F]` + `[A]`**, **`[F]
 > **1.8 configures [Shift MULTI 0.4](../shift-multi/README.md#configure-over-cat) on any key layout.** Simulator only.
 > **1.7 adds [MODS and tool configuration](../softkey-pages/README.md#assign-mods-and-tools-over-cat) on both pages with Soft-key pages 1.3.** Simulator only.
 > **1.5 adds [per-mode key configuration](#changing-a-per-mode-key-over-cat) for community modekeys 1.0.** Simulator only.
-> **1.4 connects the shared FK handler to [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat).** Simulator only.
+> **1.9 connects the shared FK handler to hybrid [Soft-key pages 2.0](../softkey-pages/README.md#configure-per-mode-p1-and-universal-p2-over-cat) (`MODEKEYS,FFF` + `PAGES,038`) as well as legacy 1.x (`PAGES,03F`) and community `modekeys 1.0`.** Simulator only.
 > **1.3 adds [plain A/B/C configuration](#changing-a-plain-key-over-cat) to the [FK interface](#changing-a-favorite-over-cat) introduced in 1.2.** Both are simulator-only.
 > No hardware qualification or website bundle is implied.
 >
@@ -131,9 +131,14 @@ after returning to idle receive.
   pressing a key. Some functions can transmit.**
 - No `KEYS` row? Don't infer the layout from the labels or build code.
   On either soft-key page and with per-mode keys, direct `KEYS` requests
-  return `FK01E,RESOURCE;`. With [Soft-key pages 1.2](../softkey-pages/README.md#configure-either-page-over-cat),
-  discovery offers `PAGES,03F` instead. Never install pages and per-mode keys
-  together: both would control the same three live assignments.
+  return `FK01E,RESOURCE;`. With [Soft-key pages 2.0](../softkey-pages/README.md#configure-per-mode-p1-and-universal-p2-over-cat),
+  discovery offers both `MODEKEYS,FFF` (12 per-mode Page 1 slots) and
+  `PAGES,038` (3 universal Page 2 slots `P2A`..`P2C`, rejecting `P1A`..`P1C`
+  with `SLOT`), with full F-LIST, Menu, and MODS shortcut support across all 15
+  slots. Legacy Soft-key pages 1.x continues to offer `PAGES,03F`, and
+  community modekeys 1.0 offers `MODEKEYS,FFF` (F-LIST functions only). Never
+  install pages and community modekeys together: both would control the same
+  three live assignments.
 
 ### Changing a per-mode key over CAT
 
@@ -230,8 +235,14 @@ It verifies the word and effective ID without selecting or running anything.
 An invalid live ID or mismatched word gives `SAVE`; failed verification
 restores the old live ID, not necessarily the stored value.
 
-[MODEKEYS](fk-modekeys.s) checks the exact task call at `0x15EE`, CRC-32
-`02A07C5D` of the entire 320-byte cave at `0x2F600`, and absence of the
+[MODEKEYS](fk-modekeys.s) first checks for hybrid Soft-key pages 2.0 (`FKH1` at
+`0x461FC`, matching F+CLAR at `0x461F8` and the `0x0015EE` mode-task target at
+`0x461F4`). Under `FKH1`, `MODEKEYS` slots `SSBA`..`FMC` route to the page
+owner as slots `0..11` (enabling Menu items and `FKA1` dynamic choices), while
+`PAGES` exposes only `P2A`..`P2C` as slots `12..14` and `fk_hybrid_stable`
+(`0x46204`) returns `BUSY` during a pending mode transition. Without `FKH1`, it
+falls back to checking community modekeys 1.0: the exact task call at `0x15EE`,
+CRC-32 `02A07C5D` of the entire 320-byte cave at `0x2F600`, and absence of the
 F+CLAR and FKP1 owners. This identifies the pinned layout, not a security
 signature. A different redirect gets no plain-key resource. Discovery and
 per-mode operations return `BUSY` until the owner's RAM signature and loaded
@@ -253,10 +264,10 @@ from an assignment.
 owner](../shift-multi/README.md#optional-fk-owner). `Q` and `W` use its panel
 validator, not the favorite or plain-key function lists.
 
-Only `PAGES` can have dynamic choices. The [FKA1 check](fk-keys.s)
-requires the matching FKP1 owner as well. Without it, the handler never
-calls the extension: the list ends at `000`, `Q` returns `N` and `W`
-returns `VALUE` for dynamic proposals on valid destinations.
+Only `PAGES` (and `MODEKEYS` under hybrid `FKH1`) can have dynamic choices. The
+[FKA1 check](fk-keys-impl.s) requires the matching FKP1/FKH1 owner as well.
+Without it, the handler never calls the extension: the list ends at `000`, `Q`
+returns `N` and `W` returns `VALUE` for dynamic proposals on valid destinations.
 
 ### Resource footprint
 
@@ -264,15 +275,14 @@ returns `VALUE` for dynamic proposals on valid destinations.
 | --- | --- | --- |
 | `key-bus` pointer slots | `press`/`short_release`/`long_hold`/`multi_press`/`f_chord` keys `2` (`[A]`), `3` (`[B]`), `5` (`[C]`) + `f_preview[0]` and `modal_key[2]` — 17 × 4 B | No CLAR or MULTI table slots. |
 | MAIN hooks | `0x00B940`, `0x02A940`, `0x019444` | Encoder route, tick and FK handler pointer. Display Bus slot 0 (`0x44300`) supplies the live toast. |
-| MAIN flash cave | `0x40600`–`0x40B77`, `0x43FFC`–`0x4426B`, `0x45800`–`0x45DE8`, `0x46000`–`0x461CC`, `0x46500`–`0x467A3`, `0x46800`–`0x468F9` (4924 B total) | FK uses 1513 + 461 + 676 + 250 B, down 64 B from 1.7. |
+| MAIN flash cave | `0x40600`–`0x40B77`, `0x40C00`–`0x40E4C`, `0x43FFC`–`0x4426B`, `0x44400`–`0x44A04`, `0x46000`–`0x46007`, `0x46500`–`0x467CF`, `0x46800`–`0x46955` (5224 B total) | FK uses 1541 + 8 + 589 + 720 + 342 B (3200 B). |
 | MAIN scratch RAM | `0xFF9000`–`0xFF9005`, `0xFF9060`–`0xFF9063` (10 B) | Cache magic, FRAM mirror, live focus and countdown. |
 | External SPI FRAM | `0x5800`–`0x5803` (4 B) | Magic `'F'` + 3 slot bytes. |
 
 Checked against the [upstream ledgers](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/docs),
-local manifests and a stock MAIN image. The four FK regions leave room for
-[the MODS shortcut work](https://github.com/rwjblue/ft-891-patches/pull/154)
-at `0x45DFC`–`0x45F39`, FKP1 at `0x461F8`–`0x464AC` and FKA1 at
-`0x46BF8`–`0x46D8F`. No new RAM, FRAM or hooks.
+local manifests and a stock MAIN image. The FK regions leave room for
+Soft-key pages 2.0 (`fk-pages.s` at `0x45000`, `SKA2` at `0x45DFC`, `FKH1` at
+`0x461F4`–`0x46207`, and `FKA1` at `0x46BF4`–`0x46D9B`). No new RAM, FRAM or hooks.
 
 ### Build & verify
 

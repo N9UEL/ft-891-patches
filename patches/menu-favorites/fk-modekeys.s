@@ -35,17 +35,38 @@ fk_modekeys_slot:
 	add.b r0h, r0l
 	mov.b r0l, r4h
 .Lparsed:
+	; Under hybrid FKH1, map valid MODEKEYS 0xc0..0xcb -> 0x40..0x4b
+	; (allowing Menu & MODS overrides) and invalid 0xcf -> 0xff (SLOT).
+	mov.b r4h, r0l
+	and.b #0xf0, r0l
+	cmp.b #0xc0, r0l
+	bne .Lparsed_done
+	jsr @fk_hybrid_available:24
+	bne .Lparsed_done
+	cmp.b #0xcf, r4h
+	bne .Lhyb_slot
+	mov.b #0xff, r4h
+	rts
+.Lhyb_slot:
+	and.b #0x7f, r4h
+.Lparsed_done:
 	rts
 .Lskip:
 	mov.b @er2+, r1h
 	bne .Lskip
 	mov.b @er2, r1h
 	bne .Lclass
-	rts
+	bra .Lparsed
 
 ; Called after parsing, before the common idle gate. Preserve the cursor
 ; or proposed ID in R2L. Never infer the owner from seed data or a redirect.
 fk_modekeys_layout:
+	jsr @fk_hybrid_available:24
+	bne .Lmk_check
+	jsr @fk_hybrid_stable:24
+	beq .Ltransition:16
+	bra .Lother:16
+.Lmk_check:
 	cmp.b #'C', r4l
 	beq .Lcheck
 	mov.b r4h, r0l

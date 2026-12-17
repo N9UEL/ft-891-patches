@@ -514,6 +514,36 @@ hex = "01"
             )
             validate_allocations([a, b], upstream=load_upstream())
 
+    def test_upstream_hook_overlap_requires_declared_conflict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ok = self._make_patch(
+                Path(tmp),
+                "hybrid-ok",
+                0x40000,
+                32,
+                hook_addr=0x15EE,
+                conflicts=("modekeys",),
+            )
+            validate_allocations([ok], upstream=load_upstream())
+            bad_hook = self._make_patch(
+                Path(tmp),
+                "hybrid-no-conflict",
+                0x40100,
+                32,
+                hook_addr=0x15EE,
+            )
+            with self.assertRaisesRegex(ValueError, "main_hooks: overlap.*modekeys"):
+                validate_allocations([bad_hook], upstream=load_upstream())
+            bad_cave = self._make_patch(
+                Path(tmp),
+                "hybrid-cave-clash",
+                0x2F600,
+                32,
+                conflicts=("modekeys",),
+            )
+            with self.assertRaisesRegex(ValueError, "main_cave: overlap"):
+                validate_allocations([bad_cave], upstream=load_upstream())
+
     def test_rejects_unknown_requires_and_cycles(self):
         with tempfile.TemporaryDirectory() as tmp:
             orphan = self._make_patch(

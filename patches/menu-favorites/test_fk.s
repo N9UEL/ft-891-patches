@@ -33,12 +33,14 @@ key_bus_f_clar: .space 4
 mode_task_call: .space 4
 soft_key_assignments: .space 4
 keys_fram: .space 4
-	.global fk_pages_marker, fk_pages_binding
+	.global fk_pages_marker, fk_pages_binding, fk_hybrid_stable
 	.global fk_actions_marker
 action_owner: .space 4
 fk_actions_marker: .space 4
+page_mode_owner: .space 4
 page_owner: .space 4
 fk_pages_marker: .space 4
+hybrid_stable_flag: .space 1
 	.global modekeys_cave, modekeys_magic, modekeys_class, modekeys_current, operating_mode
 modekeys_cave: .space 320
 modekeys_magic: .space 2
@@ -365,10 +367,23 @@ fk_pages_binding:
 	beq .Lpage_ok
 	cmp.w #0xea05, r1
 	beq .Lpage_ok
+	cmp.w #0x8404, r1             ; hybrid MODEKEYS CWB MENU:1601
+	beq .Lpage_ok
+	cmp.w #0xea0e, r1             ; hybrid PAGES P2C FUNC:42
+	beq .Lpage_ok
+	cmp.w #0xff06, r1             ; hybrid MODEKEYS DATAA read -> FUNC:00
+	beq .Lpage_read_data
 	mov.b #0xff, r0l
+	rts
+.Lpage_read_data:
+	mov.b #0xc0, r0l
 	rts
 .Lpage_ok:
 	mov.b r1h, r0l
+	rts
+
+fk_hybrid_stable:
+	mov.b @hybrid_stable_flag:24, r0l
 	rts
 
 ; Exercise the parser ABI here; shift-multi/test_sim.s runs the real owner.
@@ -672,6 +687,31 @@ test_fk:
 	run_cases fk_multi
 	bclr #0, @key_bus_f_clar:24
 	run_cases fk_multi_only
+	; Hybrid FKH1: MODEKEYS (0..11) + PAGES P2 (12..14), with and without MULTI.
+	mov.l #0x46e00, er0
+	mov.l er0, @page_mode_owner:24
+	or.l #0x5e000000, er0
+	mov.l er0, @mode_task_call:24
+	mov.l #0x46e40, er0
+	mov.l er0, @page_owner:24
+	mov.l er0, @key_bus_f_clar:24
+	mov.l er0, @action_owner:24
+	mov.l #0x464b4831, er0        ; FKH1
+	mov.l er0, @fk_pages_marker:24
+	mov.l #0x464b4131, er0        ; FKA1
+	mov.l er0, @fk_actions_marker:24
+	; Transition pending -> BUSY even for SLOT/RESOURCE/C.
+	sub.b r0l, r0l
+	mov.b r0l, @hybrid_stable_flag:24
+	run_cases fk_hybrid_busy
+	mov.b #1, r0l
+	mov.b r0l, @hybrid_stable_flag:24
+	; With MULTI installed: C goes 00->01(MODEKEYS)->02(PAGES)->03(MULTI)->04(END).
+	run_cases fk_hybrid_multi
+	; Without MULTI: C goes 00->01(MODEKEYS)->02(PAGES)->03(END).
+	mov.l #0xffffffff, er0
+	mov.l er0, @fk_multi_marker:24
+	run_cases fk_hybrid
 	sub.b r0l, r0l
 	rts
 
@@ -773,8 +813,12 @@ fk_save_action:
 	mov.l #page_suffix, er2
 	cmp.w #0xa003, r1
 	beq .Lsaved_action
+	cmp.w #0xa000, r1             ; hybrid MODEKEYS SSBA PAGE:MODS
+	beq .Lsaved_action
 	mov.l #quick_suffix, er2
 	cmp.w #0xa104, r1
+	beq .Lsaved_action
+	cmp.w #0xa10c, r1             ; hybrid PAGES P2A TOOL:QTUNE
 	beq .Lsaved_action
 	mov.l #sweep_suffix, er2
 	cmp.w #0xa205, r1
@@ -782,3 +826,36 @@ fk_save_action:
 	mov.b #0xff, r0l
 .Lsaved_action:
 	rts
+
+	.section .rodata
+fk_hybrid_busy:
+	.asciz "FK01C,01;", "FK01E,BUSY;"
+	.asciz "FK01R,MODEKEYS,SSBA;", "FK01E,BUSY;"
+	.asciz "FK01R,PAGES,P1A;", "FK01E,BUSY;"
+	.byte 0
+fk_hybrid_multi:
+	.asciz "FK01C,00;", "FK01C,00,FAV,007,01;"
+	.asciz "FK01C,01;", "FK01C,01,MODEKEYS,FFF,02;"
+	.asciz "FK01C,02;", "FK01C,02,PAGES,038,03;"
+	.asciz "FK01C,03;", "FK01C,03,MULTI,002,04;"
+	.asciz "FK01C,04;", "FK01C,04,END;"
+	.asciz "FK01C,05;", "FK01E,CURSOR;"
+	.byte 0
+fk_hybrid:
+	.asciz "FK01C,01;", "FK01C,01,MODEKEYS,FFF,02;"
+	.asciz "FK01C,02;", "FK01C,02,PAGES,038,03;"
+	.asciz "FK01C,03;", "FK01C,03,END;"
+	.asciz "FK01C,04;", "FK01E,CURSOR;"
+	.asciz "FK01R,KEYS,A;", "FK01E,RESOURCE;"
+	.asciz "FK01R,PAGES,P1A;", "FK01E,SLOT;"
+	.asciz "FK01R,MODEKEYS,FOO;", "FK01E,SLOT;"
+	.asciz "FK01R,MODEKEYS,SSBD;", "FK01E,SLOT;"
+	.asciz "FK01R,MODEKEYS,DATAA;", "FK01V,MODEKEYS,DATAA,FUNC:00;"
+	.asciz "FK01W,MODEKEYS,CWB,MENU:1601;", "FK01V,MODEKEYS,CWB,MENU:1601;"
+	.asciz "FK01W,PAGES,P2C,FUNC:42;", "FK01V,PAGES,P2C,FUNC:42;"
+	.asciz "FK01A,MODEKEYS,SSBA,000;", "FK01A,MODEKEYS,SSBA,000,PAGE:MODS,Y,001;"
+	.asciz "FK01W,MODEKEYS,SSBA,PAGE:MODS;", "FK01V,MODEKEYS,SSBA,PAGE:MODS;"
+	.asciz "FK01W,PAGES,P2A,TOOL:QTUNE;", "FK01V,PAGES,P2A,TOOL:QTUNE;"
+	.asciz "FK01Q,MODEKEYS,CWB,MENU:1601;", "FK01Q,MODEKEYS,CWB,MENU:1601,Y;"
+	.asciz "FK01Q,PAGES,P2A,TOOL:QTUNE;", "FK01Q,PAGES,P2A,TOOL:QTUNE,Y;"
+	.byte 0

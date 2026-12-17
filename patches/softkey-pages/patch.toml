@@ -1,6 +1,6 @@
-name = "FT-891 Soft-Key Paging ([F]+[CLAR])"
-version = "1.3.0"
-note = "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Tap a key twice in Menu browse to assign a numbered item after checking the destination. Hold still binds a shared Shift favorite with menu-favorites. Stores six independent Menu or MODS overrides in 0x5b80..0x5b97. Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Menu Favorites 1.4 adds optional CAT FK v1 configuration of both pages without switching pages or running a key. Menu Favorites 1.7 adds discovery and assignment of MODS shortcuts with Function Pages 0.5 and installed tools. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys."
+name = "FT-891 Hybrid Per-Mode & Two-Page Soft Keys ([F]+[CLAR])"
+version = "2.0.0"
+note = "Combines per-mode Page 1 soft keys (SSB, CW, DATA/RTTY, FM/AM switching automatically with operating mode) with a universal Page 2 toggled via [F]+[CLAR] on the operating screen (15 plain soft-key slots total). All 15 slots support stock F-LIST functions, numbered Menu items (double-tap in Menu browse), and eligible MODS shortcuts (hold on MODS grid). Persists in external FRAM 0x5ba0..0x5bef with non-destructive first-boot migration from softkey-pages 1.x (0x5807/0x5b80) or upstream modekeys (0x5600). Menu Favorites 1.9 adds CAT FK v1 discovery and configuration as MODEKEYS,FFF + PAGES,038. Requires patches/key-bus and conflicts with upstream ft891_modekeys."
 requires = ["key-bus"]
 conflicts = ["modekeys"]
 
@@ -10,44 +10,44 @@ tested_version = "1.0"
 
 [allocations]
 [[allocations.main_ram]]
-start = 0xff900c
-end = 0xff9016
-note = "2 B RAM cache magic ('PG' 0x5047) + 8 B FRAM mirror ('P' + active page + Page 0/1 [A,B,C])"
-
-[[allocations.main_ram]]
-start = 0xff9070
-end = 0xff908f
-note = "Six numbered-key records, confirmation state and Shift marker"
-
-[[allocations.fram]]
-start = 0x5b80
-end = 0x5b98
-note = "Six independent overrides: K (Menu) or M (MODS), slot, code, inverse code"
+start = 0xff8f94
+end = 0xff8ff0
+note = "RAM magic ('H2'), active class, migrated flag, 80 B FRAM mirror (20 B banks + 60 B 15 override records), and UI prompt state"
 
 [[allocations.fram]]
 start = 0x5807
 end = 0x580f
-note = "Magic byte 'P' (0x50) + active page (0/1) + 3 B Page 0 [A,B,C] + 3 B Page 1 [A,B,C]"
+note = "Legacy 1.x read-only migration source (preserved untouched for safe rollback)"
+
+[[allocations.fram]]
+start = 0x5b80
+end = 0x5b98
+note = "Legacy 1.x read-only override migration source (preserved untouched for safe rollback)"
+
+[[allocations.fram]]
+start = 0x5ba0
+end = 0x5bf0
+note = "Hybrid 2.0 table: 'H' + active_page + 15 stock IDs (12 mode P1 + 3 P2) + 3 pad + 15 x 4 B Menu/MODS overrides"
 
 [target.main]
 release = "01-10"
 
 [[target.main.place]]
-address = 0x40d00
+address = 0x46e00
 sources = ["entry.s"]
 over = "erased"
-size = 512
+size = 1470
 
 [[target.main.place]]
-address = 0x45000
+address = 0x47400
 sources = ["plain.s", "menu_abbr_table.s"]
 over = "erased"
-size = 1864
+size = 2056
 
-# SKA1: hold-to-bind on the MODS root. Optional, no hard dependency.
+# SKA2: hold-to-bind on the MODS root (15 slots: 0..11 mode P1, 12..14 P2).
 [[target.main.bytes]]
 address = 0x45dfc
-hex = "534b4131"
+hex = "534b4132"
 expect = "ffffffff"
 
 [[target.main.place]]
@@ -56,7 +56,12 @@ sources = ["mods.s"]
 over = "erased"
 size = 314
 
-# FKP1: the shared handler matches this owner against Key Bus F+CLAR.
+# FKH1: verified against both Key Bus F+CLAR and MAIN loop 0x0015ee.
+[[target.main.ptr]]
+address = 0x461f4
+symbol = "_skp_mode_poll"
+over = "erased"
+
 [[target.main.ptr]]
 address = 0x461f8
 symbol = "_skp_f_chord"
@@ -64,16 +69,27 @@ over = "erased"
 
 [[target.main.bytes]]
 address = 0x461fc
-hex = "464b5031"
+hex = "464b4831"
 expect = "ffffffff"
 
 [[target.main.place]]
 address = 0x46200
+sources = ["fk-entry.s"]
+over = "erased"
+size = 8
+
+[[target.main.place]]
+address = 0x45000
 sources = ["fk-pages.s"]
 over = "erased"
-size = 685
+size = 809
 
-# FKA1: optional discovery and writes. Same F+CLAR owner as FKP1.
+# FKA1: optional dynamic action discovery and writes on all 15 slots.
+[[target.main.ptr]]
+address = 0x46bf4
+symbol = "_skp_mode_poll"
+over = "erased"
+
 [[target.main.ptr]]
 address = 0x46bf8
 symbol = "_skp_f_chord"
@@ -88,7 +104,13 @@ expect = "ffffffff"
 address = 0x46c00
 sources = ["fk-actions.s"]
 over = "erased"
-size = 400
+size = 412
+
+# Main loop mode-change task call: immediate per-mode P1 switching on RX.
+[[target.main.hook]]
+address = 0x0015ee
+insn = "jsr"
+symbol = "_skp_mode_poll"
 
 # Last modal slot, after profiles, quick-tune and live power dismissal.
 [[target.main.ptr]]
@@ -158,13 +180,19 @@ held_keys = 0xff2410
 panel_link = 0xff202f
 scan_flags = 0xff2026
 quick_flags = 0xff201c
-skp_records = 0xff9070
-skp_prompt = 0xff9088
-skp_ticks = 0xff908a
-skp_shown = 0xff908b
-skp_press = 0xff908c
-skp_shift = 0xff908d
-skp_hint = 0xff908e
+operating_mode = 0xff2070
+task_mode_change = 0x02935a
+skp_ram_magic = 0xff8f94
+skp_class = 0xff8f96
+skp_migrated = 0xff8f97
+skp_ram_buf = 0xff8f98
+skp_records = 0xff8fac
+skp_prompt = 0xff8fe8
+skp_ticks = 0xff8fea
+skp_shown = 0xff8feb
+skp_press = 0xff8fec
+skp_shift = 0xff8fed
+skp_hint = 0xff8fee
 menu_selected_index = 0xff8cd6
 menu_cursor_row = 0xff8cd7
 menu_list_group = 0xff2608
@@ -201,5 +229,3 @@ panel_list_screen_flags = 0xff2032
 panel_special_mode_flags = 0xff2045
 softkey_focus_timer = 0xff247a
 soft_key_assignments = 0xff8cee
-skp_ram_magic = 0xff900c
-skp_ram_buf = 0xff900e
