@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Maintainers can run both RadioSim acceptance shards on a reviewed fork PR with `mise run test-pr <number>`. A PR comment links the result to the exact revision tested."

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Authorize a one-time full-firmware acceptance run for a reviewed PR head"
+#MISE raw=true
+#USAGE arg "<pr>" help="Open PR number in rwjblue/ft-891-patches"
+set -euo pipefail
+
+exec python -m tools.pr_acceptance dispatch "$usage_pr"

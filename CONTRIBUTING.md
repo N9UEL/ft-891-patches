@@ -74,6 +74,18 @@ Each patch stack cold-boots once and restores from an in-memory board snapshot b
 
 CI requires Dual-MCU Acceptance on pushes to `main`, manual runs, and same-repository PRs outside the [docs and changelog allowlist](tools/ci_acceptance_scope.py). If the `FT891_STOCK_TOKEN` Actions secret is unavailable, those runs fail. Fork PRs skip acceptance because the stock firmware is private. The offline checks and H8SX simulator still run on all PRs.
 
+### Run acceptance on a reviewed fork PR
+
+From a trusted checkout of this repository, sign in to GitHub CLI with write access and run:
+
+```sh
+mise run test-pr 172
+```
+
+Check the displayed commit against the revision you reviewed before confirming. **The PR code can read the private firmware and publish it in logs or over the network.** Review the whole change, including test and build code. Never run the task from the contributor’s checkout.
+
+The task dispatches [Test reviewed PR](.github/workflows/test-pr.yml) on `main`. If the PR has closed or moved before validation, the run stops. Otherwise both acceptance shards use the pinned head, not a merge commit. The workflow posts a link on the PR and updates that comment with the result. New pushes need another invocation. The fixture token is confined to the download step, and only separate jobs running trusted code can write PR comments.
+
 ## Patch directory layout
 
 Place each patch in its own directory under `patches/<name>/`:
