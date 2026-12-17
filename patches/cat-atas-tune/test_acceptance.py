@@ -17,6 +17,10 @@ ATAS_PERSISTED = 0xFF8CFD  # bit 6 tuned-valid
 ATAS_LAST_HZ = 0xFF8CFE
 ATAS_MOTOR_DAC = 0xFF245F
 TX_RX_SEQ = 0xFF23FC
+BEEP_SEQ = 0xFF2464  # beep_seq_table_ptr, beep_next_tone_ptr
+BEEP_FLAGS = 0xFF2043
+AT_TARGET_IDX = 0xFF9038  # atas-tune preset index
+AT_TOAST_TICKS = 0xFF9039
 FRAM_ATAS_FLAGS = 0x17D
 FRAM_ATAS_FREQ = 0x17E
 TUNE_LIMIT_MS = 90000
@@ -127,6 +131,19 @@ class _AtasHelpers:
             poll_ms=5,
             description="carrier off",
         )
+
+    def _beep_state(self) -> bytes:
+        return self.ram(BEEP_SEQ, 8) + self.ram(BEEP_FLAGS, 1)
+
+    def _beeps(self, action: object, window_ms: int = 400) -> bool:
+        """Run ``action`` and report whether any beep starts within the window."""
+        before = self._beep_state()
+        action()
+        for _ in range(0, window_ms, 5):
+            if self._beep_state() != before:
+                return True
+            self.advance(5)
+        return False
 
     def _replies(self) -> tuple[str, ...]:
         return tuple(self.cat(cmd, wait_ms=120) for cmd in SEQUENCE)
@@ -403,6 +420,25 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
         self._assert_started()
         self.assertEqual(self._u32(ATAS_TARGET_HZ), 14250000)
 
+    def test_cat_requests_never_beep(self) -> None:
+        """No key click or long-hold beep for CAT, unlike the panel key."""
+        self._ready()
+        ready = self.sim.snapshot()
+        self.assertTrue(self._beeps(lambda: self.sim.key_tap("multi")))  # control
+        self.sim.restore(ready)
+        for command in (
+            "AC;",
+            "AC021;",
+            "AC020;",
+            "AC023;",
+            "AC023;",
+            "AC002;",
+            "AC020;",
+            "AC023;",  # cooldown: ?;
+        ):
+            with self.subTest(command=command):
+                self.assertFalse(self._beeps(lambda c=command: self.sim.cat_write(c)))
+
     def test_refusals_change_nothing(self) -> None:
         self._ready()
         ready = self.sim.snapshot()
@@ -444,6 +480,16 @@ class CatAtasTuneWithAtasTuneTests(_AtasHelpers, RadioTestCase):
         self.assertFalse(self.dsp().tx_active)
         self.assert_cat("AC;", "AC020;")
         self.assert_wdt_healthy()
+
+    def test_preset_chord_still_cycles(self) -> None:
+        self._ready()
+        self.assertEqual(self._u8(AT_TARGET_IDX), 0)
+        self.chord("F", "VM", settle_ms=100)
+        self.assertEqual(self._u8(AT_TARGET_IDX), 1)
+        self.assertGreater(self._u8(AT_TOAST_TICKS), 0)
+        self.assert_cat("AC023;", "", wait_ms=20)
+        self._assert_started()
+        self.assertEqual(self._u8(AT_TARGET_IDX), 1)
 
 
 class CatAtasTuneWithFavoritesTests(_AtasHelpers, RadioTestCase):
