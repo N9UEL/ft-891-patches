@@ -9,6 +9,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
+env:
+  IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
 jobs:
   check:
     name: Check (${{ matrix.os }})
@@ -54,23 +56,10 @@ jobs:
     name: Dual-MCU Acceptance Scope (ubuntu-latest)
     runs-on: ubuntu-latest
     outputs:
-      token_enabled: ${{ steps.gate.outputs.enabled }}
       run_acceptance: ${{ steps.scope.outputs.run_acceptance }}
     steps:
-      - name: Check whether private stock fixture token is available
-        id: gate
-        env:
-          HAS_STOCK_TOKEN: ${{ secrets.FT891_STOCK_TOKEN != '' }}
-        run: |
-          if [ "$HAS_STOCK_TOKEN" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::Skipping real-firmware acceptance tests (FT891_STOCK_TOKEN not configured — expected on fork PRs)."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        if: steps.gate.outputs.enabled == 'true' && github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && env.IS_FORK_PR == 'false'
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -79,9 +68,8 @@ jobs:
         id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
-          TOKEN_ENABLED: ${{ steps.gate.outputs.enabled }}
         run: |
-          if [ "$TOKEN_ENABLED" != "true" ]; then
+          if [ "$IS_FORK_PR" = "true" ]; then
             echo "run_acceptance=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -97,10 +85,20 @@ jobs:
             echo "run_acceptance=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Require private stock fixture access for acceptance
+        if: steps.scope.outputs.run_acceptance == 'true'
+        env:
+          HAS_STOCK_TOKEN: ${{ secrets.FT891_STOCK_TOKEN != '' }}
+        run: |
+          if [ "$HAS_STOCK_TOKEN" != "true" ]; then
+            echo "::error::Dual-MCU Acceptance is required but FT891_STOCK_TOKEN is unavailable. Configure the Actions secret with read access to rwjblue/ft-891-private-fixtures and rerun the workflow."
+            exit 1
+          fi
+
   acceptance-shard:
     name: Dual-MCU Acceptance Shard ${{ matrix.shard }} (ubuntu-latest)
     needs: acceptance-changes
-    if: needs.acceptance-changes.outputs.token_enabled == 'true' && needs.acceptance-changes.outputs.run_acceptance == 'true'
+    if: needs.acceptance-changes.outputs.run_acceptance == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -181,21 +179,12 @@ jobs:
       - name: Verify Dual-MCU Acceptance shards
         env:
           CHANGES_RESULT: ${{ needs.acceptance-changes.result }}
-          TOKEN_ENABLED: ${{ needs.acceptance-changes.outputs.token_enabled }}
           RUN_ACCEPTANCE: ${{ needs.acceptance-changes.outputs.run_acceptance }}
           SHARD_RESULT: ${{ needs.acceptance-shard.result }}
         run: |
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "acceptance-changes failed or did not complete (result=$CHANGES_RESULT)" >&2
             exit 1
-          fi
-          if [ "$TOKEN_ENABLED" != "true" ]; then
-            if [ "$TOKEN_ENABLED" != "false" ]; then
-              echo "Unexpected token_enabled output: '$TOKEN_ENABLED'" >&2
-              exit 1
-            fi
-            echo "::notice::Skipping real-firmware acceptance tests (FT891_STOCK_TOKEN not configured — expected on fork PRs)."
-            exit 0
           fi
           case "$RUN_ACCEPTANCE" in
             true)
@@ -205,7 +194,12 @@ jobs:
               fi
               ;;
             false)
-              echo "::notice::Skipped Dual-MCU Acceptance for docs/changelog-only PR."
+              if [ "$IS_FORK_PR" = "true" ]; then
+                echo "::notice::Skipped Dual-MCU Acceptance for a fork PR. Private stock firmware is not shared with forks."
+              else
+                echo "::notice::Skipped Dual-MCU Acceptance for docs/changelog-only PR."
+              fi
+              exit 0
               ;;
             *)
               echo "Unexpected run_acceptance output: '$RUN_ACCEPTANCE'" >&2
