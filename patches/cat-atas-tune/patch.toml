@@ -1,0 +1,40 @@
+name = "FT-891 CAT ATAS-120A Tune (AC)"
+version = "0.1.0"
+note = "With Menu 16-15 TUNER SELECT = ATAS, CAT AC can start, abort and report an ATAS-120A tune like the front-panel TNR key: AC023; (FT-710 form) or AC002;/AC012; (stock FT-891 clients such as Hamlib and flrig) queue the stock start request on idle receive, AC020;/AC000; abort through the stock TNR abort, and AC; answers AC023; while tuning or AC020; when idle. Every other tuner selection, length and value goes to the stock AC handler unchanged, so FC-50 behavior is byte-for-byte stock. Replaces only cat_handler_table[1] (0x0193B8). Uses 0 B RAM and 0 B FRAM. Simulator tested only."
+
+[testing]
+status = "cpu"
+
+[allocations]
+main_ram = []
+fram = []
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x4e200
+sources = ["entry.s"]
+over = "erased"
+size = 200
+
+# cat_handler_table[1] (AC). Stock points at cat_cmd_ac (0x01990E), which the
+# patch tail-jumps to for every request it doesn't handle.
+[[target.main.ptr]]
+address = 0x0193b8
+symbol = "_cat_atas_ac"
+over = "stock"
+
+[target.main.symbols]
+cat_cmd_ac_stock = 0x01990e
+cat_send_error = 0x019358
+cat_send_reply = 0x01936a
+cat_cmd_buffer = 0xff81c8
+atas_tune_key_toggle = 0x01df56
+atas_get_tuner_select = 0x01df98
+atas_abort_to_stop_state = 0x01e2d8
+radio_mode_flags = 0xff2023
+atas_active_and_tx_flags = 0xff2054
+atas_manual_ctrl_flags = 0xff2055
+tx_rx_seq_state = 0xff23fc
+atas_seq_state = 0xff8b7f
