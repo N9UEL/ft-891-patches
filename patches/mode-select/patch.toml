@@ -1,6 +1,6 @@
 name = "FT-891 Mode & Sideband Select"
-version = "0.1.0"
-note = "Use the VFO dial or MULTI in MODE and BAND SELECT. Select SSB to choose LSB, AUTO or USB (global Menu 11-07). Click MULTI or wait to accept. The sideband picker always starts on AUTO."
+version = "0.2.0"
+note = "Use the VFO dial or MULTI in MODE and BAND SELECT. Choose LSB or USB per band and VFO, or click AUTO for the standard sideband. Confirming restores Menu 11-07 to AUTO."
 requires = ["key-bus"]
 
 [testing]
@@ -21,7 +21,19 @@ release = "01-10"
 address = 0x43180
 sources = ["entry.s"]
 over = "erased"
-size = 626
+size = 754
+
+# Replace the first compare/branch pair of get_effective_rx_mode_id.
+[[target.main.hook]]
+address = 0x0269d6
+insn = "jmp"
+symbol = "_effective_mode"
+
+# Keep the stock CW pitch calculation independent of the saved SSB mode.
+[[target.main.hook]]
+address = 0x006c3a
+insn = "jsr"
+symbol = "_pitch_shift"
 
 # Stock MODE SELECT open; band open and Band Up/Down stay untouched.
 [[target.main.hook]]
@@ -66,7 +78,6 @@ radio_mode = 0xff2023
 trigger = 0xff2030
 popup = 0xff2031
 cat_control = 0xff2034
-sideband_flags = 0xff2071
 timer = 0xff23d4
 tx_state = 0xff23fc
 dial_prev = 0xff241e
@@ -81,6 +92,7 @@ phdr = 0xfffba4
 port2 = 0xffff41
 save_menu = 0x002576
 refresh = 0x003b90
+plain_vfo = 0x003b9e
 save_cursor = 0x00277c
 open_timer = 0x0069c2
 short_timer = 0x0069ce
@@ -88,7 +100,13 @@ stock_tick = 0x0069da
 close_band = 0x006a64
 close_mode = 0x006aea
 prepare_mode = 0x006b7a
-apply_mode = 0x006c1c
+apply_lsb = 0x006c5e
+apply_usb = 0x006c6c
+pitch_shift = 0x006e64
+allows_bfo = 0x026996
+stock_usb_or_other = 0x0269da
+stock_lsb = 0x026a00
+standard_usb = 0x026a9e
 dial_done = 0x00b6c0
 step_band = 0x00b79e
 step_wrap = 0x00bf8c

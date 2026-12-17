@@ -1,33 +1,44 @@
 # Mode & Sideband Select (`mode-select`)
 
-**0.1.0 · MAIN 01-10 · Simulator tested only.** Requires [Key Bus](../key-bus/README.md)
+**0.2.0 · MAIN 01-10 · Simulator tested only.** Requires [Key Bus](../key-bus/README.md)
 1.1 or newer. Works with stock PANEL and DSP. No favorite or key assignment needed.
 
 ## Pick a mode
 
 Hold **BAND** until MODE SELECT appears, then release it. Turn the **main VFO
 dial or MULTI**. Click **MULTI** to choose the highlighted mode, or pause for
-half a second. You can change knobs mid-selection. If you just open the picker
-and leave it alone, it closes after three seconds without changing anything.
+half a second. You can change knobs mid-selection.
 
-Choosing **SSB** opens a second screen, **SSB BFO GLOBAL**. It always starts
-on **AUTO**, even if you previously forced a sideband. Click MULTI or wait
-1.5 seconds to accept AUTO. Turn one step left to force **LSB**, one right to
-force **USB**. After turning, click MULTI or wait half a second to accept.
+In VFO mode, choosing **SSB** opens **SSB SIDEBAND** with **AUTO** highlighted.
 
-| Starting point | After holding BAND |
+| To choose | From the center cell |
 | --- | --- |
-| CW → ordinary SSB | Turn to SSB, then wait two seconds or click MULTI twice. |
-| CW → forced USB | Turn to SSB. Click or wait for BFO. Turn right one step. Click or wait. |
-| Already in SSB → forced LSB | Click MULTI, turn left one step, click MULTI. |
-| Already in SSB → AUTO | Click MULTI twice. |
-| CW → AM | Turn to AM. Click or wait. No second screen. |
+| LSB | Turn left one step. Click MULTI or pause half a second. |
+| AUTO | Click MULTI to use the standard sideband for this frequency. |
+| USB | Turn right one step. Click MULTI or pause half a second. |
 
-**This changes Menu 11-07 for both VFOs and all bands.** A fixed sideband
-survives band changes and power cycles. Selecting SSB again and letting AUTO
-time out **replaces** that override. The [Favorites](../menu-favorites/README.md)
-BFO editor still works and shows the saved choice. CAT mode and DATA, CW and RTTY
-sideband settings haven't changed.
+Leave either screen untouched for three seconds to close it without applying a
+change. Press **F** to cancel. Unlike 0.1.0, waiting on the initial AUTO cell
+**does not** reset your sideband or switch you out of CW. If you turn back to
+AUTO, the half-second confirmation applies as usual.
+
+## What the radio remembers
+
+With **Menu 11-07 SSB BFO = AUTO**, each band on each VFO remembers its own
+sideband across band changes, A/B swaps and restarts. For example, choose USB
+on 40 m VFO A without changing 40 m VFO B or 80 m. CAT `MD02;` (USB) and
+`MD01;` (LSB) make the same per-VFO change. `MD0;` reports the selected mode.
+
+**AUTO in the picker is a one-time choice**: USB from 5 MHz up to but not
+including 5.5 MHz, and at 10 MHz or higher; LSB elsewhere. Tuning through a
+boundary no longer flips sidebands. Use BAND to recall a band's saved choice.
+
+**A fixed 11-07 setting still overrides all bands and both VFOs**, including
+CAT requests. You can set it from the menu or [Favorites](../menu-favorites/README.md).
+If upgrading from 0.1.0, check for an existing override. Confirming **any**
+sideband in the picker restores 11-07 to AUTO so your VFO choice takes effect.
+Memory and QMB recall keep the stock SSB path. Other modes keep their own
+settings.
 
 ## Pick a band
 
@@ -38,13 +49,16 @@ FAST+BAND still steps down instead of opening that picker.
 ## Implementation and verification
 
 Key Bus modal slot 5 handles MULTI down; turn slot 2 shares the stock direction
-flag. MAIN redirects MODE SELECT opening, dial steps, the popup clock and the
-mode frame. The stock PANEL draws a three-cell grid. One byte at `0xff908f`
-holds the picker phase or pending selection, not a saved preference.
-No new FRAM allocation. Only a validated final selection changes 11-07. Apply
-the SSB mode before changing BFO so the CW pitch offset unwinds on the original
-sideband. See [patch.toml](patch.toml) for addresses.
+flag. Stock PANEL draws the grid. One byte at `0xff908f` holds the temporary
+picker state. Stock mode handlers update the VFO record, not a new FRAM slot.
+Only a confirmed selection with a fixed override saves Menu 11-07.
+
+The effective-mode hook preserves eligible AUTO SSB IDs for the display,
+synthesizer and DSP. The pitch calculation still uses the stock frequency rule
+in AUTO, so a direct flip does not move the dial by two CW pitches. When
+leaving CW with a fixed override, unwind the pitch before clearing the override.
+See [patch.toml](patch.toml) for addresses.
 
 Run `mise -E h8 run verify-all mode-select`, then the [dual-MCU tests](../../CONTRIBUTING.md#dual-mcu-acceptance-tests-running-locally-requires-your-own-stock-firmware)
 with filters `mode-select recommended_pack`. Follow the [receive-only bench card](bench-card.md)
-for physical confirmation. Tracking: [#141](https://github.com/rwjblue/ft-891-patches/issues/141).
+for physical confirmation. Tracking: [#38](https://github.com/rwjblue/ft-891-patches/issues/38).

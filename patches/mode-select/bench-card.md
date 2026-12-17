@@ -1,21 +1,27 @@
-# Mode & Sideband Select 0.1.0 — receive-only checks
+# Mode & Sideband Select 0.2.0 — receive-only checks
 
-Simulator evidence only. Record the build code, manifest, board versions,
-starting frequency, mode, VFO and global Menu 11-07. Keep transmit disabled.
-Restore those settings after the checks.
+Simulator evidence only. Keep transmit disabled. Record the build code,
+manifest, board versions, starting frequencies and modes for both VFOs,
+Menu 11-07 and Menu 07-11. Restore the original settings after the checks.
 
-- [ ] On 40 m in SSB, hold BAND and release. Click MULTI. Check LSB / AUTO /
-  USB with AUTO highlighted. One clockwise MULTI step and a pause should show
-  USB on the operating screen. Check 11-07, the other VFO and a restart.
-- [ ] Open MODE SELECT without moving or clicking. After three seconds the
-  forced sideband must remain. Reopen and click twice: now expect AUTO and LSB.
-- [ ] From CW turn the VFO dial to SSB. After 0.5 s check the BFO screen;
-  after another 1.5 s expect normal SSB. Repeat with MULTI, then use the VFO
-  dial to force the opposite sideband. Check the CW pitch offset unwinds once.
-- [ ] Enter BFO with a held MULTI press. Releasing must not accept. Move
-  left and right using both knobs. Verify the 0.5 s timeout after movement.
-  Tap F to dismiss a pending selection and verify no delayed write.
-- [ ] Choose a non-SSB mode by turning MULTI and clicking, then repeat by
-  waiting. No BFO screen. Check normal tuning and unshifted MULTI after dismissal.
-- [ ] With stock BAND, tap and select a band using each knob. With Band
-  Up/Down check tap, FAST+BAND and hold. Check the BFO favorite, if assigned.
+- [ ] Set 11-07 to AUTO. On 40 m start both VFOs in LSB. On A, hold BAND,
+  release and click MULTI on SSB. Check SSB SIDEBAND with LSB / AUTO / USB
+  and AUTO highlighted. Turn MULTI right one step and pause 0.5 s. Expect USB
+  at the same frequency, with 11-07 still AUTO. Check reception, not just the label.
+- [ ] Swap to B (LSB), then A (USB). Check 80 m (LSB) and return to 40 m
+  (USB). Restart and verify both 40 m choices again.
+- [ ] Leave each picker untouched for three seconds. Expect no mode or menu
+  change. Hold MULTI to enter the second screen; release must not accept.
+  Turn either knob and tap F to cancel. Reopen and click twice for 40 m LSB.
+- [ ] Try CAT MD02; on 40 m and MD01; on 20 m. Compare MD0; with the display
+  and received sideband. Check band recall and restart. Choose AUTO on 20 m
+  for USB. Tuning across 10 MHz should not flip the sideband.
+- [ ] Force USB or LSB in 11-07 or the BFO favorite. Verify both VFOs follow
+  the override. Cancel a picker change and check it remains. Confirm a choice
+  and check 11-07 returns to AUTO, including after restart.
+- [ ] On 40 and 20 m, try both 07-11 CW FREQ DISPLAY settings. Repeat CW →
+  SSB → CW for all three cells using both knobs. Expect the exact starting
+  CW frequency. Direct LSB ↔ USB changes must not move the dial.
+- [ ] Check a non-SSB choice by click and timeout. Check stock SSB selection
+  on memory and QMB recall. With stock BAND, try both knobs in BAND SELECT.
+  With Band Up/Down check tap, FAST+BAND and hold.

@@ -1,12 +1,63 @@
 ; MAIN 01-10. Keep stock's popup, cursor, 10 ms clock and mode validation.
-; One byte: negative tags for MODE SELECT, otherwise the BFO cell (0..2).
+; One byte: negative tags for MODE SELECT, otherwise a sideband cell or pending AUTO.
 	.equ UNTOUCHED, 0xff
 	.equ SELECTED, 0xfe
+	.equ PENDING_AUTO, 3       ; show AUTO, but don't accept on timeout
 	.h8300sx
 	.text
 	.align 2
 	.global _select_open, _select_key, _select_turn, _select_dial
-	.global _select_tick, _select_frame
+	.global _select_tick, _select_frame, _effective_mode, _pitch_shift
+
+; r0l is the requested ID. Fall through the original dispatch for every
+; other mode, fixed BFO and non-VFO context. Preserve the rest of er0.
+_effective_mode:
+	cmp.b #2, r0l
+	bhs .Lother
+	bsr per_vfo
+	bcs .Lkeep
+	mov.b r0l, r0l
+	bne .Lother
+	jmp @stock_lsb:24
+.Lother:
+	jmp @stock_usb_or_other:24
+.Lkeep:
+	rts
+
+per_vfo:
+	mov.w r0, @-er7
+	mov.b @bfo:24, r0l
+	and.b #3, r0l
+	cmp.b #2, r0l
+	bne .Lstock_bfo
+	mov.w @er7+, r0
+selectable_vfo:
+	jsr @plain_vfo:24          ; excludes memory, MT, HOME and PMS
+	bcc .Lkeep
+	jmp @allows_bfo:24         ; also excludes QMB recall and lists
+.Lstock_bfo:
+	mov.w @er7+, r0
+	andc #0xfe, ccr
+	rts
+
+; OFFSET normally moves the dial by two pitches between opposite SSB
+; IDs. Give only the pitch calculator the same frequency-derived SSB ID
+; on both sides of a transition. The real new mode is already in RAM.
+_pitch_shift:
+	bsr per_vfo
+	bcc .Lpitch
+	and.b #15, r0h             ; old mode, without record flags
+	cmp.b #2, r0h
+	bhs .Lnew_mode
+	jsr @standard_usb:24
+	bst #0, r0h
+.Lnew_mode:
+	cmp.b #2, r0l
+	bhs .Lpitch
+	jsr @standard_usb:24
+	bst #0, r0l
+.Lpitch:
+	jmp @pitch_shift:24
 
 _select_open:
 	bsr reset_phase:16
@@ -39,7 +90,10 @@ _select_key:
 	btst #5, r0l
 	beq .Lrequest
 	mov.b @phase:24, r0l
-	bpl .Lrequest
+	bmi .Lchoose
+	bsr touch_side:16
+	bra .Lrequest
+.Lchoose:
 	mov.b #SELECTED, r0l
 	mov.b r0l, @phase:24
 .Lrequest:
@@ -87,9 +141,18 @@ step_mode:
 	jsr @step_wrap:24
 	jmp @save_cursor:24
 .Lside:
+	bsr touch_side
 	mov.l #phase, er1
 	mov.b #2, r2h
 	jmp @step_wrap:24
+
+touch_side:
+	cmp.b #PENDING_AUTO, r0l
+	bne .Ltouched
+	mov.b #1, r0l
+	mov.b r0l, @phase:24
+.Ltouched:
+	rts
 
 ; Check for interruption throughout the countdown, not just on acceptance.
 _select_tick:
@@ -122,14 +185,18 @@ _select_tick:
 	btst #6, @popup:24
 	bne .Lfinish
 	mov.b @phase:24, r0l
-	bpl .Lapply
+	cmp.b #PENDING_AUTO, r0l
+	beq .Labort
+	blo .Lapply
 	cmp.b #UNTOUCHED, r0l
 	beq .Labort
 	mov.b @mode_cursor:24, r0l
 	bne .Lfinish
-	mov.b #1, r0l              ; BFO, center cell AUTO
+	bsr selectable_vfo:16
+	bcc .Lfinish               ; stock SSB selection outside plain VFO
+	mov.b #PENDING_AUTO, r0l
 	mov.b r0l, @phase:24
-	mov.w #150, r0
+	mov.w #300, r0
 	mov.w r0, @timer:24
 	bset #2, @trigger:24
 	bra sync_knobs:16
@@ -148,6 +215,8 @@ _select_tick:
 ; Only now change 11-07. Leave the other six bits alone. Stock mode setup
 ; handles CW pitch, memory tune, VFO storage and the full synth refresh.
 .Lapply:
+	bsr selectable_vfo:16
+	bcc .Labort
 	bset #0, @key_flags:24
 	bsr sync_knobs:16
 	jsr @close_mode:24
@@ -157,19 +226,21 @@ _select_tick:
 	; Unwind the CW pitch using the *old* BFO, just as if the operator
 	; selected SSB first and then edited 11-07. Reversing these actions
 	; moves the dial twice the pitch on a 40 m CW -> forced USB return.
-	mov.b @sideband_flags:24, r0l
-	rotl.b r0l
-	and.b #1, r0l
-	jsr @apply_mode:24
 	mov.b @phase:24, r0l
-	inc.b r0l                  ; LSB=1, AUTO=2, USB=0
-	cmp.b #3, r0l
-	blo .Lmerge
-	sub.b r0l, r0l
-.Lmerge:
-	mov.b @bfo:24, r0h
-	and.b #0xfc, r0h
-	or.b r0h, r0l
+	beq .Llsb
+	cmp.b #2, r0l
+	beq .Lusb
+	jsr @standard_usb:24       ; frequency arm, even if 11-07 is forced
+	bcc .Llsb
+.Lusb:
+	jsr @apply_usb:24
+	bra .Lmenu
+.Llsb:
+	jsr @apply_lsb:24
+.Lmenu:
+	mov.b @bfo:24, r0l
+	and.b #0xfc, r0l
+	or.b #2, r0l
 	mov.b @bfo:24, r0h
 	cmp.b r0h, r0l
 	beq .Lbeep
@@ -187,6 +258,10 @@ _select_frame:
 	jsr @build_mode:24
 	mov.b @phase:24, r0l
 	bmi .Lreturn
+	cmp.b #PENDING_AUTO, r0l
+	bne .Lgrid
+	mov.b #1, r0l
+.Lgrid:
 	mov.l #grid, er2
 	mov.b r0l, @er2+
 	mov.b #10, r0l
@@ -209,7 +284,7 @@ _select_frame:
 
 	.section .rodata
 labels:
-	.ascii "SSB BFO   GLOBAL"
+	.ascii "SSB SIDEBAND    "
 	.byte 3
 	.ascii "LSB  "
 	.byte 4

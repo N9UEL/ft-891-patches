@@ -32,7 +32,7 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
     )
     upstream_patches = UPSTREAM_RECOMMENDED
 
-    def test_mode_picker_shares_global_bfo_with_shift_favorite(self):
+    def test_mode_picker_and_global_bfo_favorite(self):
         self.long_hold("BAND")
         self.tap("MULTI")
         self.turn_multi(1)
@@ -40,11 +40,19 @@ class RecommendedPackAcceptanceTests(RadioTestCase):
         self.tap("MULTI")
         self.assert_on_operating_screen()
         self.assertEqual(self.operating_payload(board="panel")[1], 1)
+        self.tap("BAND")
+        self.assert_cat("FA;", "FA010100000;")
+        self.chord("FAST", "BAND")
+        self.assert_cat("FA;", "FA007000000;")
+        self.assert_cat("MD0;", "MD02;")
         self.chord("F", "C")
         self.assert_toast("SSB BFO", board="panel")
-        self.assertIn(b"USB", self.operating_payload(board="panel"))
-        self.turn_multi(1)
+        self.assertIn(b"AUTO", self.operating_payload(board="panel"))
+        self.turn_multi(-1)
         self.assertEqual(self.ram(0xFF8D6C)[0] & 3, 1)
+        self.tap("MULTI")
+        self.assertEqual(self.operating_payload(board="panel")[1], 0)
+        self.assert_cat("MD0;", "MD02;")
         self.assert_wdt_healthy()
 
     def test_erased_fram_cold_boot(self) -> None:

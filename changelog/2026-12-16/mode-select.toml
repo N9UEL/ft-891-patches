@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Mode & Sideband Select 0.2 remembers LSB or USB per band and VFO with Menu 11-07 on AUTO. CAT MD01/MD02 now select the sideband you hear. Hold BAND, choose SSB and click AUTO for the standard sideband. Confirming any choice clears a fixed 11-07 override. Tuning across 5, 5.5 or 10 MHz no longer flips sidebands. Simulator tested only."
+mods = ["mode-select"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/38"]
