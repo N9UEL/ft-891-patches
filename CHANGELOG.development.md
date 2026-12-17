@@ -7,6 +7,7 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 ### Added
 
 - Badge Bus assigns temporary readouts to free operating-screen slots. Display Bus 0.2 calls it after the other overlays and before stock change detection. No PANEL change is needed. [#146](https://github.com/rwjblue/ft-891-patches/issues/146)
+- Maintainers can run both RadioSim acceptance shards on a reviewed fork PR with `mise run test-pr <number>`. A PR comment links the result to the exact revision tested.
 
 ## 2026-12-15
 
