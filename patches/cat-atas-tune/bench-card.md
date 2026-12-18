@@ -23,14 +23,14 @@ For each Menu 16-15 setting below, send `AC;`, `AC001;`, `AC;`, `AC021;`, `AC;`,
 
 Power down before changing connections. Use a properly grounded ATAS-120A with a suitable direct DC path instead of the dummy load. Select `16-15 TUNER SELECT = ATAS`. Monitor RF and motor current and confirm that TNR aborts before testing over CAT. Use only frequencies and modes permitted at your station.
 
-- [ ] Idle receive: `AC;` answers `AC020;`.
-- [ ] `AC023;` gets no reply and starts the same sequence as tapping TNR: motor motion, carrier at reduced power, completion beep, return to receive. `AC;` answers `AC023;` during the tune and `AC020;` after.
-- [ ] Repeat on another band with `AC002;`, and with `AC012;`.
-- [ ] `AC023;` again on the frequency just tuned: no transmission, as with TNR.
-- [ ] During a tune, `AC023;` and `AC002;` change nothing.
-- [ ] Mid-tune `AC020;` stops the motor and carrier at once and returns to receive. A start during the cooldown answers `?;`; after cooldown it works again without changing frequency. Repeat with `AC000;`.
-- [ ] `AC021;` and `AC022;` answer `?;` and don't move the motor.
-- [ ] With PTT held, `AC023;` answers `?;` and doesn't start a tune.
+- [ ] Idle receive: `AC;` answers `AC000;`.
+- [ ] `AC002;` gets no reply and starts the same sequence as tapping TNR: motor motion, carrier at reduced power, completion beep, return to receive. `AC;` answers `AC002;` during the tune and `AC000;` after.
+- [ ] Repeat on another band with `AC012;`.
+- [ ] `AC002;` again on the frequency just tuned: no transmission, as with TNR.
+- [ ] During a tune, `AC002;` and `AC012;` change nothing.
+- [ ] Mid-tune `AC000;` stops the motor and carrier at once and returns to receive. A start during the cooldown answers `?;`; after cooldown it works again without changing frequency. Repeat with `AC010;`.
+- [ ] `AC001;` and `AC023;` answer `?;` and don't move the motor.
+- [ ] With PTT held, `AC002;` answers `?;` and doesn't start a tune.
 - [ ] Hamlib: `rigctl -m 1036 -r <port> -s <rate> vfo_op TUNE` starts a tune and reports no error. A following `f` command works.
 - [ ] flrig (FT-891): the Tune button starts a tune and shows it as tuning.
 

@@ -5,7 +5,8 @@ clients such as Hamlib's rigctl use wall-clock timeouts. It moves bytes
 between the PTY and MAIN SCI4 in both directions, so the client sees what
 it would see on the radio's USB CAT port (without baud-rate timing).
 
-Only the bridge thread may touch the simulator while the bridge runs.
+Access the simulator only through this bridge's locked helpers while the
+bridge runs, or after ``close()`` returns.
 
     with CatPty(sim) as port:
         subprocess.run(["rigctl", "-m", "1036", "-r", port.path, "f"])
@@ -43,9 +44,15 @@ class CatPty:
         attrs[3] &= ~termios.ECHO
         termios.tcsetattr(self._slave, termios.TCSANOW, attrs)
         self.path = os.ttyname(self._slave)
+        self._lock = threading.Lock()
         self._stop = threading.Event()
         self._error: BaseException | None = None
         self._thread = threading.Thread(target=self._run, name="cat-pty", daemon=True)
+
+    def read_main_ram_bytes(self, addr: int, length: int) -> bytes:
+        """Read MAIN RAM while synchronized with the bridge thread."""
+        with self._lock:
+            return self.sim.read_main_ram_bytes(addr, length)
 
     def __enter__(self) -> CatPty:
         self._thread.start()
@@ -79,13 +86,14 @@ class CatPty:
                     except OSError:
                         chunk = b""
                     pending += chunk
-                if pending:
-                    taken = self.sim.cat_write(pending)
-                    self.sent += pending[:taken]
-                    pending = pending[taken:]
-                self.sim.step_ms(self.step_ms)
-                sim_ms += self.step_ms
-                out = self.sim.cat_read(512)
+                with self._lock:
+                    if pending:
+                        taken = self.sim.cat_write(pending)
+                        self.sent += pending[:taken]
+                        pending = pending[taken:]
+                    self.sim.step_ms(self.step_ms)
+                    sim_ms += self.step_ms
+                    out = self.sim.cat_read(512)
                 if out:
                     self.received += out
                     os.write(self._master, out)

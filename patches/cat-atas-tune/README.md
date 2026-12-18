@@ -1,9 +1,10 @@
 # CAT ATAS-120A tune (`cat-atas-tune`)
 
-Start an ATAS-120A tune from a computer, the same way the front-panel
-**TNR** function does. On stock firmware, with Menu **16-15 TUNER SELECT =
-ATAS**, every CAT `AC` command answers `?;`, so the Tune button in Hamlib
-(WSJT-X, rigctl) or flrig does nothing ([Hamlib #2079](https://github.com/Hamlib/Hamlib/issues/2079)).
+Start an ATAS-120A tune from a computer using the stock FT-891 `AC` command,
+the same way the front-panel **TNR** function does. On stock firmware, with
+Menu **16-15 TUNER SELECT = ATAS**, every CAT `AC` write answers `?;`, so the
+Tune button in Hamlib (WSJT-X, rigctl) or flrig does nothing
+([Hamlib #2079](https://github.com/Hamlib/Hamlib/issues/2079)).
 
 > **Simulator only.** Tested on MAIN `01-10` and PANEL `01-01` in RadioSim
 > with the virtual ATAS-120A. We haven't tried the patch on a physical
@@ -14,12 +15,15 @@ ATAS**, every CAT `AC` command answers `?;`, so the Tune button in Hamlib
 
 | Request | Result |
 | --- | --- |
-| `AC023;` | Start a tune. This is the FT-710's ATAS tuning-start form. |
-| `AC002;` or `AC012;` | Start a tune. Hamlib and flrig send these to an FT-891. |
-| `AC020;` or `AC000;` | Abort a running tune through the stock TNR abort. With nothing running it changes nothing. |
-| `AC;` | `AC023;` while a tune is queued or running, otherwise `AC020;`. |
-| `AC021;`, `AC022;` | `?;`. Manual UP/DOWN isn't available over CAT. |
+| `AC002;` or `AC012;` | Start a tune (`P3 = '2'`, as sent by Hamlib and flrig). |
+| `AC000;` or `AC010;` | Abort a running tune through the stock TNR abort (`P3 = '0'`). With nothing running it changes nothing. |
+| `AC;` | `AC002;` while a tune is queued or running, otherwise `AC000;`. |
+| `AC001;`, other `P3` | `?;`. Manual UP/DOWN and tuner-on aren't available over CAT. |
 
+- **Standard FT-891 `AC` format:** follows the FT-891 CAT manual (1909-C p. 4)
+  and stock `AC`'s habit of decoding writes by `P3` alone (ignoring `P1`/`P2`),
+  so Hamlib (`AC002;` / `AC000;`), flrig (`AC012;`), and strict FT-891 CAT
+  parsers all see documented `AC000;` / `AC002;` replies.
 - **Same tune as TNR:** a start queues the same stock request as a TNR
   press, so the stock sequencer does the work: motor control, 10 W cap,
   overcurrent stop, cooldown and saving the tuned frequency.
@@ -31,15 +35,13 @@ ATAS**, every CAT `AC` command answers `?;`, so the Tune button in Hamlib
 - **Refusals:** a start gets `?;` while the radio is transmitting or
   sequencing TX, during cooldown after an abort, during a manual jog or in
   service alignment. A start while one is already queued or running
-  changes nothing. The first digit is ignored, as in stock.
+  changes nothing.
 
 ## Other tuner selections
 
 With Menu 16-15 set to anything other than ATAS (OFF, EXTERNAL, LAMP),
-every `AC` request goes to the stock handler unchanged. That includes the
-FT-710 forms: stock reads only the last digit, so with an FC-50 `AC020;`,
-`AC021;` and `AC022;` mean tuner off, on and tune. An FT-710-style client
-talking to an FT-891 set up for an FC-50 operates the FC-50.
+every `AC` request goes to the stock handler unchanged, so FC-50 behavior is
+byte-for-byte stock.
 
 ## Before a bench trial
 
@@ -86,6 +88,6 @@ tuner: every write first checks that Menu 16-15 is EXTERNAL.
 ## Allocations
 
 - **Requires:** nothing.
-- **MAIN flash cave:** `0x4E200` (200 B)
+- **MAIN flash cave:** `0x4E200` (180 B)
 - **MAIN pointer:** `0x0193B8` (`cat_handler_table[1]`, stock value `0x0001990E`)
 - **MAIN RAM / FRAM:** none

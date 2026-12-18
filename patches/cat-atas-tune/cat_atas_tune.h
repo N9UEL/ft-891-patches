@@ -23,13 +23,13 @@ typedef enum {
     CAT_AC_START,  /* call atas_tune_key_toggle (0x01df56), no reply */
     CAT_AC_ABORT,  /* jump to atas_abort_to_stop_state (0x01e2d8), no reply */
     CAT_AC_CANCEL, /* clear the queued start bit, no reply */
-    CAT_AC_ANSWER  /* reply "AC02<answer_p3>;" */
+    CAT_AC_ANSWER  /* reply "AC00<answer_p3>;" */
 } CatAcAction;
 
 typedef struct {
     uint8_t tuner_select;   /* 0xff8e09 */
     uint8_t param_len;      /* r3l / 0xff8204 */
-    uint8_t p2;             /* 0xff81cb */
+    uint8_t p2;             /* 0xff81cb (ignored on write, as in stock) */
     uint8_t p3;             /* 0xff81cc */
     uint8_t atas_flags;     /* 0xff2054 */
     uint8_t manual_flags;   /* 0xff2055 */
@@ -43,7 +43,7 @@ static inline uint8_t cat_atas_answer_p3(const CatAcInput *in) {
         return (uint8_t)'0';
     }
     if ((in->atas_flags & (CAT_ATAS_REQUEST | CAT_ATAS_BUSY)) != 0u) {
-        return (uint8_t)'3';
+        return (uint8_t)'2';
     }
     return (uint8_t)'0';
 }
@@ -81,15 +81,6 @@ static inline CatAcAction cat_atas_ac(const CatAcInput *in) {
     }
     if (in->param_len != 3u) {
         return CAT_AC_STOCK;
-    }
-    if (in->p2 == (uint8_t)'2') {
-        if (in->p3 == (uint8_t)'3') {
-            return cat_atas_start(in);
-        }
-        if (in->p3 == (uint8_t)'0') {
-            return cat_atas_stop(in);
-        }
-        return CAT_AC_ERROR;
     }
     if (in->p3 == (uint8_t)'2') {
         return cat_atas_start(in);

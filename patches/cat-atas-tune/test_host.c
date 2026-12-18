@@ -38,21 +38,21 @@ static void test_other_selections_are_stock(void) {
 }
 
 static void test_atas_selection_ignores_upper_menu_bits(void) {
-    CatAcInput in = idle_atas(3u, '2', '3');
+    CatAcInput in = idle_atas(3u, '0', '2');
     in.tuner_select = 0xf0u | CAT_TUNER_ATAS;
     assert(cat_atas_ac(&in) == CAT_AC_START);
 }
 
 static void test_starts_on_idle_receive(void) {
-    static const char starts[][2] = {{'2', '3'}, {'0', '2'}, {'1', '2'}, {'9', '2'}};
-    for (unsigned i = 0u; i < sizeof starts / sizeof starts[0]; ++i) {
-        CatAcInput in = idle_atas(3u, starts[i][0], starts[i][1]);
+    static const char p2s[] = {'0', '1', '2', '9'};
+    for (unsigned i = 0u; i < sizeof p2s; ++i) {
+        CatAcInput in = idle_atas(3u, p2s[i], '2');
         assert(cat_atas_ac(&in) == CAT_AC_START);
     }
 }
 
 static void test_start_is_idempotent_while_requested_or_tuning(void) {
-    CatAcInput in = idle_atas(3u, '2', '3');
+    CatAcInput in = idle_atas(3u, '0', '2');
     in.atas_flags = CAT_ATAS_REQUEST;
     assert(cat_atas_ac(&in) == CAT_AC_OK);
     in.atas_flags = CAT_ATAS_BUSY;
@@ -67,30 +67,30 @@ static void test_start_refusals(void) {
     in.atas_flags = CAT_ATAS_BUSY; /* a jog also sets busy */
     assert(cat_atas_ac(&in) == CAT_AC_ERROR);
 
-    in = idle_atas(3u, '2', '3');
+    in = idle_atas(3u, '0', '2');
     in.atas_seq_state = 8u; /* cooldown after an abort */
     assert(cat_atas_ac(&in) == CAT_AC_ERROR);
 
-    in = idle_atas(3u, '2', '3');
+    in = idle_atas(3u, '0', '2');
     in.mode_flags = CAT_ALIGNMENT;
     assert(cat_atas_ac(&in) == CAT_AC_ERROR);
 
     for (uint8_t state = 1u; state < 12u; ++state) {
-        in = idle_atas(3u, '2', '3');
+        in = idle_atas(3u, '0', '2');
         in.tx_rx_state = state;
         assert(cat_atas_ac(&in) == CAT_AC_ERROR);
     }
 
-    in = idle_atas(3u, '2', '3');
+    in = idle_atas(3u, '0', '2');
     in.mode_flags = (uint8_t)~CAT_ALIGNMENT; /* other mode bits don't matter */
     assert(cat_atas_ac(&in) == CAT_AC_START);
 }
 
 static void test_stop(void) {
-    CatAcInput in = idle_atas(3u, '2', '0');
+    CatAcInput in = idle_atas(3u, '0', '0');
     in.atas_flags = CAT_ATAS_BUSY;
     assert(cat_atas_ac(&in) == CAT_AC_ABORT);
-    in.p2 = '0';
+    in.p2 = '1';
     assert(cat_atas_ac(&in) == CAT_AC_ABORT);
 
     in.atas_flags = CAT_ATAS_REQUEST;
@@ -106,27 +106,20 @@ static void test_stop(void) {
     assert(cat_atas_ac(&in) == CAT_AC_ERROR);
 }
 
-static void test_jog_and_unknown_atas_values(void) {
-    for (char p3 = '1'; p3 <= '9'; ++p3) {
-        if (p3 == '3') {
-            continue;
+static void test_other_values_fall_back_to_stock(void) {
+    static const char p2s[] = {'0', '1', '2'};
+    static const char others[] = {'1', '3', '4', '9', 'A'};
+    for (unsigned j = 0u; j < sizeof p2s; ++j) {
+        for (unsigned i = 0u; i < sizeof others; ++i) {
+            CatAcInput in = idle_atas(3u, p2s[j], others[i]);
+            assert(cat_atas_ac(&in) == CAT_AC_STOCK);
         }
-        CatAcInput in = idle_atas(3u, '2', p3);
-        assert(cat_atas_ac(&in) == CAT_AC_ERROR);
-    }
-}
-
-static void test_plain_values_fall_back_to_stock(void) {
-    static const char plain[] = {'1', '3', '4', '9', 'A'};
-    for (unsigned i = 0u; i < sizeof plain; ++i) {
-        CatAcInput in = idle_atas(3u, '0', plain[i]);
-        assert(cat_atas_ac(&in) == CAT_AC_STOCK);
     }
     for (unsigned len = 1u; len < 8u; ++len) {
         if (len == 3u) {
             continue;
         }
-        CatAcInput in = idle_atas((uint8_t)len, '2', '3');
+        CatAcInput in = idle_atas((uint8_t)len, '0', '2');
         assert(cat_atas_ac(&in) == CAT_AC_STOCK);
     }
 }
@@ -136,9 +129,9 @@ static void test_read_answer(void) {
     assert(cat_atas_ac(&in) == CAT_AC_ANSWER);
     assert(cat_atas_answer_p3(&in) == '0');
     in.atas_flags = CAT_ATAS_REQUEST;
-    assert(cat_atas_answer_p3(&in) == '3');
+    assert(cat_atas_answer_p3(&in) == '2');
     in.atas_flags = CAT_ATAS_BUSY;
-    assert(cat_atas_answer_p3(&in) == '3');
+    assert(cat_atas_answer_p3(&in) == '2');
     in.atas_flags = (uint8_t)~(CAT_ATAS_REQUEST | CAT_ATAS_BUSY);
     assert(cat_atas_answer_p3(&in) == '0');
     in.atas_flags = CAT_ATAS_BUSY;
@@ -208,7 +201,7 @@ static uint32_t hash_outcome(uint32_t h, const CatAcInput *in) {
     case CAT_AC_ANSWER:
         marker = 3u;
         seen = 6u;
-        buf[1] = '2';
+        buf[1] = '0';
         buf[2] = cat_atas_answer_p3(in);
         buf[3] = ';';
         break;
@@ -336,8 +329,7 @@ int main(int argc, char **argv) {
     test_start_is_idempotent_while_requested_or_tuning();
     test_start_refusals();
     test_stop();
-    test_jog_and_unknown_atas_values();
-    test_plain_values_fall_back_to_stock();
+    test_other_values_fall_back_to_stock();
     test_read_answer();
 
     /* __FILE__ is the path the compiler was given; mise runs from the root. */

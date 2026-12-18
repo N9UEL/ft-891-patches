@@ -89,6 +89,9 @@ class _AtasHelpers:
 
     def _ready(self, frequency: str = "FA014200000;") -> None:
         self._select("atas")
+        # 100 ms CAT TOT avoids RadioSim's 11.5 ms SCI5 0x20 TX starving SCI4 RX
+        # past the stock 10 ms default when a CAT read straddles a panel refresh.
+        self.cat("EX05071;", wait_ms=150)
         self.sim.set_atas(attached=True, pos_um=250000, min_swr10=12, coast_ms=45)
         self.cat(frequency, wait_ms=150)
         self.assertEqual(self._u8(ATAS_SEQ), 0)
@@ -106,7 +109,7 @@ class _AtasHelpers:
         self.assertTrue(self._u8(ATAS_FLAGS) & 0xA0, "no ATAS start queued")
         self.wait_until(lambda: self._u8(ATAS_SEQ) == 1, timeout_ms=200, poll_ms=10)
         self.assertTrue(self._u8(ATAS_FLAGS) & 0x20)
-        self.assert_cat("AC;", "AC023;")
+        self.assert_cat("AC;", "AC002;")
 
     def _idle(self) -> bool:
         return self._u8(ATAS_SEQ) == 0 and not self._u8(ATAS_FLAGS) & 0xA0
@@ -215,10 +218,10 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
     def test_non_atas_selections_are_stock(self) -> None:
         self._assert_non_atas_selections_are_stock()
 
-    def test_ac023_runs_a_stock_tune_and_reports_progress(self) -> None:
+    def test_ac002_runs_a_stock_tune_and_reports_progress(self) -> None:
         self._ready()
-        self.assert_cat("AC;", "AC020;")
-        self.assert_cat("AC023;", "", wait_ms=20)
+        self.assert_cat("AC;", "AC000;")
+        self.assert_cat("AC002;", "", wait_ms=20)
         self._assert_started()
 
         self._wait_idle(timeout_ms=TUNE_LIMIT_MS)
@@ -228,14 +231,14 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
         self.assertTrue(self.fram(FRAM_ATAS_FLAGS)[0] & 0x40)
         self.assert_fram(FRAM_ATAS_FREQ, (14200000).to_bytes(4, "big"))
         self.assertLessEqual(self.sim.status().atas_swr10, 15)
-        self.assert_cat("AC;", "AC020;")
+        self.assert_cat("AC;", "AC000;")
 
         # Already tuned here: stock consumes the request without transmitting.
-        self.assert_cat("AC023;", "", wait_ms=20)
+        self.assert_cat("AC002;", "", wait_ms=20)
         self.advance(300)
         self.assertEqual(self._u8(ATAS_SEQ), 0)
         self.assertEqual(self._u8(TX_RX_SEQ), 0)
-        self.assert_cat("AC;", "AC020;")
+        self.assert_cat("AC;", "AC000;")
         self.assert_wdt_healthy()
 
     def test_cat_start_matches_a_tnr_press(self) -> None:
@@ -252,7 +255,7 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
         )
 
         self.sim.restore(ready)
-        cat, cat_carrier = self._trace(lambda: self.cat("AC023;", wait_ms=0))
+        cat, cat_carrier = self._trace(lambda: self.cat("AC002;", wait_ms=0))
         cat_result = (
             self._u8(ATAS_PERSISTED) & 0x40,
             self.fram(FRAM_ATAS_FLAGS, 5),
@@ -270,7 +273,7 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
     def test_stock_client_forms_start_a_tune(self) -> None:
         self._ready()
         ready = self.sim.snapshot()
-        for command in ("AC002;", "AC012;", "AC123;", "ac023;"):
+        for command in ("AC002;", "AC012;", "AC122;", "ac002;"):
             with self.subTest(command=command):
                 self.sim.restore(ready)
                 self.assert_cat(command, "", wait_ms=20)
@@ -285,10 +288,10 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
         self._ready()
         before = self._u8(ATAS_PERSISTED) & 0x40
         ready = self.sim.snapshot()
-        for command in ("AC020;", "AC000;"):
+        for command in ("AC000;", "AC010;"):
             with self.subTest(command=command):
                 self.sim.restore(ready)
-                self.assert_cat("AC023;", "", wait_ms=20)
+                self.assert_cat("AC002;", "", wait_ms=20)
                 self._assert_started()
                 self.advance(2000)
                 self.assertEqual(self._u8(ATAS_SEQ), 1)
@@ -297,18 +300,18 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
                 self.assertEqual(self._u8(ATAS_SEQ), 8)
                 self.assertFalse(self._u8(ATAS_FLAGS) & 0x30)
                 self.assertEqual(self._u8(ATAS_MOTOR_DAC), 0x60)
-                self.assert_cat("AC;", "AC020;")
-                self.assert_cat("AC023;", "?;", wait_ms=20)  # still cooling down
+                self.assert_cat("AC;", "AC000;")
+                self.assert_cat("AC002;", "?;", wait_ms=20)  # still cooling down
 
                 self._wait_idle(timeout_ms=3000)
                 self.assertFalse(self.dsp().tx_active)
                 self.assertEqual(self._u8(ATAS_PERSISTED) & 0x40, before)
-                self.assert_cat("AC023;", "", wait_ms=20)
+                self.assert_cat("AC002;", "", wait_ms=20)
                 self._assert_started()
 
         # Stop with nothing running is accepted and changes nothing.
         self.sim.restore(ready)
-        self.assert_cat("AC020;", "", wait_ms=20)
+        self.assert_cat("AC000;", "", wait_ms=20)
         self.assertEqual(self._u8(ATAS_SEQ), 0)
         self.assertFalse(self._u8(ATAS_FLAGS) & 0xA0)
 
@@ -318,17 +321,17 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
         self._ready()
         before_valid = self._u8(ATAS_PERSISTED) & 0x40
         before_freq = self.fram(FRAM_ATAS_FREQ, 4)
-        self.assert_cat("AC023;", "", wait_ms=20)
+        self.assert_cat("AC002;", "", wait_ms=20)
         self._wait_transmitting()
-        self.assert_cat("AC;", "AC023;")
+        self.assert_cat("AC;", "AC002;")
         keyed = self.sim.snapshot()
 
         def cat_stop(command: str) -> None:
             self.assert_cat(command, "", wait_ms=0)
 
         stops = {
-            "AC020;": lambda: cat_stop("AC020;"),
             "AC000;": lambda: cat_stop("AC000;"),
+            "AC010;": lambda: cat_stop("AC010;"),
             "TNR key": lambda: self.tap("A", settle_ms=0),
             "overcurrent": lambda: self.sim.set_atas(
                 attached=True, pos_um=-1, min_swr10=12, coast_ms=45, overcurrent=True
@@ -342,13 +345,13 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
                 self._assert_carrier_drops(within_ms=200 if name == "TNR key" else 30)
                 self.assertEqual(self._u8(ATAS_SEQ), 8)
                 self.assertFalse(self._u8(ATAS_FLAGS) & 0x30)
-                self.assert_cat("AC;", "AC020;")
+                self.assert_cat("AC;", "AC000;")
                 self.sim.set_atas(attached=True, pos_um=-1, min_swr10=12, coast_ms=45)
                 self._wait_idle(timeout_ms=3000)
                 self.assertEqual(self._u8(ATAS_MOTOR_DAC), 0)
                 self.assertEqual(self._u8(ATAS_PERSISTED) & 0x40, before_valid)
                 self.assert_fram(FRAM_ATAS_FREQ, before_freq)
-                self.assert_cat("AC023;", "", wait_ms=20)
+                self.assert_cat("AC002;", "", wait_ms=20)
                 self._assert_started()
 
         with self.subTest(stop="power loss"):
@@ -356,8 +359,8 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
             self.power_cycle()
             self.assertFalse(self.dsp().tx_active)
             self.assertTrue(self._idle())
-            self.assert_cat("AC;", "AC020;")
-            self.assert_cat("AC023;", "", wait_ms=20)
+            self.assert_cat("AC;", "AC000;")
+            self.assert_cat("AC002;", "", wait_ms=20)
             self._assert_started()
         self.assert_wdt_healthy()
 
@@ -367,22 +370,22 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
         ready = self.sim.snapshot()
 
         with self.subTest("CAT start, TNR abort"):
-            self.assert_cat("AC023;", "", wait_ms=20)
+            self.assert_cat("AC002;", "", wait_ms=20)
             self._assert_started()
             self.tap("A")
             self.assertEqual(self._u8(ATAS_SEQ), 8)
-            self.assert_cat("AC;", "AC020;")
+            self.assert_cat("AC;", "AC000;")
 
         with self.subTest("TNR start, CAT reads and aborts"):
             self.sim.restore(ready)
             self.tap("A", settle_ms=100)
             self.assertTrue(self._u8(ATAS_FLAGS) & 0x20)
-            self.assert_cat("AC;", "AC023;")
+            self.assert_cat("AC;", "AC002;")
             # A CAT start must not toggle the panel's tune off.
-            self.assert_cat("AC023;", "", wait_ms=20)
             self.assert_cat("AC002;", "", wait_ms=20)
+            self.assert_cat("AC012;", "", wait_ms=20)
             self.assertEqual(self._u8(ATAS_SEQ), 1)
-            self.assert_cat("AC020;", "", wait_ms=20)
+            self.assert_cat("AC000;", "", wait_ms=20)
             self.assertEqual(self._u8(ATAS_SEQ), 8)
 
     def test_transmit_sources_refuse_a_start(self) -> None:
@@ -404,19 +407,19 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
                 self.sim.restore(ready)
                 key()
                 self.assertNotEqual(self._u8(TX_RX_SEQ), 0)
-                self.assert_cat("AC023;", "?;", wait_ms=20)
                 self.assert_cat("AC002;", "?;", wait_ms=20)
+                self.assert_cat("AC012;", "?;", wait_ms=20)
                 self.assertFalse(self._u8(ATAS_FLAGS) & 0xA0)
                 unkey()
                 self.wait_until(lambda: self._u8(TX_RX_SEQ) == 0, timeout_ms=1000)
                 self.assertEqual(self._u8(ATAS_SEQ), 0)
-                self.assert_cat("AC023;", "", wait_ms=20)
+                self.assert_cat("AC002;", "", wait_ms=20)
                 self._assert_started()
 
     def test_split_tunes_the_transmit_vfo(self) -> None:
         self._ready("FA014200000;FB014250000;ST1;")
         self.assert_cat("ST;", "ST1;")
-        self.assert_cat("AC023;", "", wait_ms=20)
+        self.assert_cat("AC002;", "", wait_ms=20)
         self._assert_started()
         self.assertEqual(self._u32(ATAS_TARGET_HZ), 14250000)
 
@@ -428,13 +431,13 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
         self.sim.restore(ready)
         for command in (
             "AC;",
-            "AC021;",
-            "AC020;",
-            "AC023;",
-            "AC023;",
+            "AC001;",
+            "AC000;",
             "AC002;",
-            "AC020;",
-            "AC023;",  # cooldown: ?;
+            "AC002;",
+            "AC012;",
+            "AC000;",
+            "AC002;",  # cooldown: ?;
         ):
             with self.subTest(command=command):
                 self.assertFalse(self._beeps(lambda c=command: self.sim.cat_write(c)))
@@ -442,7 +445,7 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
     def test_refusals_change_nothing(self) -> None:
         self._ready()
         ready = self.sim.snapshot()
-        for command in ("AC021;", "AC022;", "AC001;", "AC0234;", "AC02;", "AC029;"):
+        for command in ("AC001;", "AC021;", "AC023;", "AC003;", "AC0024;", "AC00;"):
             with self.subTest(command=command):
                 self.sim.restore(ready)
                 self.assert_cat(command, "?;", wait_ms=20)
@@ -453,15 +456,15 @@ class CatAtasTuneAcceptanceTests(_AtasHelpers, RadioTestCase):
 
         # A second start while one runs neither restarts nor toggles it.
         self.sim.restore(ready)
-        self.assert_cat("AC023;", "", wait_ms=20)
+        self.assert_cat("AC002;", "", wait_ms=20)
         self._assert_started()
         self.advance(1000)
         delay = int.from_bytes(self.ram(ATAS_DELAY, 2), "big")
-        self.assert_cat("AC023;", "", wait_ms=20)
         self.assert_cat("AC002;", "", wait_ms=20)
+        self.assert_cat("AC012;", "", wait_ms=20)
         self.assertEqual(self._u8(ATAS_SEQ), 1)
         self.assertLess(int.from_bytes(self.ram(ATAS_DELAY, 2), "big"), delay)
-        self.assert_cat("AC;", "AC023;")
+        self.assert_cat("AC;", "AC002;")
 
 
 class CatAtasTuneWithAtasTuneTests(_AtasHelpers, RadioTestCase):
@@ -469,16 +472,16 @@ class CatAtasTuneWithAtasTuneTests(_AtasHelpers, RadioTestCase):
 
     patches = ("key-bus", "atas-tune", "cat-atas-tune")
 
-    def test_ac023_tune_completes_with_atas_tune(self) -> None:
+    def test_ac002_tune_completes_with_atas_tune(self) -> None:
         self._ready()
-        self.assert_cat("AC023;", "", wait_ms=20)
+        self.assert_cat("AC002;", "", wait_ms=20)
         self._assert_started()
         self._wait_idle(timeout_ms=TUNE_LIMIT_MS)
         self.assertTrue(self._u8(ATAS_PERSISTED) & 0x40, "tune not marked valid")
         self.assert_fram(FRAM_ATAS_FREQ, (14200000).to_bytes(4, "big"))
         self.assertLessEqual(self.sim.status().atas_swr10, 15)
         self.assertFalse(self.dsp().tx_active)
-        self.assert_cat("AC;", "AC020;")
+        self.assert_cat("AC;", "AC000;")
         self.assert_wdt_healthy()
 
     def test_preset_chord_still_cycles(self) -> None:
@@ -487,7 +490,7 @@ class CatAtasTuneWithAtasTuneTests(_AtasHelpers, RadioTestCase):
         self.chord("F", "VM", settle_ms=100)
         self.assertEqual(self._u8(AT_TARGET_IDX), 1)
         self.assertGreater(self._u8(AT_TOAST_TICKS), 0)
-        self.assert_cat("AC023;", "", wait_ms=20)
+        self.assert_cat("AC002;", "", wait_ms=20)
         self._assert_started()
         self.assertEqual(self._u8(AT_TARGET_IDX), 1)
 
@@ -502,9 +505,9 @@ class CatAtasTuneWithFavoritesTests(_AtasHelpers, RadioTestCase):
         self.assert_cat("AI;", "AI0;")
         self.assert_cat("FK01C,00;", "FK01C,00,FAV,", prefix=True)
         self._ready()
-        self.assert_cat("AC023;", "", wait_ms=20)
+        self.assert_cat("AC002;", "", wait_ms=20)
         self._assert_started()
-        self.assert_cat("AC020;", "", wait_ms=20)
+        self.assert_cat("AC000;", "", wait_ms=20)
         self.assertEqual(self._u8(ATAS_SEQ), 8)
         self._wait_idle(timeout_ms=3000)
         # Menu Favorites 1.x treats 0xFF2054 bit 6 (set while ATAS is the
@@ -565,12 +568,12 @@ class HamlibCatAtasTuneTests(_AtasHelpers, RadioTestCase):
         with CatPty(self.sim) as port:
             tune = _rigctl(port, "G", "TUNE")
             self.assertEqual(tune.returncode, 0, tune.stderr)
-            started = self._u8(ATAS_FLAGS) & 0x20
+            started = port.read_main_ram_bytes(ATAS_FLAGS, 1)[0] & 0x20
             # Hamlib reports the tuner as on only for P3 '1'.
             self.assertEqual(_rigctl(port, "u", "TUNER").stdout.strip(), "0")
             off = _rigctl(port, "U", "TUNER", "0")
             self.assertEqual(off.returncode, 0, off.stderr)
-            stopped = self._u8(ATAS_SEQ)
+            stopped = port.read_main_ram_bytes(ATAS_SEQ, 1)[0]
             self.assertEqual(_rigctl(port, "f").stdout.strip(), "14200000")
         self.assertTrue(started, "Tune did not start ATAS")
         self.assertEqual(stopped, 8)

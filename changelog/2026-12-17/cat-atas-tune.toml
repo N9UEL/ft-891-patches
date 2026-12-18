@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "CAT ATAS Tune: with Menu 16-15 set to ATAS, start an ATAS-120A tune over CAT like the TNR key. Send AC023; (the FT-710 form), or use the Tune button in Hamlib or flrig, which send AC002; or AC012;. AC020; stops the tune and AC; reports AC023; while tuning. A CAT start transmits. Other tuner selections keep stock AC. Simulator only."
+summary = "CAT ATAS Tune: with Menu 16-15 set to ATAS, start an ATAS-120A tune over stock FT-891 CAT AC like the TNR key. Use the Tune button in Hamlib or flrig (which send AC002; or AC012;); AC000; stops the tune and AC; reports AC002; while tuning or AC000; when idle. A CAT start transmits. Other tuner selections keep stock AC. Simulator only."
 mods = ["cat-atas-tune"]
 links = ["https://github.com/Hamlib/Hamlib/issues/2079"]

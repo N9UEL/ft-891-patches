@@ -1,6 +1,6 @@
 name = "FT-891 CAT ATAS-120A Tune (AC)"
 version = "0.1.0"
-note = "With Menu 16-15 TUNER SELECT = ATAS, CAT AC can start, abort and report an ATAS-120A tune like the front-panel TNR key: AC023; (FT-710 form) or AC002;/AC012; (stock FT-891 clients such as Hamlib and flrig) queue the stock start request on idle receive, AC020;/AC000; abort through the stock TNR abort, and AC; answers AC023; while tuning or AC020; when idle. Every other tuner selection, length and value goes to the stock AC handler unchanged, so FC-50 behavior is byte-for-byte stock. Replaces only cat_handler_table[1] (0x0193B8). Uses 0 B RAM and 0 B FRAM. Simulator tested only."
+note = "With Menu 16-15 TUNER SELECT = ATAS, stock FT-891 CAT AC can start, abort and report an ATAS-120A tune like the front-panel TNR key: AC002;/AC012; (P3='2', as sent by Hamlib and flrig) queue the stock start request on idle receive, AC000;/AC010; (P3='0') abort through the stock TNR abort, and AC; answers AC002; while tuning or AC000; when idle. Every other tuner selection, length and P3 value goes to the stock AC handler unchanged, so FC-50 behavior is byte-for-byte stock. Replaces only cat_handler_table[1] (0x0193B8). Uses 0 B RAM and 0 B FRAM. Simulator tested only."
 
 [testing]
 status = "cpu"
@@ -16,7 +16,7 @@ release = "01-10"
 address = 0x4e200
 sources = ["entry.s"]
 over = "erased"
-size = 200
+size = 180
 
 # cat_handler_table[1] (AC). Stock points at cat_cmd_ac (0x01990E), which the
 # patch tail-jumps to for every request it doesn't handle.

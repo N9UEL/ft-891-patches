@@ -109,8 +109,9 @@ in the client manifest, not as overlapping physical RAM allocations. The
 - [ATAS tuning](atas-tune/README.md) changes motor control and lets you
   select a stop target with **F + V/M**. A virtual antenna cannot validate
   your installation. Follow the [separate bench prerequisites](../README.md#before-a-bench-trial).
-- [CAT ATAS tune](cat-atas-tune/README.md) lets CAT start, stop and report
-  an ATAS-120A tune like TNR (`AC023;`, or `AC002;` from Hamlib and flrig).
+- [CAT ATAS tune](cat-atas-tune/README.md) lets stock FT-891 CAT `AC` start,
+  stop and report an ATAS-120A tune like TNR (`AC002;` / `AC012;` from Hamlib
+  and flrig, `AC000;` to stop, `AC;` reports `AC002;` / `AC000;`).
   **A CAT start transmits.** Other tuner selections keep stock `AC`.
 
 ## Separate MAIN experiment
@@ -137,7 +138,7 @@ conflict is declared, not that every combination has been tested.
 | [`badge-bus`](badge-bus/patch.toml) · [test](badge-bus/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 340 | 4 | 0 | display-bus | — |
 | [`band-filters`](band-filters/patch.toml) · [test](band-filters/bench-card.md) | `1.0.0` | Radio tested | MAIN: 0 | 0 | 0 | — | ifshift_preserve |
 | [`build-version`](build-version/patch.toml) · [test](build-version/bench-card.md) | `1.0.0` | Radio tested | MAIN: 376 | 0 | 0 | — | — |
-| [`cat-atas-tune`](cat-atas-tune/patch.toml) · [test](cat-atas-tune/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 200 | 0 | 0 | — | — |
+| [`cat-atas-tune`](cat-atas-tune/patch.toml) · [test](cat-atas-tune/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 180 | 0 | 0 | — | — |
 | [`data-wide-default`](data-wide-default/patch.toml) · [test](data-wide-default/bench-card.md) | `0.1.0` | Simulator tested | MAIN: 0 | 0 | 0 | — | — |
 | [`display-bus`](display-bus/patch.toml) · [test](display-bus/bench-card.md) | `0.2.0` | Simulator tested | MAIN: 78 | 0 | 0 | — | — |
 | [`dual-tx-meter`](dual-tx-meter/patch.toml) · [test](dual-tx-meter/bench-card.md) | `1.0.0` | Radio tested | MAIN: 148, PANEL: 200 | 0 | 0 | — | — |

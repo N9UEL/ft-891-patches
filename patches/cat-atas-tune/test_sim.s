@@ -92,7 +92,7 @@ _main:
 	sub.b	r4l, r4l
 
 	; Other tuner selections reach stock with the length untouched.
-	req	0, 3, 0x32, 0x33
+	req	0, 3, 0x30, 0x32
 	is	marker, 1
 	is	seen, 3
 	req	1, 0, 0x30, 0x30, flags=0xa0
@@ -100,87 +100,85 @@ _main:
 	is	seen, 0
 	req	3, 3, 0x30, 0x32
 	is	marker, 1
-	req	1, 3, 0x32, 0x32
+	req	1, 3, 0x31, 0x32
 	is	marker, 1
 
-	; Starts on idle receive: AC023, AC002, AC012; upper menu bits ignored.
-	req	0xfa, 3, 0x32, 0x33
+	; Starts on idle receive: AC002, AC012; P2 and upper menu bits ignored.
+	req	0xfa, 3, 0x30, 0x32
 	is	marker, 4
 	is	atas_active_and_tx_flags, 0x80
-	req	2, 3, 0x30, 0x32
-	is	marker, 4
 	req	2, 3, 0x31, 0x32
 	is	marker, 4
-	req	2, 3, 0x32, 0x33, mode=0x7f
+	req	2, 3, 0x32, 0x32
+	is	marker, 4
+	req	2, 3, 0x30, 0x32, mode=0x7f
 	is	marker, 4
 
 	; A start while one is queued or running changes nothing.
-	req	2, 3, 0x32, 0x33, flags=0x80
+	req	2, 3, 0x30, 0x32, flags=0x80
 	is	marker, 0
 	is	atas_active_and_tx_flags, 0x80
-	req	2, 3, 0x30, 0x32, flags=0x20, seq=4, txrx=3
+	req	2, 3, 0x31, 0x32, flags=0x20, seq=4, txrx=3
 	is	marker, 0
 	is	atas_active_and_tx_flags, 0x20
 
 	; Refusals: manual jog, cooldown, alignment, not idle receive.
-	req	2, 3, 0x32, 0x33, flags=0x20, manual=0x80
+	req	2, 3, 0x30, 0x32, flags=0x20, manual=0x80
 	is	marker, 2
-	req	2, 3, 0x32, 0x33, seq=8
+	req	2, 3, 0x30, 0x32, seq=8
 	is	marker, 2
-	req	2, 3, 0x32, 0x33, mode=0x80
+	req	2, 3, 0x30, 0x32, mode=0x80
 	is	marker, 2
-	req	2, 3, 0x32, 0x33, txrx=1
+	req	2, 3, 0x30, 0x32, txrx=1
 	is	marker, 2
-	req	2, 3, 0x30, 0x32, txrx=3
+	req	2, 3, 0x31, 0x32, txrx=3
 	is	marker, 2
 	is	atas_active_and_tx_flags, 0
 
 	; Stop: abort a running tune, drop a queued start, refuse a jog.
-	req	2, 3, 0x32, 0x30, flags=0x20, seq=4, txrx=3
+	req	2, 3, 0x30, 0x30, flags=0x20, seq=4, txrx=3
 	is	marker, 5
 	is	atas_seq_state, 8
 	is	atas_active_and_tx_flags, 0
-	req	2, 3, 0x30, 0x30, flags=0x30
+	req	2, 3, 0x31, 0x30, flags=0x30
 	is	marker, 5
 	is	atas_active_and_tx_flags, 0x10
-	req	2, 3, 0x32, 0x30, flags=0x81
+	req	2, 3, 0x30, 0x30, flags=0x81
 	is	marker, 0
 	is	atas_active_and_tx_flags, 0x01
 	req	2, 3, 0x30, 0x30, flags=0x20, manual=0x80
 	is	marker, 2
 	is	atas_active_and_tx_flags, 0x20
 
-	; Jog and unknown ATAS values are refused; other plain values are stock.
-	req	2, 3, 0x32, 0x31
-	is	marker, 2
-	req	2, 3, 0x32, 0x32
-	is	marker, 2
-	req	2, 3, 0x32, 0x34
-	is	marker, 2
+	; Other P3 values and lengths fall back to stock (which answers ?;).
 	req	2, 3, 0x30, 0x31
 	is	marker, 1
 	is	seen, 3
 	req	2, 3, 0x30, 0x33
 	is	marker, 1
-	req	2, 4, 0x32, 0x33
+	req	2, 3, 0x32, 0x33
+	is	marker, 1
+	req	2, 3, 0x32, 0x31
+	is	marker, 1
+	req	2, 4, 0x30, 0x32
 	is	marker, 1
 	is	seen, 4
 
-	; Read: AC020; idle, AC023; queued or tuning, AC020; during a jog.
+	; Read: AC000; idle, AC002; queued or tuning, AC000; during a jog.
 	req	2, 0, 0x39, 0x39
 	is	marker, 3
 	is	seen, 6
 	is	cat_cmd_buffer, 0x41
 	is	cat_cmd_buffer+1, 0x43
 	is	cat_cmd_buffer+2, 0x30
-	is	cat_cmd_buffer+3, 0x32
+	is	cat_cmd_buffer+3, 0x30
 	is	cat_cmd_buffer+4, 0x30
 	is	cat_cmd_buffer+5, 0x3b
 	req	2, 0, 0x39, 0x39, flags=0x80
-	is	cat_cmd_buffer+4, 0x33
+	is	cat_cmd_buffer+4, 0x32
 	req	2, 0, 0x39, 0x39, flags=0x20
-	is	cat_cmd_buffer+4, 0x33
-	is	cat_cmd_buffer+3, 0x32
+	is	cat_cmd_buffer+4, 0x32
+	is	cat_cmd_buffer+3, 0x30
 	req	2, 0, 0x39, 0x39, flags=0x20, manual=0x80
 	is	cat_cmd_buffer+4, 0x30
 	is	marker, 3

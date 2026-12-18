@@ -1,4 +1,4 @@
-; FT-891 MAIN 01-10: CAT ATAS-120A tune through AC.
+; FT-891 MAIN 01-10: CAT ATAS-120A tune through stock FT-891 AC.
 ;
 ; Stock AC (cat_cmd_ac, 0x01990E) only drives an external tuner such as the
 ; FC-50: every write first checks that Menu 16-15 TUNER SELECT is EXTERNAL,
@@ -6,18 +6,18 @@
 ; The front-panel TNR key can, through atas_tune_key_toggle (0x01DF56).
 ;
 ; This handler replaces cat_handler_table[1] (0x0193B8) and adds the ATAS
-; case. Everything it doesn't handle goes to the stock handler unchanged.
+; case using the standard FT-891 AC format (CAT manual 1909-C p. 4).
+; Everything it doesn't handle goes to the stock handler unchanged.
 ;
-; Requests with Menu 16-15 = ATAS:
+; Requests with Menu 16-15 = ATAS (P1/P2 ignored on writes, as in stock):
 ;
-;   AC023;  AC002;  AC012;   start, like a TNR press on an idle ATAS
-;   AC020;  AC000;           abort a tune, or drop a queued start
-;   AC;                      AC023; while requested or tuning, else AC020;
-;   AC021;  AC022;           ?; (jog is not offered)
+;   AC002;  AC012;   start, like a TNR press on an idle ATAS
+;   AC000;  AC010;   abort a tune, or drop a queued start
+;   AC;              AC002; while requested or tuning, else AC000;
+;   AC001;  other    falls through to stock (answers ?;)
 ;
-; AC023/AC020 are the FT-710 ATAS forms (P2 = 2 selects ATAS). AC002 is what
-; Hamlib sends for Tune and AC012 is what flrig sends to an FT-891. P1 is
-; ignored, as in stock. A write that's accepted sends no reply, as in stock.
+; Hamlib sends AC002;/AC000; and flrig sends AC012; to an FT-891. A write
+; that's accepted sends no reply, as in stock.
 ;
 ; Entry contract (stock cat_command_dispatch, 0x0193A0):
 ;   r3l = parameter length: the characters between "AC" and ";".
@@ -37,37 +37,25 @@
 
 _cat_atas_ac:
 	; Only ATAS is ours. OFF, EXTERNAL and LAMP get byte-for-byte stock
-	; behavior, including stock's habit of reading P3 alone (with an FC-50,
-	; AC021/AC020/AC022 still mean tuner on/off/tune).
+	; behavior.
 	jsr	@atas_get_tuner_select:24	; Z = ATAS (clobbers r0l only)
 	bne	.Lstock
 
 	; Length 0 is a read (AC;). Length 3 is a write (ACxyz;). Leave every
 	; other length to stock, which answers ?;.
 	cmp.b	#0, r3l
-	beq	.Lread:16			; beyond a short branch's reach
+	beq	.Lread:16
 	cmp.b	#3, r3l
 	bne	.Lstock
 
-	; Decode the write. P2 = '2' selects the FT-710 ATAS commands; any other
-	; P2 keeps the FT-891 meaning, where only P3 matters.
+	; Decode the write by P3 alone, matching stock FT-891 AC:
+	;   '2' = start tuning (Hamlib AC002;, flrig AC012;)
+	;   '0' = tuner off / abort tuning (Hamlib AC000;)
+	; Any other P3 (including '1') falls through to stock, which answers ?;.
 	mov.b	@cat_cmd_buffer+4:24, r0l	; P3
-	mov.b	@cat_cmd_buffer+3:24, r0h	; P2
-	cmp.b	#'2', r0h
-	bne	.Lplain
-	cmp.b	#'3', r0l			; AC023: ATAS tuning start
+	cmp.b	#'2', r0l
 	beq	.Lstart
-	cmp.b	#'0', r0l			; AC020: ATAS tuning stop
-	beq	.Lstop
-	bra	.Lerror				; AC021/AC022 jog, or unknown
-
-.Lplain:
-	; FT-891 form: P3 '2' = tuning start, P3 '0' = tuner off. With ATAS,
-	; "off" means stop. P3 '1' (tuner on) has no ATAS meaning, so it
-	; falls through to stock, which answers ?; exactly as before.
-	cmp.b	#'2', r0l			; AC002 / AC012: tuning start
-	beq	.Lstart
-	cmp.b	#'0', r0l			; AC000: tuner off / stop
+	cmp.b	#'0', r0l
 	beq	.Lstop
 
 .Lstock:
@@ -142,10 +130,10 @@ _cat_atas_ac:
 	rts					; accepted: no reply, as in stock
 
 ; ---------------------------------------------------------------------------
-; Read (AC;). Answer in the FT-710 ATAS form: AC023; while a tune is queued
-; or running, AC020; otherwise. A manual jog also sets busy, but it isn't a
-; tune, so it reads as AC020;. Hamlib reports the tuner as on only when P3
-; is '1', and flrig treats P3 >= '2' as tuning, so both read this sensibly.
+; Read (AC;). Answer in the standard FT-891 AC format: AC002; while a tune
+; is queued or running, AC000; otherwise. A manual jog also sets busy, but
+; it isn't a tune, so it reads as AC000;. Hamlib reports the tuner as on
+; only when P3 is '1', and flrig treats P3 >= '2' as tuning.
 ; ---------------------------------------------------------------------------
 .Lread:
 	mov.b	#'0', r0l			; assume idle
@@ -154,17 +142,17 @@ _cat_atas_ac:
 	mov.b	@atas_active_and_tx_flags:24, r0h
 	and.b	#0xa0, r0h			; queued start or busy?
 	beq	.Lanswer
-	mov.b	#'3', r0l			; tuning
+	mov.b	#'2', r0l			; tuning
 
 .Lanswer:
-	; Build "AC02x;" in place, as stock builds its own AC answer. "AC" is
+	; Build "AC00x;" in place, as stock builds its own AC answer. "AC" is
 	; already at +0. P1/P2 go in with one word store (+2 is even). Then
 	; send six bytes through the stock reply path, which copies the buffer
 	; to the SCI4 transmit buffer and returns to the dispatcher.
 	mov.b	r0l, @cat_cmd_buffer+4:24	; P3
-	mov.w	#0x3032, r0			; P1 '0', P2 '2'
+	mov.w	#0x3030, r0			; P1 '0', P2 '0'
 	mov.w	r0, @cat_cmd_buffer+2:24
 	mov.b	#';', r0l
 	mov.b	r0l, @cat_cmd_buffer+5:24
-	mov.b	#6, r0l				; reply length: "AC02x;"
+	mov.b	#6, r0l				; reply length: "AC00x;"
 	jmp	@cat_send_reply:24
